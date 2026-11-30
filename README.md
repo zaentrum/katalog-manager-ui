@@ -48,7 +48,7 @@ without them, and shows neither the columns nor the filter.
 
 ## Processing
 
-Catalog management's **Processing** tab is what the pipeline holds: every step
+Catalog admin's **Processing** tab is what the pipeline holds: every step
 with how many items are pending, running, done, failed, retrying, stalled past
 their timeout, skipped and not applicable; the failed steps with their last
 error, attempts and next retry; and how katalog-manager retries a failed step
@@ -75,7 +75,7 @@ first, as against an older one the dialog says the field is unknown.
 
 ## Rules
 
-Catalog management's **Rules** tab is the report of the titles that break a
+Catalog admin's **Rules** tab is the report of the titles that break a
 rule the transcoder or the packager reports, as katalog-manager's check
 measured them (`libraryCompliance`): a program's output, the same each time
 it runs. At the top, one line says when the check ran, how many titles it
@@ -215,7 +215,7 @@ npm run build        # tsc -b && vite build
 npm test             # unit tests of the pure helpers (node --test; Node 22.18+ runs .ts as is)
 ```
 
-The harness runs the console as catalog management, or as the catalog with
+The harness runs the console as catalog admin, or as the catalog with
 `HARNESS_BASE=/katalog/`, in a browser with no cluster, no Keycloak and no
 katalog-manager: a stand-in for katalog-manager's GraphQL and the report's
 CSV with made-up titles, and a stub of `react-oidc-context` that signs an

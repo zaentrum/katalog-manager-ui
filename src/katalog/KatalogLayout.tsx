@@ -1,10 +1,11 @@
 import { Tabs, Heading } from '@nalet/design-system';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { appName } from '../lib/appName';
 import './katalog.css';
 
 // Two separate apps share this shell, selected by the mount path (BASE):
 //   • Catalog (browse): the item list + item detail — no section tabs.
-//   • Catalog Management: operations — scan + settings tabs.
+//   • catalog admin: operations — scan + settings tabs.
 const MANAGE_SECTIONS = [
   { value: 'scan', label: 'scan', path: '/scan' },
   { value: 'activity', label: 'activity', path: '/activity' },
@@ -31,7 +32,7 @@ export function KatalogLayout({ mode }: { mode: 'catalog' | 'manage' }) {
     <div className="kat">
       <div className="kat__head">
         <Heading level={1} chevron>
-          {manage ? 'catalog management' : 'katalog'}
+          {appName(manage)}
         </Heading>
         <span className="kat__sub">
           {manage ? 'scan, processing & settings' : 'browse the catalog'}

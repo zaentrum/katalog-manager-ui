@@ -1,9 +1,9 @@
 # katalog-manager-ui
 
 The catalog console of zaentrum, for administrators: the catalog's list and a title's page,
-and catalog management (scans, processing, rules, settings). A React, Vite and TypeScript
+and catalog admin (scans, processing, rules, settings). A React, Vite and TypeScript
 single-page app served by nginx; the path it is mounted at picks the console, one with
-`manage` in it catalog management, any other the catalog. It talks to katalog-manager over
+`manage` in it catalog admin, any other the catalog. It talks to katalog-manager over
 GraphQL (`/api/manage/query`) and its live stream (`/api/manage/stream`), reads the sign-in
 service from the platform's `GET /api/config`, and shares the portal's sign-in on the same
 origin; the portal's launchpad opens it. katalog-manager decides what a token may do; one

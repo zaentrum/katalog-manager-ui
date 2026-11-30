@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Badge, Button, Heading, Text } from '@nalet/design-system';
 import { LogOut } from 'lucide-react';
 import { ADMIN_ROLE, isAdmin } from './auth/admin';
+import { appName } from './lib/appName';
 import { ZaentrumLockup } from './glyphs';
 import { KatalogLayout } from './katalog/KatalogLayout';
 import { CatalogList } from './katalog/CatalogList';
@@ -19,7 +20,7 @@ import { Splash } from './Splash';
 import './shell.css';
 
 // This one image is deployed twice — mounted at /katalog (Catalog: browse) and
-// /katalog-manage (Catalog Management: scan + settings). The mount path selects
+// /katalog-manage (catalog admin: scan + settings). The mount path selects
 // which app renders: two genuine apps from one build.
 const MODE: 'catalog' | 'manage' = BASE_NOSLASH.toLowerCase().includes('manage')
   ? 'manage'
@@ -52,7 +53,7 @@ export function App() {
       <header className="sh__bar">
         <a className="sh__brand" href="/portal/" aria-label="zaentrum launchpad">
           <ZaentrumLockup height={24} />
-          <span className="sh__crumb">/ {MODE === 'manage' ? 'catalog management' : 'katalog'}</span>
+          <span className="sh__crumb">/ {appName(MODE === 'manage')}</span>
         </a>
         <div className="sh__bar-right">
           <Badge tone="blue" dot>
@@ -93,7 +94,7 @@ function ForAdministrators({ name }: { name: string }) {
   );
 }
 
-// Console is the app: the catalog (browse) or catalog management, by MODE.
+// Console is the app: the catalog (browse) or catalog admin, by MODE.
 function Console() {
   return (
     <Routes>
