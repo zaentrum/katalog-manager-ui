@@ -2,13 +2,48 @@
 
 Standalone **catalog-management console** for the zaentrum platform — the admin UI
 that talks to [`katalog-manager`](https://github.com/zaentrum/katalog-manager) over
-GraphQL. Catalog, scan, processing, rules and settings, built on `@nalet/design-system`.
+GraphQL: two apps, catalog and catalog admin, built on `@nalet/design-system`.
 
 It is a service in its own right so it can be released independently of the
 catalog **API**. It is launched from the [zaentrum portal](https://github.com/zaentrum/zaentrum-portal)
 launchpad (the `katalog` app tiles) and rides the portal's SSO session — same
 public OIDC client (`zaentrum-web`), same origin — so it usually loads already
 signed-in.
+
+## Two apps, each with its views
+
+One image, mounted twice: at `/katalog` it is **catalog** ("Every title and
+its files"), at `/katalog-manage` **catalog admin** ("Scans, processing and
+rules"). Each is the design system's `AppLayout`, its views down the left in
+the `SideNav`, under the design system's `TopBar` with its `UserMenu`
+(settings leads to the portal's settings space) and its search of the apps
+the portal's launchpad (`GET /api/portal/launchpad`) lists:
+
+| App | View | Address |
+|---|---|---|
+| catalog | titles | the app's own |
+| catalog | collections | `collections` |
+| catalog admin | needs attention | `attention` |
+| catalog admin | scans | `scans` (`scan` leads to it) |
+| catalog admin | activity | `activity` |
+| catalog admin | processing | `processing` |
+| catalog admin | rules | `rules` |
+| catalog admin | libraries | `libraries` |
+| catalog admin | settings | `settings` |
+
+catalog admin's own address opens on **needs attention** where a processing
+step has failed or a title breaks a rule (or either count couldn't be read),
+and on **scans** where nothing does; the count beside needs attention is read
+when the app opens and every minute. The window's title names the view (or
+the title or person a page is about), the app and the product: "titles ·
+catalog · zaentrum". The titles list's filters are in the address (`q`,
+`type`, `genre`, `year`, `original`), and so is a title's tab (`tab`:
+`details`, `episodes`, `steps`, `files`, `tracks`, `segments`, `chapters`,
+`trailers`, `cast`, `diagnostics`). An address opened signed out is the one
+shown once signed in: it goes to the identity provider as the sign-in's
+state, and only an address of the same app is followed back. collections and
+libraries have nothing to read yet, and say so.
+`src/lib/apps.ts` holds the table; `npm test` checks it and its wiring.
 
 ## For administrators
 
@@ -20,7 +55,7 @@ it refuses such a user every operation whatever the console shows. A build for
 another role sets `VITE_KATALOG_ADMIN_ROLE` and `VITE_KATALOG_ROLES_CLAIM`.
 
 Secret settings (the enrichment providers' API keys, and any setting whose
-key names a credential) are write-only: the settings tab shows whether each is
+key names a credential) are write-only: the settings view shows whether each is
 set, and sets or clears it, but never shows a value.
 
 ## The catalog
@@ -30,7 +65,7 @@ year, a search of the title, and whether it has an original), each with
 what it has on disk as katalog-manager records it, after its year: whether
 it has an original (`hasOriginal`), and the sizes of its originals and of
 its package (`originalBytes`, `packageBytes`, as katalog-manager reads them
-for the page at once), written as the rules tab writes sizes, "—" for none.
+for the page at once), written as the rules view writes sizes, "—" for none.
 Whether it has an original reads "yes" or "no", and "—" for a series, a
 season or an album, which have no file of their own. A title whose
 original was retired has its package alone; an episode another's file
@@ -39,7 +74,7 @@ covers has an original while its holder has one, and no sizes of its own.
 (`items(hasOriginal:)`), of every item and not of the page: "no" lists the
 titles whose original is gone, or that have no file, and never a series, a
 season or an album. The list has no order by size: katalog-manager's
-`items` lists the newest first and orders by nothing else (the rules tab's
+`items` lists the newest first and orders by nothing else (the rules view's
 report sorts its titles by their sizes).
 
 These need a katalog-manager with `hasOriginal`, `originalBytes` and
@@ -48,7 +83,7 @@ without them, and shows neither the columns nor the filter.
 
 ## Processing
 
-Catalog admin's **Processing** tab is what the pipeline holds: every step
+Catalog admin's **processing** view is what the pipeline holds: every step
 with how many items are pending, running, done, failed, retrying, stalled past
 their timeout, skipped and not applicable; the failed steps with their last
 error, attempts and next retry; and how katalog-manager retries a failed step
@@ -75,7 +110,7 @@ first, as against an older one the dialog says the field is unknown.
 
 ## Rules
 
-Catalog admin's **Rules** tab is the report of the titles that break a
+Catalog admin's **rules** view is the report of the titles that break a
 rule the transcoder or the packager reports, as katalog-manager's check
 measured them (`libraryCompliance`): a program's output, the same each time
 it runs. At the top, one line says when the check ran, how many titles it
@@ -94,7 +129,7 @@ back with its count once the worker reports. Then each worker's rules as it
 reported them, in words with the raw config under details, and when, or
 that it never did.
 
-Until the check has looked at a title, the tab is only that the titles
+Until the check has looked at a title, the view is only that the titles
 haven't been checked, with **check the titles**: no summary, rules in force
 or filters, which come once it has. katalog-manager's `evaluatedAt` is of
 the filter's kind and search, none for a search that matches no title, so
@@ -126,9 +161,8 @@ same order. **download CSV**, a quiet button in the titles' toolbar, saves
 every title the filter matches, in that
 order, from katalog-manager's `compliance.csv` beside its GraphQL endpoint,
 under the name katalog-manager gives it, of the kind and when the check ran,
-in UTC (`rules-movies-2026-10-26T1343Z.csv`). The filters and the table take
-more of a wide screen than the column above them; where the table is wider
-than its column it scrolls sideways, its checkboxes and titles in view and the
+in UTC (`rules-movies-2026-10-26T1343Z.csv`). Where the table is wider
+than the app's content it scrolls sideways, its checkboxes and titles in view and the
 columns fading under the title, and on a narrow screen its columns move under
 each title, those with nothing to say left out. The details lie under the row
 as wide as the table's box: no column changes its width for them. The banners, the toasts,
@@ -160,7 +194,7 @@ and how many titles have no estimate (`withoutEstimate`): "5.9 TB now, about
 queue with `queueRework`, or every match with `queueReworkMatching`, the
 filter, and the number and the set of the titles the confirm named
 (`expected`, the queueable set's `fingerprint`): katalog-manager queues none
-when the filter matches others by then, and the tab says so, reads the list
+when the filter matches others by then, and the view says so, reads the list
 again and offers every match as it is now. What happened is said in
 katalog-manager's words: a toast of the titles queued (`queuedText`), a
 plain one of those the queue held already (`alreadyText`), and a warning
@@ -181,7 +215,7 @@ It needs a katalog-manager with `libraryCompliance` (with `sort` and
 finding and of each rule), its `compliance.csv`, `queueRework` and
 `queueReworkMatching` (with `expected` and `fingerprint`, `skippedTitles`,
 `queuedText`, `alreadyText` and `notQueuedText`) and `refreshCompliance`:
-against an older one the tab says that the catalog service on the server
+against an older one the view says that the catalog service on the server
 has no rules check, and the rest of the console works.
 
 ## Track languages
@@ -234,8 +268,12 @@ node harness/mock-server.mjs &            # the stand-in on :8793 (MOCK_PORT)
 npx vite --config harness/vite.config.ts  # the console on :8794 (HARNESS_PORT)
 ```
 
-http://localhost:8794/katalog-manage/rules is the rules tab; `?mock=` plays
-its other states: `empty` (every title follows the rules), `never` (never
+http://localhost:8794/katalog-manage/ opens on needs attention, with made-up
+failed processing steps; `?mock=empty` opens on scans, as nothing needs
+attention, and `?mock=stepsdown` has the failed steps unreadable (502) while
+the rules' report answers. The stand-in also answers the launchpad, for the
+top bar's search (502 with `?mock=down`). http://localhost:8794/katalog-manage/rules
+is the rules view; `?mock=` plays its other states: `empty` (every title follows the rules), `never` (never
 checked), `checking`, `unreported` (the transcoder never reported its
 rules), `unreported-packager` (the packager never did), `unreported-both`
 (neither did), `old` (a katalog-manager without the report), `down` (it

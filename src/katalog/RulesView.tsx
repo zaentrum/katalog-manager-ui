@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
+import { useLocation } from 'react-router-dom';
 import {
   Badge,
   Banner,
@@ -24,6 +25,7 @@ import { useQuery } from '../lib/useQuery';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
+import { handedRules } from './attention';
 import {
   CLEARED_FILTER,
   DEFAULT_FILTER,
@@ -54,6 +56,7 @@ import {
   fmtBitrate,
   fmtCount,
   hiddenCount,
+  RULE_ORDER,
   inRuleOrder,
   isBlocked,
   isFiltering,
@@ -264,22 +267,6 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-// useBarHeight is the height of the shell's top bar, which stays at the top:
-// the selection toolbar stays in view right under it.
-function useBarHeight(): number {
-  const [h, setH] = useState(0);
-  useEffect(() => {
-    const bar = document.querySelector<HTMLElement>('.sh__bar');
-    if (!bar) return;
-    setH(bar.offsetHeight);
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setH(bar.offsetHeight));
-    ro.observe(bar);
-    return () => ro.disconnect();
-  }, []);
-  return h;
-}
-
 // useDownload fetches a file katalog-manager serves behind its auth and
 // saves it under the name katalog-manager gives it, else fallback: a link
 // can't send the Authorization header, so the bytes are fetched like every
@@ -305,6 +292,11 @@ function useDownload() {
   }, []);
 }
 
+// isRule: a rule the console knows.
+function isRule(r: string): r is ComplianceRule {
+  return (RULE_ORDER as readonly string[]).includes(r);
+}
+
 // RulesView is the report of the titles that break the rules the transcoder
 // and the packager report, as the check measured them: when it ran, how many
 // titles break each rule and the queue's progress, the rules in force, and
@@ -314,8 +306,12 @@ function useDownload() {
 export function RulesView() {
   const gql = useGql();
   const download = useDownload();
-  const [kind, setKind] = useState<ComplianceKind | ''>(DEFAULT_FILTER.kind);
-  const [rules, setRules] = useState<ComplianceRule[]>(DEFAULT_FILTER.rules);
+  // a rule pressed in needs attention opens the view on that rule, of every
+  // kind, as needs attention counts it
+  const location = useLocation();
+  const [handed] = useState(() => handedRules(location.state)?.filter(isRule) ?? null);
+  const [kind, setKind] = useState<ComplianceKind | ''>(handed ? '' : DEFAULT_FILTER.kind);
+  const [rules, setRules] = useState<ComplianceRule[]>(handed ? inRuleOrder(handed) : DEFAULT_FILTER.rules);
   const [typed, setTyped] = useState('');
   const search = useDebounced(typed, 300);
   const filter = useMemo<ComplianceFilter>(() => ({ kind, rules, search }), [kind, rules, search]);
@@ -335,7 +331,6 @@ export function RulesView() {
   const reoffer = useRef(false);
   const toolbar = useRef<HTMLDivElement>(null);
   const filters = useRef<HTMLDivElement>(null);
-  const barHeight = useBarHeight();
 
   // a change of the filter keeps the ticked rows; every match of another
   // filter is no selection any more. The order changes neither.
@@ -775,7 +770,7 @@ export function RulesView() {
             <SelectionToolbar
               ref={toolbar}
               className="kat__seltool"
-              style={{ top: barHeight }}
+              style={{ top: 0 }}
               label="titles"
               heading={titlesOf(kind, matching)}
               selectedCount={count}

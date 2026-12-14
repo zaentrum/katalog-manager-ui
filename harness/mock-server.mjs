@@ -16,6 +16,10 @@
 //   old         a katalog-manager without the report, nor the list's sizes: graph-gophers' validation errors
 //   down        katalog-manager answers 502
 //   delete      library.originals deletes an original once its new version is complete
+//   stepsdown   the failed processing steps can't be read (502), the rest answers
+// Every state but empty and never has failed processing steps.
+// GET /api/portal/launchpad answers made-up spaces and tiles, for the top
+// bar's search; 502 in the state down.
 // GET /api/manage/compliance.csv answers the same report as a CSV. It keeps
 // the queue in memory; restart it for the seeded state.
 import { createServer } from 'node:http';
@@ -653,8 +657,39 @@ function reencodeQueue() {
   };
 }
 
+// the processing steps that failed, by state: a few of the made-up titles,
+// the latest at the top of the hour
+const STEPS = ['transcode', 'package', 'analyze', 'subtitles', 'verify'];
+const ERRORS = ['ffmpeg exited with status 1: invalid data found when processing input', 'the packager timed out after 3600 s', null,
+  'no audio track in the original', 'checksum of the package does not match'];
+function failedSteps(scenario) {
+  if (scenario === 'empty' || scenario === 'never') return [];
+  const hour = new Date();
+  hour.setMinutes(0, 0, 0);
+  return library
+    .filter((_, i) => i % 37 === 3)
+    .slice(0, 14)
+    .map((r, i) => ({
+      itemId: r.itemId,
+      itemTitle: r.title,
+      itemType: r.kind === 'MOVIE' ? 'movie' : 'episode',
+      seriesTitle: r.seriesTitle ?? null,
+      seasonNumber: r.season ?? null,
+      episodeNumber: r.episode ?? null,
+      step: STEPS[i % STEPS.length],
+      failures: 1 + (i % 3),
+      lastError: ERRORS[i % ERRORS.length],
+      failedAt: new Date(hour.getTime() - i * 47 * 60_000).toISOString(),
+      nextRetryAt: i % 3 === 2 ? null : new Date(hour.getTime() + (i + 1) * 15 * 60_000).toISOString(),
+    }));
+}
+
 function answer(query, vars, scenario) {
   const data = {};
+  if (/\bretryStep\s*\(/.test(query)) {
+    data.retryStep = { retried: true, status: 'pending', message: 'The step is tried again.' };
+    return { data };
+  }
   if (/\bqueueReworkMatching\s*\(/.test(query)) {
     // exactly the matches queueable sums up, and none when they are other
     // titles than the console named: another number (expected), or as many
@@ -718,11 +753,25 @@ function answer(query, vars, scenario) {
     }
     data.items = itemsOf(query, vars);
   }
+  if (/\bitem\s*\(id:/.test(query)) {
+    // a title's page: one of the made-up titles, with a little of each tab
+    const r = library.find((x) => x.itemId === vars.id);
+    data.item = r && {
+      id: r.itemId, type: r.kind === 'MOVIE' ? 'movie' : 'episode', title: r.title, year: r.year, tagline: null, rating: null,
+      description: 'A made-up title of the harness.', posterUrl: null, runtimeMin: 96, isPackaged: true, metadataLocked: false,
+      overallStatus: { overallStatus: 'done', doneCount: 5, totalSteps: 5 },
+      processingSteps: STEPS.map((step) => ({ step, status: 'done', attempts: 1, error: null, finishedAt: evaluatedAt })),
+      assets: [{ path: `/library/${r.itemId}/original.mkv`, kind: 'original', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 }],
+      segments: [], chapters: [{ ordinal: 1, title: 'Opening', startMs: 0, endMs: 300000 }], trailerLinks: [],
+      genres: [{ name: 'drama' }], people: [], tags: [], externalIds: [], diagnostics: { sourcePath: `/library/${r.itemId}`, sourceSize: 8_600_000_000, notes: [] },
+    };
+  }
   if (/\bgenres\b/.test(query)) data.genres = [];
   if (/\bsettings\b/.test(query)) data.settings = SETTINGS;
   if (/\bretryPolicy\b/.test(query)) data.retryPolicy = POLICY;
   if (/\bprocessingOverview\b/.test(query)) {
-    data.processingOverview = { steps: [], failed: [], failedTotal: 0, retry: POLICY, reencodeQueue: reencodeQueue() };
+    const failed = failedSteps(scenario);
+    data.processingOverview = { steps: [], failed: failed.slice(0, vars.limit ?? 100), failedTotal: failed.length, retry: POLICY, reencodeQueue: reencodeQueue() };
   }
   // the other tabs read, empty: enough for each to render beside this one
   if (/\bscanJobs\b/.test(query)) data.scanJobs = [];
@@ -761,6 +810,23 @@ function csvOf(rows) {
   return [CSV_COLUMNS.join(','), ...lines].join('\r\n') + '\r\n';
 }
 
+// the launchpad's answer: made-up spaces and their tiles
+const LAUNCHPAD = {
+  spaces: [
+    { key: 'watch', title: 'watch', tiles: [
+      { key: 'player', title: 'player', description: 'Watch what the library holds', icon: 'play', href: '/player/', open: 'newtab' },
+    ] },
+    { key: 'library', title: 'library', tiles: [
+      { key: 'catalog', title: 'catalog', description: 'Every title and its files', icon: 'film', href: '/katalog/', open: 'navigate' },
+      { key: 'catalog-admin', title: 'catalog admin', description: 'Scans, processing and rules', icon: 'folder-search', href: '/katalog-manage/', open: 'navigate' },
+      { key: 'acquire', title: 'acquire', description: 'Find and request titles', icon: 'download', href: '/acquire/', open: 'navigate', disabled: true },
+    ] },
+    { key: 'settings', title: 'settings', tiles: [
+      { key: 'people', title: 'people', description: 'Who may sign in, and their roles', icon: 'users', href: '/portal/people', open: 'navigate' },
+    ] },
+  ],
+};
+
 function cookie(req, name) {
   const m = (req.headers.cookie ?? '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
   return m ? decodeURIComponent(m[1]) : '';
@@ -793,6 +859,15 @@ createServer((req, res) => {
     res.end(csvOf(rows));
     return;
   }
+  if (path === '/api/portal/launchpad' && req.method === 'GET') {
+    if (scenario === 'down') {
+      res.writeHead(502).end('bad gateway');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(LAUNCHPAD));
+    return;
+  }
   if (path === '/api/manage/query' && req.method === 'POST') {
     let body = '';
     req.on('data', (c) => (body += c));
@@ -804,7 +879,7 @@ createServer((req, res) => {
         res.writeHead(400).end('bad json');
         return;
       }
-      if (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) {
+      if ((scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? ''))) {
         res.writeHead(502).end('bad gateway');
         return;
       }

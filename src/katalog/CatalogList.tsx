@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Table, Badge, Banner, Input, Select, Field, Spinner, Status, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Search } from 'lucide-react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { titlesFilterOf, titlesParamsOf, type ListHandOver, type TitlesFilter } from '../lib/apps';
 import { useArtwork, useSeen } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
@@ -67,11 +68,19 @@ export function CatalogList() {
   // What the item page just deleted, if it did (see ItemDetail's delete).
   const loc = useLocation();
   const deleted = noticeFrom(loc.state);
-  const [search, setSearch] = useState('');
-  const [type, setType] = useState('');
-  const [genre, setGenre] = useState('');
-  const [year, setYear] = useState('');
-  const [hasOriginal, setHasOriginal] = useState('');
+  // the filters are in the address, so a filtered list can be linked to and
+  // comes back with the back button; a change replaces the address, it adds
+  // no step to the history
+  const [params, setParams] = useSearchParams();
+  const filter = titlesFilterOf(params);
+  const { search, type, genre, year, hasOriginal } = filter;
+  const set = (key: keyof TitlesFilter) => (value: string) =>
+    setParams(titlesParamsOf({ ...filter, [key]: value }), { replace: true, state: loc.state });
+  const setSearch = set('search');
+  const setType = set('type');
+  const setGenre = set('genre');
+  const setYear = set('year');
+  const setHasOriginal = set('hasOriginal');
   // A katalog-manager older than the sizes refuses a list that asks for
   // them: from then on the list is read without them, and shows neither
   // their columns nor their filter.
@@ -104,7 +113,7 @@ export function CatalogList() {
       header: 'title',
       // a real link: reachable by keyboard, and it opens in a new tab
       render: (r) => (
-        <Link className="kat__rowlink" to={`/item/${r.id}`}>
+        <Link className="kat__rowlink" to={`/item/${r.id}`} state={{ list: loc.search } satisfies ListHandOver}>
           {r.title}
         </Link>
       ),

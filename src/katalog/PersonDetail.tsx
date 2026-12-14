@@ -16,6 +16,7 @@ import {
   type PersonCredit,
 } from './people';
 import { fmtTime } from './status';
+import { useThingTitle } from './KatalogLayout';
 
 interface Person {
   id: string;
@@ -70,6 +71,7 @@ export function PersonDetail() {
   const [tab, setTab] = useState('overview');
 
   const person = data?.person;
+  useThingTitle(person?.name);
   if (loading && !person) {
     return (
       <div className="kat__state">
@@ -92,7 +94,7 @@ export function PersonDetail() {
         leading={<ArrowLeft size={14} />}
         onClick={() => nav(from ? `/item/${from.id}` : '/')}
       >
-        {from ? from.title : 'catalog'}
+        {from ? from.title : 'titles'}
       </Button>
 
       <div className="kat__obj-head">

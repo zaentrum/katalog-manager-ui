@@ -17,7 +17,9 @@ import {
 } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { ArrowLeft, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { backToList, tabOf, tabParamsOf } from '../lib/apps';
+import { useThingTitle } from './KatalogLayout';
 import { useArtwork } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
@@ -139,10 +141,11 @@ function ItemPage({ id }: { id: string }) {
   const nav = useNavigate();
   // A series' structure passes the series it was opened from; a deep link
   // has none.
-  const from = fromItem(useLocation().state);
+  const loc = useLocation();
+  const from = fromItem(loc.state);
+  const [params, setParams] = useSearchParams();
   const gql = useGql();
   const { data, loading, error, refetch } = useQuery<{ item: Item | null }>(ITEM_Q, { id }, [id]);
-  const [tab, setTab] = useState('overview');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [identifyOpen, setIdentifyOpen] = useState(false);
@@ -164,6 +167,7 @@ function ItemPage({ id }: { id: string }) {
   const [reErr, setReErr] = useState<string | null>(null);
 
   const item = data?.item;
+  useThingTitle(item?.title);
   // The poster takes the bearer token like any API call (see useArtwork).
   const poster = useArtwork(item?.posterUrl ?? null);
 
@@ -315,11 +319,15 @@ function ItemPage({ id }: { id: string }) {
     { value: 'cast', label: `cast (${item.people.length})` },
     { value: 'diagnostics', label: 'diagnostics' },
   ];
+  // the tab is in the address, by the section's name: a link opens the page
+  // on it
+  const tab = tabOf(params, TABS.map((t) => t.value));
+  const setTab = (t: string) => setParams(tabParamsOf(t), { replace: true, state: loc.state });
 
   return (
     <div>
-      <Button variant="ghost" size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(from ? `/item/${from.id}` : '/')}>
-        {from ? from.title : 'catalog'}
+      <Button variant="ghost" size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(from ? `/item/${from.id}` : backToList(loc.state))}>
+        {from ? from.title : 'titles'}
       </Button>
 
       <div className="kat__obj-head">

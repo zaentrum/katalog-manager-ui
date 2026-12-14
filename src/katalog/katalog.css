@@ -3,6 +3,19 @@
    in rem. Anything of 3px or less (a border, an outline, a hairline gap)
    stays in px, as in the design system. Every frame is square. */
 
+/* the app's content, beside its views in the app layout */
+.kat {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100rem;
+  padding: var(--s-5) var(--s-5) var(--s-7);
+}
+@media (max-width: 45rem) {
+  .kat {
+    padding: var(--s-4) var(--s-3) var(--s-6);
+  }
+}
+
 .kat__head {
   display: flex;
   flex-wrap: wrap;
@@ -14,10 +27,10 @@
   font-size: 0.8125rem;
   color: var(--fg-dim);
 }
-.kat__body {
+.kat__head + .kat__body {
   margin-top: var(--s-5);
 }
-/* the section tabs scroll sideways where they do not fit, as on a phone, so
+/* a title's tabs scroll sideways where they do not fit, as on a phone, so
    the page never grows wider than the screen; the list keeps its hairline
    under every tab */
 .kat__tabs {
@@ -816,19 +829,9 @@ a.kat__rowlink:focus-visible {
   margin-top: var(--s-3);
   font-variant-numeric: tabular-nums;
 }
-/* the filters and the table, wider than the column above them where the
-   screen is: up to 100rem, a step from its edges */
+/* the filters, then the table */
 .kat__wide > .kat__filterbar + * {
   margin-top: var(--s-4);
-}
-.kat__wide {
-  --kat-wide: min(calc(100vw - 2 * var(--s-5)), 100rem);
-}
-@media (min-width: 77.5rem) {
-  .kat__wide {
-    width: var(--kat-wide);
-    margin-left: calc(50% - var(--kat-wide) / 2);
-  }
 }
 
 /* the confirm: its sentence, then the facts */
@@ -837,4 +840,43 @@ a.kat__rowlink:focus-visible {
 }
 .kat__kv.kat__confirm-facts {
   grid-template-columns: max-content minmax(0, 1fr);
+}
+
+/* needs attention: its two parts, each under its heading with its count */
+.kat__attention {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+.kat__attention-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.kat__count {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.kat__more-link {
+  align-self: flex-start;
+  color: var(--cloud-blue);
+  font-family: var(--ff-mono);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+.kat__more-link:hover,
+.kat__more-link:focus-visible {
+  text-decoration: underline;
+}
+.kat__attention-rules {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content;
+  gap: var(--s-2) var(--s-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kat__attention-rules > li {
+  display: contents;
 }

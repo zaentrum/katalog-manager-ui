@@ -1,6 +1,7 @@
 import type { AuthProviderProps } from 'react-oidc-context';
 import { WebStorageStateStore } from 'oidc-client-ts';
 import { BASE } from '../lib/basepath';
+import { afterSignIn } from '../lib/apps';
 
 const env = import.meta.env;
 
@@ -42,8 +43,12 @@ function buildConfig(): AuthProviderProps {
     scope: 'openid profile email',
     automaticSilentRenew: true,
     userStore: new WebStorageStateStore({ store: window.localStorage }),
-    onSigninCallback: () => {
-      window.history.replaceState(null, '', BASE || '/');
+    // signing in keeps the address: the one open when it began comes back as
+    // the sign-in's state (App's signinRedirect), and the router is told,
+    // as the browser's back would tell it
+    onSigninCallback: (user) => {
+      window.history.replaceState(null, '', afterSignIn(BASE, user?.state));
+      window.dispatchEvent(new PopStateEvent('popstate'));
     },
   };
 }

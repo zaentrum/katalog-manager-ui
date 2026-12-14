@@ -1,58 +1,154 @@
-import { Tabs, Heading } from '@nalet/design-system';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { appName } from '../lib/appName';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { AppLayout, EmptyState, Heading, Icon, Spinner, Text } from '@nalet/design-system';
+import type { SideNavGroup } from '@nalet/design-system';
+import { Activity, Film, FolderSearch, Folders, Layers, ListChecks, Settings, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { APPS, attentionCount, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type View } from '../lib/apps';
+import { BASE_NOSLASH, stripBase } from '../lib/basepath';
+import { useGql } from '../lib/gql';
+import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
 import './katalog.css';
 
-// Two separate apps share this shell, selected by the mount path (BASE):
-//   • Catalog (browse): the item list + item detail — no section tabs.
-//   • catalog admin: operations — scan + settings tabs.
-const MANAGE_SECTIONS = [
-  { value: 'scan', label: 'scan', path: '/scan' },
-  { value: 'activity', label: 'activity', path: '/activity' },
-  { value: 'processing', label: 'Processing', path: '/processing' },
-  { value: 'rules', label: 'rules', path: '/rules' },
-  { value: 'settings', label: 'settings', path: '/settings' },
-];
+const ICONS: Record<View['icon'], LucideIcon> = {
+  film: Film,
+  layers: Layers,
+  'triangle-alert': TriangleAlert,
+  'folder-search': FolderSearch,
+  activity: Activity,
+  workflow: Workflow,
+  'list-checks': ListChecks,
+  folders: Folders,
+  settings: Settings,
+};
 
-function manageSectionFor(pathname: string): string {
-  if (pathname.startsWith('/settings')) return 'settings';
-  if (pathname.startsWith('/activity')) return 'activity';
-  if (pathname.startsWith('/processing')) return 'processing';
-  if (pathname.startsWith('/rules')) return 'rules';
-  return 'scan';
+// What the layout holds for the views under it: the name of the one thing a
+// page is about, for the window's title, and needs attention's counts.
+interface LayoutContext {
+  setThing: (name: string | null) => void;
+  counts: Counts | undefined;
+}
+const Context = createContext<LayoutContext>({ setThing: () => {}, counts: undefined });
+
+// useThingTitle names the thing a page is about in the window's title, in
+// the view's place, while the page is open: “Big Buck Bunny · catalog ·
+// zaentrum”.
+export function useThingTitle(name: string | null | undefined) {
+  const { setThing } = useContext(Context);
+  useEffect(() => {
+    setThing(name?.trim() || null);
+    return () => setThing(null);
+  }, [name, setThing]);
 }
 
-export function KatalogLayout({ mode }: { mode: 'catalog' | 'manage' }) {
+// useAttentionCounts reads the failed steps and the titles that break a rule
+// when the app opens and every minute after: needs attention's number in the
+// side navigation, and where catalog admin opens.
+function useAttentionCounts(on: boolean): Counts | undefined {
+  const gql = useGql();
+  const [counts, setCounts] = useState<Counts | undefined>(undefined);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    const read = () =>
+      gql<Parameters<typeof countsOf>[0]>(COUNTS_Q)
+        .then((d) => live && setCounts(countsOf(d)))
+        // one part may fail while the other answers: read each apart then
+        .catch(() =>
+          Promise.all([
+            gql<Parameters<typeof countsOf>[0]>(`query { processingOverview(limit: 1) { failedTotal } }`).catch(() => null),
+            gql<Parameters<typeof countsOf>[0]>(`query { libraryCompliance(first: 0) { matching { titles } } }`).catch(() => null),
+          ]).then(([a, b]) => live && setCounts(countsOf({ ...a, ...b }))),
+        );
+    void read();
+    const t = setInterval(read, COUNT_EVERY_MS);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+  return counts;
+}
+
+// KatalogLayout is an app of the console: the design system's app layout
+// with the app's views down the left in the side navigation, its heading
+// with the words of its tile, and the current view; it gives the window its
+// title.
+export function KatalogLayout({ app }: { app: AppKey }) {
   const nav = useNavigate();
   const loc = useLocation();
-  const manage = mode === 'manage';
-  const active = manageSectionFor(loc.pathname);
+  const at = viewAt(app, loc.pathname);
+  const counts = useAttentionCounts(app === 'admin');
+  const [thing, setThing] = useState<string | null>(null);
+  const setThingStable = useCallback((name: string | null) => setThing(name), []);
+
+  useEffect(() => {
+    document.title = windowTitle(app, at?.inside ? thing : at?.view.name);
+  }, [app, at?.view.name, at?.inside, thing]);
+
+  const full = (v: View) => `${BASE_NOSLASH}${hrefOf(v)}`;
+  const n = attentionCount(counts?.failed, counts?.breaking);
+  const groups: SideNavGroup[] = viewsOf(app).map((g) => ({
+    name: g.name,
+    views: g.views.map((v) => ({
+      href: full(v),
+      name: v.name,
+      icon: <Icon icon={ICONS[v.icon]} />,
+      ...(v.key === 'attention' && n ? { count: n, attention: true, label: `needs attention, ${n}` } : {}),
+    })),
+  }));
 
   return (
-    <div className="kat">
-      <div className="kat__head">
-        <Heading level={1} chevron>
-          {appName(manage)}
-        </Heading>
-        <span className="kat__sub">
-          {manage ? 'scan, processing & settings' : 'browse the catalog'}
-        </span>
-      </div>
-      {manage && (
-        <div className="kat__tabs">
-          <Tabs
-            items={MANAGE_SECTIONS.map((s) => ({ value: s.value, label: s.label }))}
-            value={active}
-            onChange={(v) => {
-              const s = MANAGE_SECTIONS.find((x) => x.value === v);
-              if (s) nav(s.path);
-            }}
-          />
+    <AppLayout
+      className="kat__app"
+      app={APPS[app].name}
+      groups={groups}
+      current={at ? full(at.view) : undefined}
+      inside={at?.inside}
+      onNavigate={(e, href) => {
+        e.preventDefault();
+        nav(stripBase(new URL(href, window.location.origin).pathname));
+      }}
+    >
+      <main className="kat">
+        {/* a page about one thing starts with its way back, its own
+            heading under it: the app's heading is its views' */}
+        {!at?.inside && (
+          <div className="kat__head">
+            <Heading level={1} chevron>
+              {APPS[app].name}
+            </Heading>
+            <span className="kat__sub">{APPS[app].about}</span>
+          </div>
+        )}
+        <div className="kat__body">
+          <Context.Provider value={{ setThing: setThingStable, counts }}>
+            <Outlet />
+          </Context.Provider>
         </div>
-      )}
-      <div className="kat__body">
-        <Outlet />
-      </div>
+      </main>
+    </AppLayout>
+  );
+}
+
+// OpensOnAttention is catalog admin's own address: once both counts have
+// come, it opens needs attention where something failed or breaks a rule, or
+// a count couldn't be read, and scans where nothing does; the page's loading
+// state meanwhile.
+export function OpensOnAttention() {
+  const { counts } = useContext(Context);
+  const to = openingView(counts?.failed, counts?.breaking);
+  if (to) return <Navigate to={`/${to}`} replace />;
+  return (
+    <div className="kat__state" role="status">
+      <Spinner /> <Text variant="muted">Loading what needs attention</Text>
     </div>
   );
+}
+
+// NotYet is a view the catalog has no data for yet: the design system's
+// empty state with the words of its section. It offers nothing to press,
+// for nothing yet does what the section's button would.
+export function NotYet({ title, description }: { title: string; description: string }) {
+  return <EmptyState illustration="empty" size="lg" headingLevel={2} title={title} description={description} />;
 }
