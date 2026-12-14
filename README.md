@@ -271,7 +271,8 @@ npx vite --config harness/vite.config.ts  # the console on :8794 (HARNESS_PORT)
 http://localhost:8794/katalog-manage/ opens on needs attention, with made-up
 failed processing steps; `?mock=empty` opens on scans, as nothing needs
 attention, and `?mock=stepsdown` has the failed steps unreadable (502) while
-the rules' report answers. The stand-in also answers the launchpad, for the
+the rules' report answers; `?mock=listsdown` has the scans, the settings and
+the titles unreadable. The stand-in also answers the launchpad, for the
 top bar's search (502 with `?mock=down`). http://localhost:8794/katalog-manage/rules
 is the rules view; `?mock=` plays its other states: `empty` (every title follows the rules), `never` (never
 checked), `checking`, `unreported` (the transcoder never reported its

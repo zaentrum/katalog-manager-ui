@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Badge, Button, Field, Input, Modal, Select, Spinner, Table, Text } from '@nalet/design-system';
+import { Badge, Banner, Button, Field, Input, Modal, Select, Table, Text, toast } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Languages } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
+import { Loading, ReadFailed } from './States';
 import {
   ANOTHER_CODE,
   choiceOf,
@@ -32,16 +33,9 @@ const SET_LANGUAGE = `mutation($i:ID!,$k:String!,$o:Int!,$l:String){ setTrackLan
 export function TrackLanguages({ itemId }: { itemId: string }) {
   const { data, loading, error, refetch } = useQuery<{ item: { tracks: Track[] } | null }>(TRACKS_Q, { id: itemId }, [itemId]);
   const [editing, setEditing] = useState<Track | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
 
-  if (loading && !data) {
-    return (
-      <div className="kat__state">
-        <Spinner /> <Text variant="muted">loading tracks…</Text>
-      </div>
-    );
-  }
-  if (error) return <div className="kat__err">tracks unavailable: {error}</div>;
+  if (loading && !data) return <Loading what="loading tracks…" />;
+  if (error && !data) return <ReadFailed error={error} />;
   const tracks = data?.item?.tracks ?? [];
   const none = <span className="kat__muted">—</span>;
   const cols: TableColumn<Track>[] = [
@@ -63,10 +57,7 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
           variant="ghost"
           size="sm"
           leading={<Languages size={13} />}
-          onClick={() => {
-            setMsg(null);
-            setEditing(t);
-          }}
+          onClick={() => setEditing(t)}
         >
           Set Language
         </Button>
@@ -76,7 +67,6 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
 
   return (
     <div>
-      {msg && <div className="kat__ok kat__mono">{msg}</div>}
       <Table
         columns={cols}
         rows={tracks}
@@ -96,7 +86,7 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
           onClose={() => setEditing(null)}
           onDone={(text) => {
             setEditing(null);
-            setMsg(text);
+            toast(text, { state: 'success' });
             refetch();
           }}
         />
@@ -179,7 +169,7 @@ function TrackLanguageDialog({
             <Input value={typed} maxLength={3} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
           </Field>
         )}
-        {err && <div className="kat__err">{err}</div>}
+        {err && <Banner state="error">{err}</Banner>}
       </div>
     </Modal>
   );

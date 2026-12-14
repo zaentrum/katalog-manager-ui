@@ -94,6 +94,14 @@ a.kat__rowlink:focus-visible {
   display: block;
 }
 
+/* a view: its toolbar, its banners, its content, a step apart */
+.kat__view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
 /* state row */
 .kat__state {
   display: flex;

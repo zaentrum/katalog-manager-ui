@@ -164,6 +164,15 @@ export function catalogItemHref(base: string, itemId: string): string {
   return `${catalog}/item/${encodeURIComponent(itemId)}`;
 }
 
+/** The path of a view of catalog admin, from the base the console runs
+ *  under: the catalog app ("/katalog") links to catalog admin beside it
+ *  ("/katalog-manage"); catalog admin to itself. */
+export function adminViewHref(base: string, view: string): string {
+  const b = base.replace(/\/+$/, '');
+  const admin = b.endsWith('-manage') ? b : `${b}-manage`;
+  return `${admin}/${view}`;
+}
+
 /** The counts of a step in the processing overview. */
 export interface StepCounts {
   step: string;

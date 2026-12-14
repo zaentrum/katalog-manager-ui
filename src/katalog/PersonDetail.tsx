@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, Divider, Heading, Spinner, Table, Tabs, Text } from '@nalet/design-system';
+import { Badge, Button, Divider, Heading, Table, Tabs, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { ArrowLeft, Lock } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -17,6 +17,7 @@ import {
 } from './people';
 import { fmtTime } from './status';
 import { useThingTitle } from './KatalogLayout';
+import { Loading, ReadFailed } from './States';
 
 interface Person {
   id: string;
@@ -72,14 +73,8 @@ export function PersonDetail() {
 
   const person = data?.person;
   useThingTitle(person?.name);
-  if (loading && !person) {
-    return (
-      <div className="kat__state">
-        <Spinner /> <Text variant="muted">loading person…</Text>
-      </div>
-    );
-  }
-  if (error) return <div className="kat__err">error: {error}</div>;
+  if (loading && !person) return <Loading what="loading person…" />;
+  if (error && !person) return <ReadFailed error={error} />;
   if (!person) return <Text variant="muted">person not found.</Text>;
 
   const none = <span className="kat__muted">—</span>;
@@ -185,12 +180,10 @@ export function PersonDetail() {
 // Each title links to its item; an episode says which series (linked too) and
 // where in it. episodes only when a credit counts any, as on a title's cast tab.
 function CreditsTab({ credits, loading, error }: { credits: PersonCredit[] | null; loading: boolean; error: string | null }) {
-  if (error) return <div className="kat__err">error: {error}</div>;
+  if (error && !credits) return <ReadFailed error={error} />;
   if (!credits) {
     return loading ? (
-      <div className="kat__state">
-        <Spinner /> <Text variant="muted">loading credits…</Text>
-      </div>
+      <Loading what="loading credits…" />
     ) : (
       <Text variant="muted">no credits.</Text>
     );

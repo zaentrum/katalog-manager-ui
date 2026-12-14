@@ -6,7 +6,6 @@ import {
   Heading,
   Text,
   Tabs,
-  Spinner,
   Divider,
   Modal,
   Field,
@@ -14,6 +13,8 @@ import {
   Textarea,
   Checkbox,
   Status,
+  Banner,
+  EmptyState,
 } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { ArrowLeft, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
@@ -30,6 +31,8 @@ import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } from './deletion';
 import { canReencode, reencodeExplainer, reencodeNotice, reencodeStarted, type ReencodeResult } from './reencode';
 import { TrackLanguages } from './TrackLanguages';
+import { useOutcome } from './useOutcome';
+import { CouldntLoad, Loading } from './States';
 import { hasTracks } from './tracks';
 
 interface Step {
@@ -147,7 +150,7 @@ function ItemPage({ id }: { id: string }) {
   const gql = useGql();
   const { data, loading, error, refetch } = useQuery<{ item: Item | null }>(ITEM_Q, { id }, [id]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const outcome = useOutcome();
   const [identifyOpen, setIdentifyOpen] = useState(false);
   const [idTitle, setIdTitle] = useState('');
   const [idTmdb, setIdTmdb] = useState('');
@@ -173,13 +176,13 @@ function ItemPage({ id }: { id: string }) {
 
   async function run(label: string, mutation: string, pick: (d: Record<string, unknown>) => string) {
     setBusy(label);
-    setMsg(null);
+    outcome.clear();
     try {
       const d = await gql<Record<string, unknown>>(mutation, { id });
-      setMsg(pick(d));
+      outcome.show(true, pick(d));
       refetch();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      outcome.fail(e);
     } finally {
       setBusy(null);
     }
@@ -188,18 +191,18 @@ function ItemPage({ id }: { id: string }) {
   // Manual match: re-search TMDB with a corrected title and/or pin a TMDB id.
   async function submitIdentify() {
     setBusy('identify');
-    setMsg(null);
+    outcome.clear();
     try {
       const d = await gql<Record<string, unknown>>(
         `mutation($id:ID!,$title:String,$tmdbId:Int){ identify(id:$id,title:$title,tmdbId:$tmdbId){ status message } }`,
         { id, title: idTitle.trim() || null, tmdbId: idTmdb.trim() ? parseInt(idTmdb.trim(), 10) : null },
       );
       const r = d.identify as { status: string; message?: string };
-      setMsg(`identify: ${r.status}${r.message ? ` — ${r.message}` : ''}`);
+      outcome.show(true, `identify: ${r.status}${r.message ? ` — ${r.message}` : ''}`);
       setIdentifyOpen(false);
       refetch();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      outcome.fail(e);
     } finally {
       setBusy(null);
     }
@@ -209,7 +212,7 @@ function ItemPage({ id }: { id: string }) {
   // the operator's own title/year/tagline/description; unlock lets it refresh again.
   async function submitEdit() {
     setBusy('edit');
-    setMsg(null);
+    outcome.clear();
     try {
       await gql<Record<string, unknown>>(
         `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
@@ -224,11 +227,11 @@ function ItemPage({ id }: { id: string }) {
           },
         },
       );
-      setMsg('metadata saved — locked against enrichment overwrite');
+      outcome.show(true, 'metadata saved — locked against enrichment overwrite');
       setEditOpen(false);
       refetch();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      outcome.fail(e);
     } finally {
       setBusy(null);
     }
@@ -236,16 +239,16 @@ function ItemPage({ id }: { id: string }) {
 
   async function unlockMetadata() {
     setBusy('unlock');
-    setMsg(null);
+    outcome.clear();
     try {
       await gql<Record<string, unknown>>(
         `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
         { id, input: { metadataLocked: false } },
       );
-      setMsg('unlocked — enrichment may refresh the metadata again');
+      outcome.show(true, 'unlocked — enrichment may refresh the metadata again');
       refetch();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      outcome.fail(e);
     } finally {
       setBusy(null);
     }
@@ -285,7 +288,7 @@ function ItemPage({ id }: { id: string }) {
       const d = await gql<{ reencodeItem: ReencodeResult }>(REENCODE, { id });
       if (reencodeStarted(d.reencodeItem)) {
         setReOpen(false);
-        setMsg(reencodeNotice(d.reencodeItem));
+        outcome.show(true, reencodeNotice(d.reencodeItem));
         refetch();
       } else {
         setReErr(d.reencodeItem.message);
@@ -297,15 +300,22 @@ function ItemPage({ id }: { id: string }) {
     }
   }
 
-  if (loading && !item) {
+  if (loading && !item) return <Loading what="Loading the title" />;
+  if (error && !item) return <CouldntLoad what="the title" error={error} onRetry={refetch} size="lg" />;
+  if (!item) {
     return (
-      <div className="kat__state">
-        <Spinner /> <Text variant="muted">loading item…</Text>
-      </div>
+      <EmptyState
+        illustration="unknown"
+        size="lg"
+        title="this title isn’t in the catalog anymore"
+        actions={
+          <Button size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(backToList(loc.state))}>
+            back
+          </Button>
+        }
+      />
     );
   }
-  if (error) return <div className="kat__err">error: {error}</div>;
-  if (!item) return <Text variant="muted">item not found.</Text>;
 
   const TABS = [
     { value: 'overview', label: 'overview' },
@@ -384,7 +394,7 @@ function ItemPage({ id }: { id: string }) {
               onClick={() => {
                 setIdTitle(item.title ?? '');
                 setIdTmdb('');
-                setMsg(null);
+                outcome.clear();
                 setIdentifyOpen(true);
               }}
             >
@@ -399,7 +409,7 @@ function ItemPage({ id }: { id: string }) {
                 setEdYear(item.year != null ? String(item.year) : '');
                 setEdTagline(item.tagline ?? '');
                 setEdDescription(item.description ?? '');
-                setMsg(null);
+                outcome.clear();
                 setEditOpen(true);
               }}
             >
@@ -490,7 +500,7 @@ function ItemPage({ id }: { id: string }) {
                 setDelPackages(false);
                 setDelTyped('');
                 setDelErr(null);
-                setMsg(null);
+                outcome.clear();
                 setDelOpen(true);
               }}
             >
@@ -560,7 +570,7 @@ function ItemPage({ id }: { id: string }) {
                       </Field>
                     </div>
                   )}
-                  {delErr && <div className="kat__err">delete failed: {delErr}</div>}
+                  {delErr && <Banner state="error">delete failed: {delErr}</Banner>}
                 </div>
               </Modal>
             )}
@@ -582,7 +592,7 @@ function ItemPage({ id }: { id: string }) {
                 leading={<FileVideo size={14} />}
                 onClick={() => {
                   setReErr(null);
-                  setMsg(null);
+                  outcome.clear();
                   setReOpen(true);
                 }}
               >
@@ -611,7 +621,7 @@ function ItemPage({ id }: { id: string }) {
                       {p}
                     </Text>
                   ))}
-                  {reErr && <div className="kat__err">{reErr}</div>}
+                  {reErr && <Banner state="error">{reErr}</Banner>}
                 </div>
               </Modal>
             )}
@@ -628,7 +638,7 @@ function ItemPage({ id }: { id: string }) {
               validate
             </Button>
           </div>
-          {msg && <div className="kat__ok kat__mono">{msg}</div>}
+          {outcome.banner}
         </div>
       </div>
 

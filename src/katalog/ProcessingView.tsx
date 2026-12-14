@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Field, Modal, Select, Spinner, Status, Table, Text } from '@nalet/design-system';
+import { Banner, Button, Field, Modal, Select, Spinner, Status, Table, Text, Toolbar } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
@@ -8,6 +8,8 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { fmtTime } from './status';
 import { useRereadCounts } from './KatalogLayout';
+import { useOutcome } from './useOutcome';
+import { ReadFailed } from './States';
 import {
   attemptsText,
   catalogItemHref,
@@ -78,7 +80,7 @@ export function ProcessingView() {
     { step: step || null, limit: LIMIT },
     [step],
   );
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const outcome = useOutcome();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -100,14 +102,14 @@ export function ProcessingView() {
   async function retryOne(f: FailedStep) {
     const key = `${f.itemId}/${f.step}`;
     setBusy(key);
-    setMsg(null);
+    outcome.clear();
     try {
       const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: f.itemId, s: f.step });
-      setMsg({ ok: d.retryStep.retried, text: `${failedTitle(f)}: ${d.retryStep.message}` });
+      outcome.show(d.retryStep.retried, `${failedTitle(f)}: ${d.retryStep.message}`);
       refetch();
       rereadCounts();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      outcome.fail(e);
     } finally {
       setBusy(null);
     }
@@ -115,15 +117,15 @@ export function ProcessingView() {
 
   async function retryAll() {
     setBusy('all');
-    setMsg(null);
+    outcome.clear();
     try {
       const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
-      setMsg({ ok: d.retryFailed.notSent === 0, text: d.retryFailed.message });
+      outcome.show(d.retryFailed.notSent === 0, d.retryFailed.message);
       setConfirmAll(false);
       refetch();
       rereadCounts();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      outcome.fail(e);
       setConfirmAll(false);
     } finally {
       setBusy(null);
@@ -207,27 +209,34 @@ export function ProcessingView() {
   const of = step ? ` ${stepLabel(step)}` : '';
 
   return (
-    <div>
-      <div className="kat__toolbar">
+    <div className="kat__view">
+      <Toolbar
+        label="processing"
+        actions={[
+          {
+            id: 'retry-all',
+            label: 'Retry All Failed',
+            icon: <RotateCcw size={15} />,
+            emphasized: true,
+            disabled: !canRetry || total === 0,
+            loading: busy === 'all',
+            onSelect: () => setConfirmAll(true),
+          },
+          { id: 'refresh', label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
+        ]}
+      >
         <Field label="Step">
           <Select value={step} onChange={(e) => setStep(e.target.value)} options={stepOptions()} />
         </Field>
-        <span className="kat__spacer" />
-        <Button
-          leading={<RotateCcw size={15} />}
-          disabled={!canRetry || total === 0}
-          loading={busy === 'all'}
-          onClick={() => setConfirmAll(true)}
-        >
-          Retry All Failed
-        </Button>
-        <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} onClick={refetch}>
-          Refresh
-        </Button>
-      </div>
-      {o && <div className={o.retry.available ? 'kat__muted kat__policy' : 'kat__err'}>{policyText(o.retry)}</div>}
-      {msg && <div className={msg.ok ? 'kat__ok kat__mono' : 'kat__err'}>{msg.text}</div>}
-      {error && <div className="kat__err">error: {error}</div>}
+      </Toolbar>
+      {o &&
+        (o.retry.available ? (
+          <div className="kat__muted kat__policy">{policyText(o.retry)}</div>
+        ) : (
+          <Banner state="warning">{policyText(o.retry)}</Banner>
+        ))}
+      {outcome.banner}
+      {error && <ReadFailed error={error} />}
 
       {loading && !o ? (
         <div className="kat__state">

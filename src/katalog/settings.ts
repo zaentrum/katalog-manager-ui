@@ -39,3 +39,24 @@ export function secretStatus(s: { isSet: boolean } | null | undefined): 'set' | 
 export function settingFor<S extends { key: string }>(settings: readonly S[], key: string): S | null {
   return settings.find((s) => s.key === key) ?? null;
 }
+
+// The actions of a setting's row, in its menu: a secret is set, and cleared
+// where it is set; any other setting is edited or deleted. Deleting and
+// clearing ask first.
+export type SettingAction = 'set' | 'clear' | 'edit' | 'delete';
+
+export function settingActions(s: Pick<Setting, 'isSecret' | 'isSet'>): { id: SettingAction; label: string; danger?: boolean }[] {
+  return s.isSecret
+    ? [{ id: 'set', label: 'set' }, ...(s.isSet ? [{ id: 'clear' as const, label: 'clear', danger: true }] : [])]
+    : [
+        { id: 'edit', label: 'edit' },
+        { id: 'delete', label: 'delete', danger: true },
+      ];
+}
+
+// What asking first says, before a setting is deleted or cleared.
+export function askFirst(action: 'clear' | 'delete', key: string): { title: string; body: string; confirm: string } {
+  return action === 'delete'
+    ? { title: 'delete setting', body: `delete setting “${key}”?`, confirm: 'delete' }
+    : { title: 'clear setting', body: `clear “${key}”? the service falls back to its built-in/env default`, confirm: 'clear' };
+}

@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Table, Button, Text, Spinner, Modal, Field, Input, Select, Textarea, Badge } from '@nalet/design-system';
+import { ActionMenu, Banner, Table, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Toolbar, toast } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
-import { Plus, Pencil, Trash2, KeyRound, Eraser } from 'lucide-react';
+import { Plus, Pencil, Trash2, KeyRound, Eraser, RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { fmtTime } from './status';
-import { isSecretKey, secretStatus, settingFor, type Setting } from './settings';
+import { askFirst, isSecretKey, secretStatus, settingActions, settingFor, type Setting, type SettingAction } from './settings';
+import { useOutcome } from './useOutcome';
+import { CouldntLoad, Loading, ReadFailed } from './States';
 
 const Q = `{ settings { id key valueText valueType description isSecret isSet updatedAt } }`;
 const TYPES = ['string', 'list_csv', 'bool', 'int', 'float'];
@@ -51,30 +53,44 @@ export function SettingsView() {
   const { data, loading, error, refetch } = useQuery<{ settings: Setting[] }>(Q);
   const [editing, setEditing] = useState<Setting | 'new' | null>(null);
   const [settingSecret, setSettingSecret] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const outcome = useOutcome();
+  // a delete or a clear, asked first
+  const [asking, setAsking] = useState<{ action: 'clear' | 'delete'; setting: Setting } | null>(null);
+  const [acting, setActing] = useState(false);
 
   async function act(done: string, query: string, vars: Record<string, unknown>) {
-    setMsg(null);
-    setErr(null);
+    setActing(true);
+    outcome.clear();
     try {
       await gql(query, vars);
-      setMsg(done);
+      outcome.show(true, done);
       refetch();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      outcome.fail(e);
+    } finally {
+      setActing(false);
+      setAsking(null);
     }
   }
 
-  function remove(s: Setting) {
-    if (!confirm(`delete setting "${s.key}"?`)) return;
-    void act(`deleted ${s.key}`, `mutation($id:ID!){ deleteSetting(id:$id) }`, { id: s.id });
+  function confirmed() {
+    if (!asking) return;
+    const s = asking.setting;
+    if (asking.action === 'delete') void act(`deleted ${s.key}`, `mutation($id:ID!){ deleteSetting(id:$id) }`, { id: s.id });
+    else void act(`${s.key} cleared`, CLEAR_SECRET, { k: s.key });
   }
 
-  function clear(s: Setting) {
-    if (!confirm(`clear "${s.key}"? the service falls back to its built-in/env default`)) return;
-    void act(`${s.key} cleared`, CLEAR_SECRET, { k: s.key });
-  }
+  const ICONS: Record<SettingAction, JSX.Element> = {
+    set: <KeyRound size={13} />,
+    clear: <Eraser size={13} />,
+    edit: <Pencil size={13} />,
+    delete: <Trash2 size={13} />,
+  };
+  const pick = (r: Setting, a: SettingAction) => {
+    if (a === 'set') setSettingSecret(r.key);
+    else if (a === 'edit') setEditing(r);
+    else setAsking({ action: a, setting: r });
+  };
 
   const cols: TableColumn<Setting>[] = [
     { key: 'key', header: 'key', render: (r) => <span className="kat__mono">{r.key}</span> },
@@ -90,50 +106,36 @@ export function SettingsView() {
       key: 'id',
       header: '',
       align: 'right',
-      render: (r) =>
-        r.isSecret ? (
-          <span style={{ display: 'inline-flex', gap: 'var(--s-1)' }}>
-            <Button variant="ghost" size="sm" leading={<KeyRound size={13} />} onClick={() => setSettingSecret(r.key)}>
-              set
-            </Button>
-            {r.isSet && (
-              <Button variant="ghost" size="sm" leading={<Eraser size={13} />} onClick={() => clear(r)}>
-                clear
-              </Button>
-            )}
-          </span>
-        ) : (
-          <span style={{ display: 'inline-flex', gap: 'var(--s-1)' }}>
-            <Button variant="ghost" size="sm" leading={<Pencil size={13} />} onClick={() => setEditing(r)}>
-              edit
-            </Button>
-            <Button variant="ghost" size="sm" leading={<Trash2 size={13} />} onClick={() => remove(r)}>
-              del
-            </Button>
-          </span>
-        ),
+      // a row's actions in its menu, the design system's action menu
+      render: (r) => (
+        <ActionMenu
+          label={`actions for ${r.key}`}
+          size="sm"
+          items={settingActions(r).map((a) => ({ id: a.id, label: a.label, icon: ICONS[a.id], danger: a.danger, onSelect: () => pick(r, a.id) }))}
+        />
+      ),
     },
   ];
 
+  const ask = asking && askFirst(asking.action, asking.setting.key);
+
   return (
-    <div>
+    <div className="kat__view">
       <ApiKeysPanel settings={data?.settings ?? []} onSaved={refetch} />
 
-      <div className="kat__toolbar">
-        <Button leading={<Plus size={15} />} onClick={() => setEditing('new')}>
-          new setting
-        </Button>
-        <Button variant="ghost" size="sm" onClick={refetch}>
-          refresh
-        </Button>
-        {msg && <span className="kat__ok kat__mono">{msg}</span>}
-      </div>
-      {err && <div className="kat__err">{err}</div>}
-      {error && <div className="kat__err">error: {error}</div>}
-      {loading && !data ? (
-        <div className="kat__state">
-          <Spinner /> <Text variant="muted">loading settings…</Text>
-        </div>
+      <Toolbar
+        label="settings"
+        actions={[
+          { id: 'new', label: 'new setting', icon: <Plus size={15} />, emphasized: true, onSelect: () => setEditing('new') },
+          { id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
+        ]}
+      />
+      {outcome.banner}
+      {error && data && <ReadFailed error={error} />}
+      {error && !data ? (
+        <CouldntLoad what="the settings" error={error} onRetry={refetch} />
+      ) : loading && !data ? (
+        <Loading what="Loading the settings" />
       ) : (
         <Table
           columns={cols}
@@ -149,8 +151,7 @@ export function SettingsView() {
           setting={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onDone={(m) => {
-            setMsg(m);
-            setErr(null);
+            outcome.show(true, m);
             setEditing(null);
             refetch();
           }}
@@ -161,12 +162,30 @@ export function SettingsView() {
           settingKey={settingSecret}
           onClose={() => setSettingSecret(null)}
           onDone={(m) => {
-            setMsg(m);
-            setErr(null);
+            outcome.show(true, m);
             setSettingSecret(null);
             refetch();
           }}
         />
+      )}
+      {ask && (
+        <Modal
+          open
+          onClose={() => setAsking(null)}
+          title={ask.title}
+          footer={
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setAsking(null)}>
+                cancel
+              </Button>
+              <Button variant="danger" size="sm" loading={acting} onClick={confirmed}>
+                {ask.confirm}
+              </Button>
+            </>
+          }
+        >
+          <Text>{ask.body}</Text>
+        </Modal>
       )}
     </div>
   );
@@ -177,8 +196,6 @@ export function SettingsView() {
 // override so the server falls back to its env/build default. Keys are read
 // per enrichment call, so changes apply immediately (no restart).
 function ApiKeysPanel({ settings, onSaved }: { settings: Setting[]; onSaved: () => void }) {
-  const [msg, setMsg] = useState<string | null>(null);
-
   return (
     <div className="kat__panel">
       <div className="kat__panelhead">
@@ -188,7 +205,6 @@ function ApiKeysPanel({ settings, onSaved }: { settings: Setting[]; onSaved: () 
           enrichment providers · a saved key overrides the built-in/env default · write-only: never shown again ·
           applied on the next enrichment, no restart
         </Text>
-        {msg && <span className="kat__ok kat__mono">{msg}</span>}
       </div>
       {API_KEYS.map((k) => (
         <ApiKeyRow
@@ -196,7 +212,7 @@ function ApiKeysPanel({ settings, onSaved }: { settings: Setting[]; onSaved: () 
           def={k}
           existing={settingFor(settings, k.key)}
           onDone={(m) => {
-            setMsg(m);
+            toast(m, { state: 'success' });
             onSaved();
           }}
         />
@@ -265,7 +281,11 @@ function ApiKeyRow({
         <SecretBadge setting={existing} />
       </div>
       {existing?.isSet && existing.updatedAt && <Text variant="dim">set {fmtTime(existing.updatedAt)}</Text>}
-      {err && <div className="kat__err">{err}</div>}
+      {err && (
+        <Banner state="error" onDismiss={() => setErr(null)}>
+          {err}
+        </Banner>
+      )}
     </div>
   );
 }
@@ -407,7 +427,7 @@ function EditSetting({
             </Field>
           </>
         )}
-        {err && !isNew && <div className="kat__err">{err}</div>}
+        {err && !isNew && <Banner state="error">{err}</Banner>}
       </div>
     </Modal>
   );

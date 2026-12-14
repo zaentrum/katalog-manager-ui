@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Table, Badge, Banner, Input, Select, Field, Spinner, Status, Text } from '@nalet/design-system';
+import { Table, Badge, Banner, Button, EmptyState, Input, Select, Field, Status, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Search } from 'lucide-react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { titlesFilterOf, titlesParamsOf, type ListHandOver, type TitlesFilter } from '../lib/apps';
+import { filtered, titlesFilterOf, titlesParamsOf, type ListHandOver, type TitlesFilter } from '../lib/apps';
 import { useArtwork, useSeen } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
@@ -11,6 +11,9 @@ import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, listVariables, withoutSiz
 import { sizeText } from './compliance';
 import { noticeFrom, type DeletionNotice } from './deletion';
 import { statusState } from './status';
+import { adminViewHref } from './processing';
+import { BASE_NOSLASH } from '../lib/basepath';
+import { CouldntLoad, Loading, ReadFailed } from './States';
 
 interface Item {
   id: string;
@@ -197,18 +200,46 @@ export function CatalogList() {
         </div>
       </div>
 
-      {error && !refused && <div className="kat__err">error: {error}</div>}
-      {(loading || refused) && !data ? (
-        <div className="kat__state">
-          <Spinner /> <Text variant="muted">loading catalog…</Text>
-        </div>
+      {error && !refused && data && <ReadFailed error={error} />}
+      {error && !refused && !data ? (
+        <CouldntLoad what="the titles" error={error} onRetry={refetch} />
+      ) : (loading || refused) && !data ? (
+        <Loading what="Loading the titles" />
       ) : (
         <Table
           columns={columns}
           rows={data?.items ?? []}
           rowKey={(r) => r.id}
           dense
-          empty={<Text variant="muted">no items match.</Text>}
+          empty={
+            filtered(filter) ? (
+              <EmptyState
+                illustration="search"
+                size="sm"
+                headingLevel={3}
+                title="no matches"
+                description="Nothing in this list fits the search and filters."
+                actions={
+                  <Button size="sm" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+                    clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                illustration="empty"
+                size="sm"
+                headingLevel={3}
+                title="no titles yet"
+                description="The catalog lists a title for every movie and episode a scan takes in."
+                actions={
+                  <a className="kat__more-link" href={adminViewHref(BASE_NOSLASH, 'scans')}>
+                    open scans
+                  </a>
+                }
+              />
+            )
+          }
         />
       )}
     </div>

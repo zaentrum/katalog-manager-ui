@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Spinner, Status, Text } from '@nalet/design-system';
+import { Badge, Status, Text, Toolbar } from '@nalet/design-system';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useGql } from '../lib/gql';
@@ -7,6 +7,7 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState } from './status';
 import { episodeLabel } from './people';
 import { episodeState, seasonSummary, seasonsOf, type EpisodeRow } from './processing';
+import { Loading, ReadFailed } from './States';
 
 // katalog-manager answers at most this many episodes at a time.
 const PAGE = 200;
@@ -64,33 +65,25 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
   };
   const isOpen = (key: string) => open[key] ?? (seasons.length <= 2 || needsAttention(key));
 
-  if (loading && !episodes) {
-    return (
-      <div className="kat__state">
-        <Spinner /> <Text variant="muted">loading episodes…</Text>
-      </div>
-    );
-  }
-  if (error) return <div className="kat__err">error: {error}</div>;
+  if (loading && !episodes) return <Loading what="loading episodes…" />;
+  if (error && !episodes) return <ReadFailed error={error} />;
   if (seasons.length === 0) return <Text variant="muted">no episodes.</Text>;
 
   return (
     <div>
-      <div className="kat__toolbar">
-        <Text variant="dim">
-          {episodes?.length ?? 0} episodes in {seasons.length} {seasons.length === 1 ? 'season' : 'seasons'}
-        </Text>
-        <span className="kat__spacer" />
-        <Button variant="ghost" size="sm" onClick={() => setOpen(Object.fromEntries(seasons.map((s) => [s.key, true])))}>
-          Expand All
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setOpen(Object.fromEntries(seasons.map((s) => [s.key, false])))}>
-          Collapse All
-        </Button>
-        <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} loading={loading} onClick={() => void load()}>
-          Refresh
-        </Button>
-      </div>
+      <Toolbar
+        label="seasons and episodes"
+        heading={
+          <Text variant="dim">
+            {episodes?.length ?? 0} episodes in {seasons.length} {seasons.length === 1 ? 'season' : 'seasons'}
+          </Text>
+        }
+        actions={[
+          { id: 'expand', label: 'Expand All', onSelect: () => setOpen(Object.fromEntries(seasons.map((s) => [s.key, true]))) },
+          { id: 'collapse', label: 'Collapse All', onSelect: () => setOpen(Object.fromEntries(seasons.map((s) => [s.key, false]))) },
+          { id: 'refresh', label: 'Refresh', icon: <RefreshCw size={14} />, loading, onSelect: () => void load() },
+        ]}
+      />
       <ul className="kat__tree" role="tree" aria-label="seasons and episodes">
         {seasons.map((s) => {
           const expanded = isOpen(s.key);

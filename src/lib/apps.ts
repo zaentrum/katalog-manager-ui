@@ -179,6 +179,12 @@ export function titlesFilterOf(params: URLSearchParams): TitlesFilter {
   return f;
 }
 
+// filtered says whether any filter of titles is set: an empty list is then
+// no match, not a catalog without titles.
+export function filtered(f: TitlesFilter): boolean {
+  return Object.values(f).some((v) => v !== '');
+}
+
 // titlesParamsOf is the address's query for the filters: each one set, none
 // for all, in the section's order.
 export function titlesParamsOf(f: TitlesFilter): URLSearchParams {

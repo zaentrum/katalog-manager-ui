@@ -5,6 +5,7 @@ import {
   ago,
   attemptsText,
   canRetry,
+  adminViewHref,
   catalogItemHref,
   episodeState,
   failedTitle,
@@ -150,4 +151,9 @@ test('a failed step’s retry is the design system’s status: planned is inform
   assert.deepEqual(retryStatus({ ...failed, nextRetryAt: new Date(NOW - 5_000).toISOString() }, 3, NOW), { state: 'information', text: 'retry due' });
   assert.deepEqual(retryStatus({ failures: 3, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'no retry left' });
   assert.deepEqual(retryStatus({ failures: 1, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'no automatic retry' });
+});
+
+test('a view of catalog admin, linked from either app', () => {
+  assert.equal(adminViewHref('/katalog/', 'scans'), '/katalog-manage/scans');
+  assert.equal(adminViewHref('/katalog-manage', 'scans'), '/katalog-manage/scans');
 });

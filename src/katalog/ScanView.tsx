@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Table, Button, Text, Spinner, Status } from '@nalet/design-system';
+import { EmptyState, Status, Table, Toolbar } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
-import { ScanLine } from 'lucide-react';
+import { RefreshCw, ScanLine } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { statusState, fmtTime } from './status';
+import { useOutcome } from './useOutcome';
+import { CouldntLoad, Loading, ReadFailed } from './States';
 
 interface ScanJob {
   id: string;
@@ -25,19 +27,17 @@ export function ScanView() {
   const gql = useGql();
   const { data, loading, error, refetch } = useQuery<{ scanJobs: ScanJob[] }>(JOBS_Q);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const outcome = useOutcome();
 
   async function trigger() {
     setBusy(true);
-    setMsg(null);
+    outcome.clear();
     try {
-      const d = await gql<{ triggerScan: { id: string; status: string } }>(
-        `mutation { triggerScan(source: "nfs") { id status } }`,
-      );
-      setMsg(`scan ${d.triggerScan.status} (${d.triggerScan.id.slice(0, 8)})`);
+      await gql<{ triggerScan: { id: string; status: string } }>(`mutation { triggerScan(source: "nfs") { id status } }`);
+      outcome.show(true, 'Scan started');
       refetch();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      outcome.fail(e, 'Couldn’t start the scan.');
     } finally {
       setBusy(false);
     }
@@ -53,28 +53,35 @@ export function ScanView() {
   ];
 
   return (
-    <div>
-      <div className="kat__toolbar">
-        <Button leading={<ScanLine size={15} />} loading={busy} onClick={trigger}>
-          trigger scan
-        </Button>
-        <Button variant="ghost" size="sm" onClick={refetch}>
-          refresh
-        </Button>
-        {msg && <span className="kat__ok kat__mono">{msg}</span>}
-      </div>
-      {error && <div className="kat__err">error: {error}</div>}
-      {loading && !data ? (
-        <div className="kat__state">
-          <Spinner /> <Text variant="muted">loading jobs…</Text>
-        </div>
+    <div className="kat__view">
+      <Toolbar
+        label="scans"
+        actions={[
+          { id: 'scan', label: 'trigger scan', icon: <ScanLine size={15} />, emphasized: true, loading: busy, onSelect: () => void trigger() },
+          { id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
+        ]}
+      />
+      {outcome.banner}
+      {error && data && <ReadFailed error={error} />}
+      {error && !data ? (
+        <CouldntLoad what="the scans" error={error} onRetry={refetch} />
+      ) : loading && !data ? (
+        <Loading what="Loading the scans" />
       ) : (
         <Table
           columns={cols}
           rows={data?.scanJobs ?? []}
           rowKey={(r) => r.id}
           dense
-          empty={<Text variant="muted">no scan jobs yet.</Text>}
+          empty={
+            <EmptyState
+              illustration="empty"
+              size="sm"
+              headingLevel={3}
+              title="no scans yet"
+              description="A scan reads a library’s folders for new, changed and missing files."
+            />
+          }
         />
       )}
     </div>

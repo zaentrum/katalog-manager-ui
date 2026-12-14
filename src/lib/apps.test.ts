@@ -9,6 +9,7 @@ import {
   attentionCount,
   attentionNav,
   backToList,
+  filtered,
   hrefOf,
   openingView,
   returnTo,
@@ -149,4 +150,10 @@ test('a title opened from the list leads back to the list as it was filtered', (
   // nothing but a query is followed
   assert.equal(backToList({ list: '//elsewhere.example' }), '/');
   assert.equal(backToList({ list: '?q=a#x' }), '/');
+});
+
+test('an empty list with a filter set is no match, without one a catalog without titles', () => {
+  assert.equal(filtered(titlesFilterOf(new URLSearchParams(''))), false);
+  assert.equal(filtered(titlesFilterOf(new URLSearchParams('type=movie'))), true);
+  assert.equal(filtered(titlesFilterOf(new URLSearchParams('q=a'))), true);
 });

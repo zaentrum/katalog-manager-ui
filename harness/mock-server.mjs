@@ -17,6 +17,7 @@
 //   down        katalog-manager answers 502
 //   delete      library.originals deletes an original once its new version is complete
 //   stepsdown   the failed processing steps can't be read (502), the rest answers
+//   listsdown   the scans, the settings and the titles can't be read (502)
 // Every state but empty and never has failed processing steps.
 // GET /api/portal/launchpad answers made-up spaces and tiles, for the top
 // bar's search; 502 in the state down.
@@ -879,7 +880,7 @@ createServer((req, res) => {
         res.writeHead(400).end('bad json');
         return;
       }
-      if ((scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? ''))) {
+      if ((scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|settings|items)\b/.test(q.query ?? ''))) {
         res.writeHead(502).end('bad gateway');
         return;
       }

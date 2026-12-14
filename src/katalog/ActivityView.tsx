@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Badge, Button, Text, Spinner, Status, Tabs } from '@nalet/design-system';
+import { Table, Badge, Text, Spinner, Status, Tabs, Toolbar } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import {
   Activity,
@@ -17,6 +17,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState, fmtTime } from './status';
+import { ReadFailed } from './States';
 
 interface ActivityEvent {
   id: string;
@@ -133,8 +134,8 @@ export function ActivityView() {
   ];
 
   return (
-    <div>
-      <div className="kat__toolbar">
+    <div className="kat__view">
+      <div className="kat__tabs">
         <Tabs
           items={[
             { value: 'friendly', label: 'friendly' },
@@ -143,16 +144,14 @@ export function ActivityView() {
           value={view}
           onChange={(v) => setView(v as 'friendly' | 'technical')}
         />
-        <span className="kat__spacer" />
+      </div>
+      <Toolbar label="activity" actions={[{ id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, onSelect: refetch }]}>
         <Badge tone="blue" dot>
           live · every {POLL_MS / 1000}s
         </Badge>
-        <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} onClick={refetch}>
-          refresh
-        </Button>
-      </div>
+      </Toolbar>
 
-      {error && <div className="kat__err">error: {error}</div>}
+      {error && <ReadFailed error={error} />}
 
       {loading && !data ? (
         <div className="kat__state">

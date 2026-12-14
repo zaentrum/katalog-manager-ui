@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Spinner, Status, Text } from '@nalet/design-system';
+import { Banner, Button, Status, Text } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { fmtTime, statusState } from './status';
+import { useOutcome } from './useOutcome';
+import { Loading, ReadFailed } from './States';
 import { ago, canRetry, inPipelineOrder, retryState, stepLabel, type StepRun } from './processing';
 
 // The item's steps with what katalog-manager keeps of their retries. Asked
@@ -59,7 +61,7 @@ export function StepTimeline({ itemId }: { itemId: string }) {
     [itemId],
   );
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const outcome = useOutcome();
   const [now, setNow] = useState(() => Date.now());
 
   // The steps move as the pipeline does: refresh on this item's events.
@@ -74,34 +76,28 @@ export function StepTimeline({ itemId }: { itemId: string }) {
 
   async function retry(step: string) {
     setBusy(step);
-    setMsg(null);
+    outcome.clear();
     try {
       const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: itemId, s: step });
-      setMsg({ ok: d.retryStep.retried, text: d.retryStep.message });
+      outcome.show(d.retryStep.retried, d.retryStep.message);
       refetch();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      outcome.fail(e);
     } finally {
       setBusy(null);
     }
   }
 
-  if (loading && !data) {
-    return (
-      <div className="kat__state">
-        <Spinner /> <Text variant="muted">loading steps…</Text>
-      </div>
-    );
-  }
-  if (error) return <div className="kat__err">error: {error}</div>;
+  if (loading && !data) return <Loading what="loading steps…" />;
+  if (error && !data) return <ReadFailed error={error} />;
   const steps = inPipelineOrder(data?.item?.processingSteps ?? []);
   const policy = data?.retryPolicy;
   const max = policy?.available ? policy.maxAttempts : null;
 
   return (
     <div>
-      {policy && !policy.available && <div className="kat__err">retries unavailable: {policy.reason}</div>}
-      {msg && <div className={msg.ok ? 'kat__ok kat__mono' : 'kat__err'}>{msg.text}</div>}
+      {policy && !policy.available && <Banner state="warning">retries unavailable: {policy.reason}</Banner>}
+      {outcome.banner}
       {steps.length === 0 ? (
         <Text variant="muted">no steps.</Text>
       ) : (
