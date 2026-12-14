@@ -130,6 +130,17 @@ export function retryState(
   return '';
 }
 
+/** A failed step's retry as the design system's Status draws it: a retry
+ *  that is planned, "retry in 2m" or "retry due", is information; none
+ *  left, or none planned, neutral. */
+export function retryStatus(
+  s: { failures: number; nextRetryAt: string | null },
+  maxAttempts: number | null | undefined,
+  now: number,
+): { state: 'information' | 'neutral'; text: string } {
+  return { state: s.nextRetryAt ? 'information' : 'neutral', text: retryState({ status: 'failed', ...s }, maxAttempts, now) };
+}
+
 /** A failed step's item, as the processing tab names it: an episode with its
  *  series and its place in it, "Pioneer One · S01E02 · Earthfall". */
 export function failedTitle(f: {

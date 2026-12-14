@@ -558,6 +558,27 @@ a.kat__rowlink:focus-visible {
 .kat__results .nc-dt__cell {
   vertical-align: top;
 }
+/* sixteen columns: a step between them, so that at 1400 wide the table
+   fits its box with the status and the row's action in view */
+.kat__results .nc-dt__th,
+.kat__results .nc-dt__cell {
+  padding-right: var(--s-1);
+  padding-left: var(--s-1);
+}
+/* room at the right edge for a header's sort button, which reaches past
+   its text */
+.kat__results .nc-dt__th:last-child,
+.kat__results .nc-dt__cell:last-child {
+  padding-right: var(--s-2);
+}
+/* the checkbox's column is 2rem, so the title sticks right after it */
+.kat__results .nc-dt__select {
+  box-sizing: border-box;
+  width: 2rem;
+  min-width: 2rem;
+  padding-right: 0;
+  padding-left: var(--s-2);
+}
 .kat__titlecell {
   display: flex;
   flex-direction: column;
@@ -565,11 +586,8 @@ a.kat__rowlink:focus-visible {
   gap: 2px;
   min-width: 8rem;
   max-width: 14rem;
-}
-/* a row's details open in its title's cell, which grows for them */
-.kat__titlecell--open {
-  width: min(30rem, calc(var(--kat-visible, 100vw) - 4rem));
-  max-width: none;
+  /* a long word breaks: no title widens the table */
+  overflow-wrap: anywhere;
 }
 /* the package's tracks, a line each */
 .kat__audio {
@@ -599,14 +617,16 @@ a.kat__rowlink:focus-visible {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   font-family: var(--ff-ui);
   font-size: 0.75rem;
   color: var(--fg-muted);
 }
 
-/* a row's details: the toggle under its title, and the details under it */
+/* a row's details: the toggle in its column, and the details under the row */
 .kat__disclosure {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 2px;
   padding: 0;
@@ -632,13 +652,31 @@ a.kat__rowlink:focus-visible {
     transition: none;
   }
 }
+/* the details lie under the row's cells, which leave room for them, as
+   wide as the table's box (RowDetails sets their place and width): no
+   column changes its width for them */
+.kat__results .nc-dt__cell:has(> .kat__rowdetails) {
+  position: relative;
+}
+.kat__results .nc-dt__row:has(.kat__rowdetails) > .nc-dt__cell {
+  padding-bottom: calc(var(--kat-details-h, 0px) + 2 * var(--s-1));
+}
 .kat__rowdetails {
+  position: absolute;
+  bottom: var(--s-1);
+  z-index: 2;
   box-sizing: border-box;
-  width: 100%;
-  margin-top: var(--s-1);
-  padding: var(--s-2);
+  padding: var(--s-2) var(--s-3);
   border-left: 2px solid var(--border-2);
   background: var(--bg-2);
+  text-align: left;
+  white-space: normal;
+  cursor: auto;
+}
+/* clear of the fade at the right edge */
+.kat__hscroll[data-more='right'] .kat__rowdetails,
+.kat__hscroll[data-more='both'] .kat__rowdetails {
+  padding-right: calc(2.5rem + var(--s-2));
 }
 .kat__detail-list {
   display: grid;
@@ -678,14 +716,21 @@ a.kat__rowlink:focus-visible {
   position: relative;
   overflow-x: auto;
 }
-/* wider than the screen where the screen is wide; on a narrow one the table
-   is the screen's width, and the data table moves its columns under the
-   title, as it does at its own width of 720 and 480 */
+/* where the screen is wide, as wide as the box, or wider where its columns
+   can't wrap to fit; on a narrow one the table is the screen's width, and
+   the data table moves its columns under the title, as it does at its own
+   width of 720 and 480 */
 @media (min-width: 45.0625rem) {
   .kat__scrollbox > .nc-dt {
-    width: max-content;
+    width: fit-content;
     min-width: 100%;
   }
+}
+/* a column moved under the title with nothing to say is left out, and the
+   action's moves without an empty label */
+.kat__results .nc-dt__popin:has(> .nc-dt__popin-value:empty),
+.kat__results .nc-dt__popin-label:empty {
+  display: none;
 }
 .kat__results .nc-dt__select,
 .kat__results .nc-dt__primary {
@@ -744,10 +789,24 @@ a.kat__rowlink:focus-visible {
   z-index: 1;
   background: linear-gradient(to right, color-mix(in srgb, var(--bg) 92%, transparent), transparent);
 }
-/* with sticky columns, the left edge is the title column's */
+/* with sticky columns, the left edge is the title column's: the columns
+   going under it fade at its edge */
 .kat__hscroll--sticky[data-more='left']::before,
 .kat__hscroll--sticky[data-more='both']::before {
   content: none;
+}
+.kat__hscroll--sticky[data-more='left'] .kat__results .nc-dt__primary::after,
+.kat__hscroll--sticky[data-more='both'] .kat__results .nc-dt__primary::after,
+.kat__hscroll--sticky[data-more='left'] .kat__results thead .nc-dt__th:nth-child(2)::after,
+.kat__hscroll--sticky[data-more='both'] .kat__results thead .nc-dt__th:nth-child(2)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -0.875rem;
+  bottom: 0;
+  width: 0.875rem;
+  pointer-events: none;
+  background: linear-gradient(to right, color-mix(in srgb, var(--bg) 70%, transparent), transparent);
 }
 .kat__more {
   display: flex;

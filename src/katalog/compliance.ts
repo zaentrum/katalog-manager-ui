@@ -256,12 +256,6 @@ export function countText(left: number, all: number | null | undefined, filterin
   return `${fmtCount(left)} of ${fmtCount(all)}`;
 }
 
-/** rules with rule ticked (on) or not. */
-export function withRule(rules: readonly ComplianceRule[], rule: ComplianceRule, on: boolean): ComplianceRule[] {
-  const rest = rules.filter((r) => r !== rule);
-  return on ? inRuleOrder([...rest, rule]) : rest;
-}
-
 /** True when the list shows the titles of this rule alone. */
 export function isOnlyRule(rules: readonly ComplianceRule[], rule: ComplianceRule): boolean {
   return rules.length === 1 && rules[0] === rule;
@@ -468,25 +462,25 @@ export function rowControlNames(
   return { row: `${title}${why}`, process: `process again: ${title}${why}` };
 }
 
-/** A row's status, in the status vocabulary's words and the design
- *  system's state: queued, processing, or needs attention when its
- *  processing failed; none otherwise. Its
- *  detail is the queue's reason as katalog-manager says it, what the title
- *  waits for or why it failed ("It is waiting for the transcoder.", "The
- *  transcoder failed."). A title processed and within the rules leaves the
- *  list, so there is no lasting "done". */
+/** A row's status: the design system's Status as the table draws it (its
+ *  state and the status vocabulary's word), queued, processing, or needs
+ *  attention when its processing failed; none otherwise. Its detail is the
+ *  queue's reason as katalog-manager says it, what the title waits for or
+ *  why it failed ("It is waiting for the transcoder.", "The transcoder
+ *  failed."). A title processed and within the rules leaves the list, so
+ *  there is no lasting "done". */
 export function rowStatus(
   queue: string | null | undefined,
   reason?: string | null,
-): { word: string; state: 'information' | 'warning'; detail: string | null } | null {
+): { status: { state: 'information' | 'warning'; text: string }; detail: string | null } | null {
   const why = reason?.trim() || null;
   switch (queue) {
     case 'queued':
-      return { word: 'queued', state: 'information', detail: why };
+      return { status: { state: 'information', text: 'queued' }, detail: why };
     case 'sent':
-      return { word: 'processing', state: 'information', detail: why };
+      return { status: { state: 'information', text: 'processing' }, detail: why };
     case 'failed':
-      return { word: 'needs attention', state: 'warning', detail: why ?? 'Processing failed.' };
+      return { status: { state: 'warning', text: 'needs attention' }, detail: why ?? 'Processing failed.' };
     default:
       return null;
   }
@@ -551,7 +545,8 @@ export type SelectionAction =
   | { type: 'matching'; key: string }
   | { type: 'clear' }
   | { type: 'filter'; key: string }
-  | { type: 'loaded'; rows: readonly ComplianceRow[] };
+  | { type: 'loaded'; rows: readonly ComplianceRow[] }
+  | { type: 'table'; next: ReadonlySet<string>; loaded: readonly ComplianceRow[] };
 
 // a row that can be ticked: one the queue doesn't hold, that processing
 // again can help
@@ -567,7 +562,9 @@ const pickable = canProcess;
  *  - a change of the filter: ticked rows stay ticked, hidden or not, and
  *    every match of another filter is no selection any more;
  *  - rows read again: a ticked row is kept as it is now, and drops out once
- *    the queue holds it or processing it again can't help.
+ *    the queue holds it or processing it again can't help;
+ *  - the data table's new selection of the rows shown (next): every change
+ *    it asks for, as selectionActions reads it.
  *  A row unticked while every match is ticked leaves the other rows shown. */
 export function select(s: Selection, a: SelectionAction): Selection {
   switch (a.type) {
@@ -603,6 +600,8 @@ export function select(s: Selection, a: SelectionAction): Selection {
       });
       return changed ? { mode: 'rows', rows } : s;
     }
+    case 'table':
+      return selectionActions(s, a.loaded, a.next).reduce(select, s);
   }
 }
 
@@ -660,7 +659,10 @@ export function selectedKeys(s: Selection, loaded: readonly ComplianceRow[]): Se
  *  every row shown that can be ticked, which is the header checkbox's
  *  action, and, pressed while every one is ticked, unticks them, which
  *  clears the selection as the header checkbox did; anything else (a row, a
- *  range with shift, ctrl+a over some rows) ticks or unticks row by row. */
+ *  range with shift, ctrl+a over some rows) ticks or unticks row by row.
+ *  With one row shown that can be ticked, the header and that row's own
+ *  checkbox can't be told apart: it is the row, which keeps the ticked rows
+ *  a filter hides. */
 export function selectionActions(s: Selection, loaded: readonly ComplianceRow[], next: ReadonlySet<string>): SelectionAction[] {
   const now = selectedKeys(s, loaded);
   const can = loaded.filter(pickable);
@@ -668,13 +670,36 @@ export function selectionActions(s: Selection, loaded: readonly ComplianceRow[],
   const off = can.filter((r) => !next.has(r.itemId) && now.has(r.itemId));
   if (on.length === 0 && off.length === 0) return [];
   if (off.length === 0 && on.length > 1 && can.every((r) => next.has(r.itemId))) return [{ type: 'page', on: true, rows: loaded }];
-  if (on.length === 0 && off.length === now.size && now.size === can.length && can.every((r) => !next.has(r.itemId))) {
+  if (on.length === 0 && can.length > 1 && off.length === can.length && can.every((r) => now.has(r.itemId) && !next.has(r.itemId))) {
     return [{ type: 'page', on: false, rows: loaded }];
   }
   return [
     ...on.map((row): SelectionAction => ({ type: 'row', row, on: true, loaded })),
     ...off.map((row): SelectionAction => ({ type: 'row', row, on: false, loaded })),
   ];
+}
+
+/** What the data table of the titles is given of the selection and the
+ *  order: the order it shows, the rows shown that are ticked, the rows
+ *  that can be ticked (none the queue holds, none processing again can't
+ *  help) and each row's name for its checkbox, "select {row}", with why it
+ *  can't be ticked. */
+export function resultsTable(
+  s: Selection,
+  loaded: readonly ComplianceRow[],
+  o: ComplianceOrder,
+): {
+  sort: { columnId: ComplianceSort; direction: 'ascending' | 'descending' };
+  selected: Set<string>;
+  isRowSelectable: (r: ComplianceRow) => boolean;
+  rowLabel: (r: ComplianceRow) => string;
+} {
+  return {
+    sort: tableSort(o),
+    selected: selectedKeys(s, loaded),
+    isRowSelectable: (r) => pickable(r),
+    rowLabel: (r) => rowControlNames(r).row,
+  };
 }
 
 // ---- processing titles again
@@ -860,6 +885,12 @@ export function queuedToasts(r: ComplianceQueued): { state: 'success' | 'neutral
   return toasts;
 }
 
+/** The toasts of queuedToasts, each shown with its state (show is the
+ *  design system's toast). */
+export function showQueued(r: ComplianceQueued, show: (text: string, o: { state: 'success' | 'neutral' }) => unknown): void {
+  for (const t of queuedToasts(r)) show(t.text, { state: t.state });
+}
+
 /** The warning banner for the titles the queue didn't take, or for nothing
  *  queued at all ("Nothing was queued: no title was selected."), in
  *  katalog-manager's words, with each title it didn't take and why for
@@ -952,6 +983,48 @@ export function orderOf(s: { columnId: string; direction: 'ascending' | 'descend
   if (!(s.columnId in SORT_FIRST)) return o;
   return { sort: s.columnId as ComplianceSort, descending: s.direction === 'descending' };
 }
+
+/** The columns of the table of titles, without their cells: the title
+ *  names the row; a column the server sorts by (SORT_FIRST) keeps the order
+ *  the rows came in and turns the way SORT_FIRST says at first; on a narrow
+ *  table the measures move under the title first, the sizes, the status
+ *  and the action second, and the title, the package and the details stay. */
+export interface ResultColumn {
+  id: string;
+  header: string;
+  popinLabel?: string;
+  align?: 'right';
+  importance?: 'medium' | 'low';
+  rowHeader?: true;
+  compare?: (a: ComplianceRow, b: ComplianceRow) => number;
+  firstSortDirection?: 'ascending' | 'descending';
+}
+
+// the rows' order is the server's: a column that sorts keeps it
+const keepOrder = () => 0;
+
+function column(id: string, header: string, more: Omit<ResultColumn, 'id' | 'header'> = {}): ResultColumn {
+  const sort = id in SORT_FIRST ? { compare: keepOrder, firstSortDirection: SORT_FIRST[id as ComplianceSort] } : {};
+  return { id, header, ...more, ...sort };
+}
+
+export const RESULT_COLUMNS: readonly ResultColumn[] = [
+  column('TITLE', 'title', { rowHeader: true }),
+  column('details', 'details'),
+  column('resolution', 'resolution', { align: 'right', importance: 'low' }),
+  column('codec', 'codec', { importance: 'low' }),
+  column('VIDEO_BITRATE', 'bit rate', { align: 'right', importance: 'low' }),
+  column('cap', 'cap', { align: 'right', importance: 'low' }),
+  column('ORIGINAL_SIZE', 'original', { align: 'right', importance: 'medium' }),
+  column('PACKAGE_SIZE', 'package', { align: 'right' }),
+  column('after', ESTIMATE.after, { popinLabel: ESTIMATE.after, align: 'right', importance: 'medium' }),
+  column('SAVING', ESTIMATE.saving, { popinLabel: ESTIMATE.saving, align: 'right', importance: 'medium' }),
+  column('audio', 'audio', { importance: 'low' }),
+  column('rules', 'rules', { importance: 'low' }),
+  column('outcome', 'outcome', { importance: 'medium' }),
+  column('status', 'status', { importance: 'medium' }),
+  column('action', '', { popinLabel: '', align: 'right', importance: 'medium' }),
+];
 
 
 /** The query of katalog-manager's CSV of the report: the filter and the

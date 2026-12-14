@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
 import {
   Badge,
@@ -30,7 +30,7 @@ import {
   DEFAULT_ORDER,
   KIND_OPTIONS,
   NO_SELECTION,
-  SORT_FIRST,
+  RESULT_COLUMNS,
   appendRows,
   audioLines,
   bitrateText,
@@ -69,7 +69,7 @@ import {
   pollMs,
   processLabel,
   queueParts,
-  queuedToasts,
+  resultsTable,
   rowControlNames,
   rowDetails,
   rowName,
@@ -80,16 +80,14 @@ import {
   savingBytes,
   select,
   selectedCount,
-  selectedKeys,
-  selectionActions,
   refusedMatching,
   selectionText,
+  showQueued,
   signedSizeText,
   sizeText,
   staleText,
   summaryNote,
   summaryWithoutEstimate,
-  tableSort,
   titlesOf,
   workerName,
   type ComplianceFilter,
@@ -100,7 +98,6 @@ import {
   type ComplianceReport,
   type ComplianceRow,
   type ComplianceRule,
-  type ComplianceSort,
   type ComplianceSummary,
   type ComplianceTotals,
   type ProcessScope,
@@ -407,7 +404,7 @@ export function RulesView() {
       // failure: a warning banner
       const notQueued = notQueuedBanner(r);
       setProblem(notQueued ? { state: 'warning', text: notQueued.text, detail: notQueued.detail, retry: false } : null);
-      for (const t of queuedToasts(r)) toast(t.text, { state: t.state });
+      showQueued(r, toast);
       if (p.bulk) dispatch({ type: 'clear' });
       if (p.matching && refusedMatching(r)) reoffer.current = true;
       // the button that opened the dialog goes with the selection, or turns
@@ -541,139 +538,110 @@ export function RulesView() {
       {s}
     </span>
   );
-  // the rows come in the order the server sorted them in: a column that
-  // sorts asks the server, and the table keeps the order it is given
-  const sortsOnServer = (sort: ComplianceSort) => ({ compare: keepOrder, firstSortDirection: SORT_FIRST[sort] });
-  const cols: DataTableColumn<ComplianceRow>[] = [
-    {
-      id: 'TITLE',
-      header: 'title',
-      rowHeader: true,
-      ...sortsOnServer('TITLE'),
-      cell: (r) => {
-        const isOpen = opened.has(r.itemId);
-        const full = rowTitle(r);
-        const name = rowName(r);
-        return (
-          <div className={`kat__titlecell${isOpen ? ' kat__titlecell--open' : ''}`}>
-            <a className="kat__rowlink kat__cell-title" href={catalogItemHref(BASE_NOSLASH, r.itemId)} title={full !== name ? full : undefined}>
-              {name}
-            </a>
-            <button
-              type="button"
-              className={`kat__disclosure${isOpen ? ' kat__disclosure--open' : ''}`}
-              aria-expanded={isOpen}
-              aria-controls={isOpen ? detailsId(r) : undefined}
-              onClick={() => toggleDetails(r.itemId)}
-            >
-              <ChevronRight size={12} aria-hidden />
-              details<span className="nc-sr-only">: {full}</span>
-            </button>
-            {isOpen && <RowDetails row={r} />}
-          </div>
-        );
-      },
+  // each column's cell; the columns themselves, how they sort (on the
+  // server) and which move under the title on a narrow table, are
+  // RESULT_COLUMNS'. A cell with nothing to say is empty, so a column moved
+  // under the title doesn't show its label alone.
+  const cells: Record<string, (r: ComplianceRow) => ReactNode> = {
+    TITLE: (r) => {
+      const full = rowTitle(r);
+      const name = rowName(r);
+      return (
+        <div className="kat__titlecell">
+          <a className="kat__rowlink kat__cell-title" href={catalogItemHref(BASE_NOSLASH, r.itemId)} title={full !== name ? full : undefined}>
+            {name}
+          </a>
+        </div>
+      );
     },
-    { id: 'resolution', header: 'resolution', align: 'right', importance: 'low', cell: (r) => num(r.resolution?.trim() || '—') },
-    { id: 'codec', header: 'codec', importance: 'low', cell: (r) => <span className="kat__nowrap">{r.videoCodec?.trim() || '—'}</span> },
-    {
-      id: 'VIDEO_BITRATE',
-      header: 'bit rate',
-      align: 'right',
-      importance: 'low',
-      ...sortsOnServer('VIDEO_BITRATE'),
-      cell: (r) => num(bitrateText(r), r.videoBitrateEstimated ? 'Worked out from the size and the duration' : undefined),
+    // the row's details open under the row, from the toggle in a column of
+    // its own: the title alone names the row
+    details: (r) => {
+      const isOpen = opened.has(r.itemId);
+      return (
+        <>
+          <button
+            type="button"
+            className={`kat__disclosure${isOpen ? ' kat__disclosure--open' : ''}`}
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? detailsId(r) : undefined}
+            onClick={() => toggleDetails(r.itemId)}
+          >
+            <ChevronRight size={12} aria-hidden />
+            details<span className="nc-sr-only">: {rowTitle(r)}</span>
+          </button>
+          {isOpen && <RowDetails row={r} />}
+        </>
+      );
     },
-    { id: 'cap', header: 'cap', align: 'right', importance: 'low', cell: (r) => num(fmtBitrate(r.bitrateCap)) },
-    { id: 'ORIGINAL_SIZE', header: 'original', align: 'right', importance: 'medium', ...sortsOnServer('ORIGINAL_SIZE'), cell: (r) => num(sizeText(r.originalBytes)) },
-    { id: 'PACKAGE_SIZE', header: 'package', align: 'right', ...sortsOnServer('PACKAGE_SIZE'), cell: (r) => num(sizeText(r.packageBytes)) },
-    // estimates: the mark once, in the header
-    {
-      id: 'after',
-      header: <span title={ESTIMATE.tip}>{ESTIMATE.after}</span>,
-      popinLabel: ESTIMATE.after,
-      align: 'right',
-      importance: 'medium',
-      cell: (r) => num(isBlocked(r) ? '—' : sizeText(r.estimatedBytes)),
-    },
-    {
-      id: 'SAVING',
-      header: <span title={`package − ${ESTIMATE.after}`}>{ESTIMATE.saving}</span>,
-      popinLabel: ESTIMATE.saving,
-      align: 'right',
-      importance: 'medium',
-      ...sortsOnServer('SAVING'),
-      cell: (r) => num(isBlocked(r) ? '—' : signedSizeText(savingBytes(r))),
-    },
-    {
-      id: 'audio',
-      header: 'audio',
-      importance: 'low',
-      cell: (r) => (
+    resolution: (r) => num(r.resolution?.trim() || '—'),
+    codec: (r) => <span className="kat__nowrap">{r.videoCodec?.trim() || '—'}</span>,
+    VIDEO_BITRATE: (r) => num(bitrateText(r), r.videoBitrateEstimated ? 'Worked out from the size and the duration' : undefined),
+    cap: (r) => num(fmtBitrate(r.bitrateCap)),
+    ORIGINAL_SIZE: (r) => num(sizeText(r.originalBytes)),
+    PACKAGE_SIZE: (r) => num(sizeText(r.packageBytes)),
+    after: (r) => num(isBlocked(r) ? '—' : sizeText(r.estimatedBytes)),
+    SAVING: (r) => num(isBlocked(r) ? '—' : signedSizeText(savingBytes(r))),
+    audio: (r) => {
+      const lines = audioLines(r.packageAudio);
+      if (!lines.length) return null;
+      return (
         <span className="kat__audio" title={r.originalAudio?.trim() ? `original: ${r.originalAudio.trim()}` : undefined}>
-          {audioLines(r.packageAudio).map((line, i) => (
+          {lines.map((line, i) => (
             <span key={i}>{line}</span>
           ))}
         </span>
-      ),
+      );
     },
-    {
-      id: 'rules',
-      header: 'rules',
-      importance: 'low',
-      cell: (r) => (
+    rules: (r) => {
+      const tags = [...new Set(inRuleOrder(r.findings).map((f) => f.rule))];
+      if (!tags.length) return null;
+      return (
         <span className="kat__tags">
-          {[...new Set(inRuleOrder(r.findings).map((f) => f.rule))].map((rule) => (
+          {tags.map((rule) => (
             <Badge key={rule}>{ruleTag(rule)}</Badge>
           ))}
         </span>
-      ),
+      );
     },
-    {
-      id: 'outcome',
-      header: 'outcome',
-      importance: 'medium',
-      cell: (r) => <span className={`kat__nowrap${isBlocked(r) ? ' kat__blocked' : ''}`}>{outcomeTag(r) || '—'}</span>,
+    outcome: (r) => {
+      const tag = outcomeTag(r);
+      return tag ? <span className={`kat__nowrap${isBlocked(r) ? ' kat__blocked' : ''}`}>{tag}</span> : null;
     },
-    {
-      id: 'status',
-      header: 'status',
-      importance: 'medium',
-      cell: (r) => {
-        const s = rowStatus(r.queue, r.queueReason);
-        if (!s) return null;
-        return (
-          <div className="kat__status">
-            <Status state={s.state} text={s.word} />
-            {s.detail && (
-              <span className="kat__status-detail" title={s.detail}>
-                {s.detail}
-              </span>
-            )}
-          </div>
-        );
-      },
+    status: (r) => {
+      const s = rowStatus(r.queue, r.queueReason);
+      if (!s) return null;
+      return (
+        <div className="kat__status">
+          <Status {...s.status} />
+          {s.detail && (
+            <span className="kat__status-detail" title={s.detail}>
+              {s.detail}
+            </span>
+          )}
+        </div>
+      );
     },
-    {
-      id: 'action',
-      header: '',
-      popinLabel: '',
-      align: 'right',
-      importance: 'medium',
-      cell: (r) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          leading={<FileVideo size={13} />}
-          disabled={!canProcess(r)}
-          aria-label={rowControlNames(r).process}
-          onClick={() => open({ scope: rowsScope([r]), items: [r.itemId], matching: null, bulk: false })}
-        >
-          process again
-        </Button>
-      ),
-    },
-  ];
+    action: (r) => (
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={!canProcess(r)}
+        aria-label={rowControlNames(r).process}
+        onClick={() => open({ scope: rowsScope([r]), items: [r.itemId], matching: null, bulk: false })}
+      >
+        process again
+      </Button>
+    ),
+  };
+  // estimates: the mark once, in the header
+  const headers: Record<string, ReactNode> = {
+    details: <span className="nc-sr-only">details</span>,
+    after: <span title={ESTIMATE.tip}>{ESTIMATE.after}</span>,
+    SAVING: <span title={`package − ${ESTIMATE.after}`}>{ESTIMATE.saving}</span>,
+  };
+  const cols: DataTableColumn<ComplianceRow>[] = RESULT_COLUMNS.map((c) => ({ ...c, header: headers[c.id] ?? c.header, cell: cells[c.id] }));
+  const table = resultsTable(sel, rows, order);
 
   const parts = queueParts(report.queue);
   const summary = checkedSummary(report.summary);
@@ -777,11 +745,7 @@ export function RulesView() {
             ]}
             onClearAll={clearAll}
             resultCount={countText(matching, all.data?.libraryCompliance.matching.titles, isFiltering(filter))}
-          >
-            <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={matching === 0} onClick={() => void saveCsv()}>
-              download <KeepCase>CSV</KeepCase>
-            </Button>
-          </FilterBar>
+          />
         )}
 
         {rows.length === 0 ? (
@@ -833,7 +797,12 @@ export function RulesView() {
                   : null
               }
               primaryAction={(n) => (n ? { label: processLabel(n), icon: <FileVideo size={13} />, onSelect: processSelection } : null)}
-            />
+            >
+              {/* the view's quiet action, in its toolbar */}
+              <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={matching === 0} onClick={() => void saveCsv()}>
+                download <KeepCase>CSV</KeepCase>
+              </Button>
+            </SelectionToolbar>
             <ScrollEdges sticky>
               <div className="kat__scrollbox">
                 <DataTable<ComplianceRow>
@@ -845,15 +814,10 @@ export function RulesView() {
                   dense
                   stickyHeader={false}
                   loading={loading === 'first'}
-                  sort={tableSort(order)}
+                  {...table}
                   onSortChange={(s) => setOrder((o) => orderOf(s, o))}
                   selectable
-                  selected={selectedKeys(sel, rows)}
-                  onSelectionChange={(next) => {
-                    for (const a of selectionActions(sel, rows, next)) dispatch(a);
-                  }}
-                  isRowSelectable={canProcess}
-                  rowLabel={(r) => rowControlNames(r).row}
+                  onSelectionChange={(next) => dispatch({ type: 'table', next, loaded: rows })}
                 />
               </div>
             </ScrollEdges>
@@ -993,20 +957,45 @@ function SummaryTable({
 
 const detailsId = (r: Pick<ComplianceRow, 'itemId'>) => `rules-details-${r.itemId}`;
 
-// the rows' order is the server's: a column that sorts keeps it
-const keepOrder = () => 0;
-
 // the empty state's picture for each kind of empty
 const EMPTY_PICTURE: Record<'unknown' | 'nomatch' | 'done', Illustration> = { unknown: 'unknown', nomatch: 'search', done: 'done' };
 
 // RowDetails is what a row's columns don't say: each finding in
 // katalog-manager's words with its technical part, why processing it again
-// can't help, the queue's technical part and the original's audio. It opens
-// in the title's cell, under the title.
+// can't help, the queue's technical part and the original's audio. The data
+// table has no row of its own for a row's details, so they open under the
+// row as wide as the table's box: the row's cells leave room for them
+// (--kat-details-h), and they follow the table as it scrolls sideways, so no
+// column changes its width for them. A click in them doesn't tick the row.
 function RowDetails({ row }: { row: ComplianceRow }) {
   const lines = rowDetails(row);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const cell = el?.parentElement;
+    const tr = el?.closest('tr');
+    const scroller = el?.closest<HTMLElement>('.kat__scrollbox');
+    if (!el || !cell || !tr || !scroller) return;
+    const place = () => {
+      const left = scroller.getBoundingClientRect().left + scroller.clientLeft - cell.getBoundingClientRect().left;
+      el.style.left = `${left}px`;
+      el.style.width = `${scroller.clientWidth}px`;
+      tr.style.setProperty('--kat-details-h', `${el.offsetHeight}px`);
+    };
+    place();
+    scroller.addEventListener('scroll', place, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    ro?.observe(el);
+    ro?.observe(scroller);
+    ro?.observe(tr);
+    return () => {
+      scroller.removeEventListener('scroll', place);
+      ro?.disconnect();
+      tr.style.removeProperty('--kat-details-h');
+    };
+  }, []);
   return (
-    <div id={detailsId(row)} className="kat__rowdetails">
+    <div ref={box} id={detailsId(row)} className="kat__rowdetails" data-nc-stop="">
       <dl className="kat__detail-list">
         {lines.map((l, i) => (
           <Fragment key={`${l.label}/${i}`}>

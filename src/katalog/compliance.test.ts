@@ -54,6 +54,8 @@ import {
   processLabel,
   queueParts,
   queuedToasts,
+  RESULT_COLUMNS,
+  resultsTable,
   rowControlNames,
   rowDetails,
   rowName,
@@ -67,6 +69,7 @@ import {
   selectedKeys,
   selectionActions,
   selectionText,
+  showQueued,
   signedSizeText,
   ESTIMATE,
   localWindow,
@@ -80,7 +83,6 @@ import {
   tableSort,
   summaryWithoutEstimate,
   titlesOf,
-  withRule,
   workerName,
   type ComplianceFinding,
   type ComplianceRow,
@@ -184,10 +186,7 @@ test('the filter bar counts what is left of every title while something filters,
   assert.equal(countText(230, null, true), '');
 });
 
-test('a rule is ticked and unticked; the summary picks one alone, and the same again shows every rule', () => {
-  assert.deepEqual(withRule([], 'NO_SURROUND', true), ['NO_SURROUND']);
-  assert.deepEqual(withRule(['NO_SURROUND'], 'NOT_PACKAGED', true), ['NOT_PACKAGED', 'NO_SURROUND']);
-  assert.deepEqual(withRule(['NOT_PACKAGED', 'NO_SURROUND'], 'NOT_PACKAGED', false), ['NO_SURROUND']);
+test('the summary picks a rule alone, and the same again shows every rule', () => {
   assert.deepEqual(pickRule(['NO_SURROUND', 'OVER_SIZE_CAP'], 'OVER_SIZE_CAP'), ['OVER_SIZE_CAP']);
   assert.deepEqual(pickRule(['OVER_SIZE_CAP'], 'OVER_SIZE_CAP'), []);
   assert.equal(isOnlyRule(['OVER_SIZE_CAP'], 'OVER_SIZE_CAP'), true);
@@ -348,9 +347,9 @@ test('a row’s checkbox and button are named by what they do, and a title proce
 });
 
 test('a row’s status in the status vocabulary’s words and the design system’s state, the queue’s reason as katalog-manager says it; a title done has none', () => {
-  assert.deepEqual(rowStatus('queued'), { word: 'queued', state: 'information', detail: null });
-  assert.deepEqual(rowStatus('sent'), { word: 'processing', state: 'information', detail: null });
-  assert.deepEqual(rowStatus('failed'), { word: 'needs attention', state: 'warning', detail: 'Processing failed.' });
+  assert.deepEqual(rowStatus('queued'), { status: { state: 'information', text: 'queued' }, detail: null });
+  assert.deepEqual(rowStatus('sent'), { status: { state: 'information', text: 'processing' }, detail: null });
+  assert.deepEqual(rowStatus('failed'), { status: { state: 'warning', text: 'needs attention' }, detail: 'Processing failed.' });
   // what a title waits for, and why it failed: the server's sentence as it is
   assert.equal(rowStatus('queued', 'It is waiting for the transcoder.')?.detail, 'It is waiting for the transcoder.');
   assert.equal(rowStatus('sent', ' The packager is working on it. ')?.detail, 'The packager is working on it.');
@@ -511,6 +510,62 @@ test('the data table’s checkboxes ask the selection what its own did: a row, a
   assert.deepEqual(selectionActions(NO_SELECTION, page, new Set(['q'])), []);
 });
 
+test('unticking the last ticked row shown keeps the ticked rows a filter hides', () => {
+  // three ticked, then a search leaves the first alone on screen
+  const s = run(
+    { type: 'row', row: a, on: true, loaded: page },
+    { type: 'row', row: b, on: true, loaded: page },
+    { type: 'row', row: c, on: true, loaded: page },
+  );
+  const shown = [a];
+  assert.equal(selectionText(selectedCount(s, 248), hiddenCount(s, shown)), '3 selected · 2 hidden by filters');
+  // its checkbox unticked: the data table hands over no ticked row, as its header would
+  const after = select(s, { type: 'table', next: new Set(), loaded: shown });
+  assert.deepEqual(ids(after), ['b', 'c']);
+  assert.equal(selectionText(selectedCount(after, 248), hiddenCount(after, shown)), '2 selected · 2 hidden by filters');
+  // the same among rows that can't be ticked
+  assert.deepEqual(ids(select(s, { type: 'table', next: new Set(), loaded: [a, q, row({ itemId: 'x', outcome: 'BLOCKED' })] })), ['b', 'c']);
+  // with two rows shown and ticked, the header's untick still clears
+  assert.equal(select(s, { type: 'table', next: new Set(), loaded: [a, b] }), NO_SELECTION);
+});
+
+test('every change the data table asks for is applied, a range of rows at once', () => {
+  assert.deepEqual(ids(select(NO_SELECTION, { type: 'table', next: new Set(['a', 'b']), loaded: page })), ['a', 'b']);
+  const two = run({ type: 'row', row: a, on: true, loaded: page }, { type: 'row', row: b, on: true, loaded: page });
+  // b off and c on in one change
+  assert.deepEqual(ids(select(two, { type: 'table', next: new Set(['a', 'c']), loaded: page })), ['a', 'c']);
+  // the header ticks every row on screen that can be ticked
+  assert.deepEqual(ids(select(NO_SELECTION, { type: 'table', next: new Set(['a', 'b', 'c', 'q']), loaded: page })), ['a', 'b', 'c']);
+});
+
+test('the data table is given the order, the rows ticked, which rows can be ticked and each checkbox’s name with why not', () => {
+  const blocked = row({ itemId: 'x', reworkBlocked: 'its video is Dolby Vision profile 7, which needs a tone-mapping encode' });
+  const shown = [a, b, q, blocked];
+  const t = resultsTable(run({ type: 'row', row: b, on: true, loaded: shown }), shown, { sort: 'TITLE', descending: false });
+  assert.deepEqual(t.sort, { columnId: 'TITLE', direction: 'ascending' });
+  assert.deepEqual([...t.selected], ['b']);
+  assert.deepEqual(shown.map(t.isRowSelectable), [true, true, false, false]);
+  assert.equal(t.isRowSelectable(row({ outcome: 'BLOCKED' })), false);
+  assert.equal(t.rowLabel(a), 'Vellmar Station (2019)');
+  assert.equal(t.rowLabel(blocked), 'Vellmar Station (2019). Can’t be processed again: its video is Dolby Vision profile 7, which needs a tone-mapping encode.');
+});
+
+test('the table’s columns: the title names the row, a column sorts on the server and keeps the order the rows came in', () => {
+  assert.deepEqual(RESULT_COLUMNS.filter((c) => c.rowHeader).map((c) => c.id), ['TITLE']);
+  const sorting = RESULT_COLUMNS.filter((c) => c.compare || c.firstSortDirection || 'sortValue' in c);
+  assert.deepEqual(sorting.map((c) => c.id).sort(), Object.keys(SORT_FIRST).sort());
+  // the rows in the server's order, the biggest first, and a press of each header
+  const rows = [row({ itemId: 'small', title: 'Zeta', packageBytes: 1 }), row({ itemId: 'big', title: 'Alpha', packageBytes: 9 })];
+  for (const c of sorting) {
+    assert.equal('sortValue' in c, false, c.id);
+    assert.equal(c.firstSortDirection, SORT_FIRST[c.id as ComplianceSort], c.id);
+    // the data table sorts by compare, the way it goes too: the order stays
+    for (const way of [1, -1]) assert.deepEqual([...rows].sort((x, y) => way * c.compare!(x, y)).map((r) => r.itemId), ['small', 'big'], c.id);
+  }
+  // on a narrow table the title, the details and the package stay
+  assert.deepEqual(RESULT_COLUMNS.filter((c) => !c.importance).map((c) => c.id), ['TITLE', 'details', 'PACKAGE_SIZE']);
+});
+
 // ---- processing again
 
 test('the bulk button, the confirm’s title and its button name the count', () => {
@@ -663,6 +718,15 @@ test('after queueing, the toasts are katalog-manager’s: what was queued, then,
   // titles not queued are no toast: the banner says it
   assert.deepEqual(queuedToasts(result({ skipped: 4, notQueuedText: '4 titles weren’t queued: they have no file.' })), []);
   assert.deepEqual(queuedToasts(result({ notQueuedText: 'Nothing was queued: no title was selected.' })), []);
+});
+
+test('each toast is shown with its state', () => {
+  const shown: [string, { state: string }][] = [];
+  showQueued(result({ queued: 10, alreadyQueued: 3 }), (text, o) => shown.push([text, o]));
+  assert.deepEqual(shown, [
+    ['10 titles queued to be processed again', { state: 'success' }],
+    ['3 titles already in the queue', { state: 'neutral' }],
+  ]);
 });
 
 test('a server that counts without saying it gets the toasts in the same words from the counts', () => {

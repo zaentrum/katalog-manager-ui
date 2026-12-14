@@ -11,6 +11,7 @@ import {
   inPipelineOrder,
   policyText,
   retryState,
+  retryStatus,
   seasonSummary,
   seasonsOf,
   stepLabel,
@@ -141,4 +142,12 @@ test('a series’ episodes come in seasons, numbered first, then specials, then 
   assert.equal(seasonSummary(seasonsOf([ep('a', 1, 1, 'partial_failure'), ep('b', 1, 2, 'not_applicable')])[0]),
     '2 episodes · 1 partial failure · 1 not applicable');
   assert.deepEqual(seasonsOf([]), []);
+});
+
+test('a failed step’s retry is the design system’s status: planned is information, none neutral', () => {
+  const failed = { failures: 1, nextRetryAt: new Date(NOW + 120_000).toISOString() };
+  assert.deepEqual(retryStatus(failed, 3, NOW), { state: 'information', text: 'retry in 2m' });
+  assert.deepEqual(retryStatus({ ...failed, nextRetryAt: new Date(NOW - 5_000).toISOString() }, 3, NOW), { state: 'information', text: 'retry due' });
+  assert.deepEqual(retryStatus({ failures: 3, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'no retry left' });
+  assert.deepEqual(retryStatus({ failures: 1, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'no automatic retry' });
 });

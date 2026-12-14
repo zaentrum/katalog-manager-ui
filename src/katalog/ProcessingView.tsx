@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Badge, Button, Field, Modal, Select, Spinner, Table, Text } from '@nalet/design-system';
+import { Button, Field, Modal, Select, Spinner, Status, Table, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
@@ -12,7 +12,7 @@ import {
   catalogItemHref,
   failedTitle,
   policyText,
-  retryState,
+  retryStatus,
   stepLabel,
   stepOptions,
   stepTotal,
@@ -178,7 +178,7 @@ export function ProcessingView() {
     {
       key: 'nextRetryAt',
       header: 'Next Retry',
-      render: (r) => <Badge tone={r.nextRetryAt ? 'blue' : 'neutral'}>{retryState({ status: 'failed', ...r }, o?.retry.maxAttempts, now)}</Badge>,
+      render: (r) => <Status {...retryStatus(r, o?.retry.maxAttempts, now)} />,
     },
     {
       key: 'itemId',
