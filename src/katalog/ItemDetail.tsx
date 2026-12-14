@@ -13,6 +13,7 @@ import {
   Input,
   Textarea,
   Checkbox,
+  Status,
 } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { ArrowLeft, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
@@ -20,7 +21,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useArtwork } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
-import { statusTone } from './status';
+import { statusState } from './status';
 import { fromItem, hasEpisodeCounts } from './people';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
@@ -349,9 +350,10 @@ function ItemPage({ id }: { id: string }) {
               </Badge>
             )}
             {item.overallStatus?.overallStatus && (
-              <Badge tone={statusTone(item.overallStatus.overallStatus)}>
-                {item.overallStatus.overallStatus} ({item.overallStatus.doneCount ?? 0}/{item.overallStatus.totalSteps ?? 0})
-              </Badge>
+              <Status
+                state={statusState(item.overallStatus.overallStatus)}
+                text={`${item.overallStatus.overallStatus} (${item.overallStatus.doneCount ?? 0}/${item.overallStatus.totalSteps ?? 0})`}
+              />
             )}
           </div>
           {item.tagline && <Text variant="muted">{item.tagline}</Text>}
@@ -521,12 +523,12 @@ function ItemPage({ id }: { id: string }) {
                     {item.type === 'series' ? ' — including ALL of its episodes' : ''}. this cannot be
                     undone.
                   </Text>
-                  <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <label style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start' }}>
                     <Checkbox checked={delFiles} onChange={(e) => setDelFiles(e.target.checked)} />
                     <span>
                       <Text variant="ui">delete media file(s) from disk — irreversible</Text>
                       {item.assets.filter((a) => a.kind !== 'packaged').map((a) => (
-                        <div key={a.path} className="kat__mono" style={{ fontSize: 11, opacity: 0.7 }}>
+                        <div key={a.path} className="kat__mono" style={{ fontSize: '0.6875rem', color: 'var(--fg-dim)' }}>
                           {a.path}
                         </div>
                       ))}
@@ -535,7 +537,7 @@ function ItemPage({ id }: { id: string }) {
                       )}
                     </span>
                   </label>
-                  <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <label style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start' }}>
                     <Checkbox checked={delPackages} onChange={(e) => setDelPackages(e.target.checked)} />
                     <span>
                       <Text variant="ui">delete packaged (HLS) files</Text>{' '}
@@ -623,7 +625,10 @@ function ItemPage({ id }: { id: string }) {
       </div>
 
       <Divider />
-      <Tabs items={TABS} value={tab} onChange={setTab} />
+      {/* the tabs scroll sideways where they don't fit, as the console's do */}
+      <div className="kat__tabs">
+        <Tabs items={TABS} value={tab} onChange={setTab} />
+      </div>
 
       <div className="kat__facet">
         {tab === 'overview' && <Overview item={item} />}

@@ -1,23 +1,24 @@
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
-import { Badge, Button, Checkbox, Field, Heading, Input, Modal, Select, Spinner, Table, Tbody, Td, Text, Th, Thead, Tr } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
 import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Check,
-  CheckCircle2,
-  ChevronRight,
-  CircleHelp,
-  Download,
-  FileVideo,
-  Info,
-  RefreshCw,
-  Search,
-  SearchX,
-} from 'lucide-react';
+  Badge,
+  Banner,
+  Button,
+  DataTable,
+  EmptyState,
+  FilterBar,
+  Heading,
+  KeepCase,
+  Modal,
+  SelectionToolbar,
+  Spinner,
+  Status,
+  Table,
+  Text,
+  toast,
+} from '@nalet/design-system';
+import type { DataTableColumn, Illustration, TableColumn } from '@nalet/design-system';
+import { ChevronRight, Download, FileVideo, RefreshCw } from 'lucide-react';
 import { KATALOG_BASE, useGql } from '../lib/gql';
 import { useQuery } from '../lib/useQuery';
 import { BASE_NOSLASH } from '../lib/basepath';
@@ -29,9 +30,8 @@ import {
   DEFAULT_ORDER,
   KIND_OPTIONS,
   NO_SELECTION,
-  announceText,
+  SORT_FIRST,
   appendRows,
-  ariaSort,
   audioLines,
   bitrateText,
   canProcess,
@@ -58,15 +58,13 @@ import {
   isBlocked,
   isFiltering,
   isOnlyRule,
-  isSelected,
   keepChecked,
   loadFailure,
   matchingScope,
-  nextOrder,
   notQueuedBanner,
   offersMatching,
+  orderOf,
   outcomeTag,
-  pageState,
   pickRule,
   pollMs,
   processLabel,
@@ -82,6 +80,8 @@ import {
   savingBytes,
   select,
   selectedCount,
+  selectedKeys,
+  selectionActions,
   refusedMatching,
   selectionText,
   signedSizeText,
@@ -89,8 +89,8 @@ import {
   staleText,
   summaryNote,
   summaryWithoutEstimate,
+  tableSort,
   titlesOf,
-  withRule,
   workerName,
   type ComplianceFilter,
   type ComplianceKind,
@@ -308,21 +308,6 @@ function useDownload() {
   }, []);
 }
 
-interface ToastItem {
-  id: number;
-  state: 'success' | 'neutral';
-  text: string;
-}
-
-// useToasts holds the toasts showing, at most three, the newest last.
-function useToasts() {
-  const [items, setItems] = useState<ToastItem[]>([]);
-  const next = useRef(1);
-  const push = useCallback((t: Omit<ToastItem, 'id'>) => setItems((xs) => [...xs, { ...t, id: next.current++ }].slice(-3)), []);
-  const gone = useCallback((id: number) => setItems((xs) => xs.filter((x) => x.id !== id)), []);
-  return { items, push, gone };
-}
-
 // RulesView is the report of the titles that break the rules the transcoder
 // and the packager report, as the check measured them: when it ran, how many
 // titles break each rule and the queue's progress, the rules in force, and
@@ -351,9 +336,8 @@ export function RulesView() {
   // read again, its rows on the screen are ticked, so the toolbar offers
   // every match as it is now
   const reoffer = useRef(false);
-  const toasts = useToasts();
   const toolbar = useRef<HTMLDivElement>(null);
-  const searchField = useRef<HTMLInputElement>(null);
+  const filters = useRef<HTMLDivElement>(null);
   const barHeight = useBarHeight();
 
   // a change of the filter keeps the ticked rows; every match of another
@@ -401,7 +385,6 @@ export function RulesView() {
   const stale: Problem | null =
     report && error ? { state: 'warning', text: staleText(loadedAt, Date.now()), detail: loadFailure(error).detail, retry: true } : null;
 
-  const pushToast = toasts.push;
   // after the dialog has closed and given the focus back to its opener
   const [refocus, setRefocus] = useState<string | null>(null);
   useEffect(() => {
@@ -424,7 +407,7 @@ export function RulesView() {
       // failure: a warning banner
       const notQueued = notQueuedBanner(r);
       setProblem(notQueued ? { state: 'warning', text: notQueued.text, detail: notQueued.detail, retry: false } : null);
-      for (const t of queuedToasts(r)) pushToast(t);
+      for (const t of queuedToasts(r)) toast(t.text, { state: t.state });
       if (p.bulk) dispatch({ type: 'clear' });
       if (p.matching && refusedMatching(r)) reoffer.current = true;
       // the button that opened the dialog goes with the selection, or turns
@@ -434,7 +417,7 @@ export function RulesView() {
       refresh();
       refetchAll();
     },
-    [refresh, refetchAll, pushToast],
+    [refresh, refetchAll],
   );
   const failed = useCallback((e: unknown) => {
     setProcessing(null);
@@ -466,12 +449,17 @@ export function RulesView() {
     }
   }
 
+  // the filter bar's clear all, which then gives the focus to the search
   function clearAll() {
-    // the button disables itself: the search takes the focus first
-    searchField.current?.focus();
     setKind(CLEARED_FILTER.kind);
     setRules(CLEARED_FILTER.rules);
     setTyped(CLEARED_FILTER.search);
+  }
+  // clear filters of the empty state no match, which goes with the
+  // filters: the search takes the focus first
+  function clearFilters() {
+    filters.current?.querySelector<HTMLInputElement>('input')?.focus();
+    clearAll();
   }
 
   const toggleDetails = useCallback(
@@ -499,17 +487,18 @@ export function RulesView() {
       return (
         <section className="kat__rules" aria-labelledby="rules-title">
           {head}
-          <Empty
-            icon={why.retry ? AlertTriangle : Info}
+          <EmptyState
+            illustration={why.retry ? 'error' : 'unknown'}
+            headingLevel={3}
             title={why.title}
-            text={why.reason}
-            detail={why.detail}
-            action={
+            description={why.reason || undefined}
+            details={why.detail || undefined}
+            actions={
               why.retry ? (
                 <Button size="sm" leading={<RefreshCw size={14} />} onClick={refresh}>
                   try again
                 </Button>
-              ) : null
+              ) : undefined
             }
           />
         </section>
@@ -530,8 +519,6 @@ export function RulesView() {
   const queueable = report.queueable.titles;
   const count = selectedCount(sel, queueable);
   const hidden = hiddenCount(sel, rows);
-  const headBox = pageState(sel, rows);
-  const pickable = rows.filter(canProcess);
   // the check has looked at a title, of the filter's or another
   const ever = everChecked(report, all.data?.libraryCompliance.checkedTitles, filter);
   const empty = emptyState(report, filter, ever);
@@ -554,41 +541,21 @@ export function RulesView() {
       {s}
     </span>
   );
-  const cols: ResultColumn[] = [
+  // the rows come in the order the server sorted them in: a column that
+  // sorts asks the server, and the table keeps the order it is given
+  const sortsOnServer = (sort: ComplianceSort) => ({ compare: keepOrder, firstSortDirection: SORT_FIRST[sort] });
+  const cols: DataTableColumn<ComplianceRow>[] = [
     {
-      key: 'select',
-      className: 'kat__col-select',
-      header: (
-        <Checkbox
-          aria-label="select every visible row"
-          checked={headBox === 'all'}
-          indeterminate={headBox === 'some'}
-          disabled={pickable.length === 0}
-          onChange={(e) => dispatch({ type: 'page', on: e.target.checked, rows })}
-        />
-      ),
-      // a title the queue holds, or that processing again can't help, can't
-      // be ticked: its name says why
-      render: (r) => (
-        <Checkbox
-          aria-label={rowControlNames(r).select}
-          checked={isSelected(sel, r)}
-          disabled={!canProcess(r)}
-          onChange={(e) => dispatch({ type: 'row', row: r, on: e.target.checked, loaded: rows })}
-        />
-      ),
-    },
-    {
-      key: 'title',
-      className: 'kat__col-title',
+      id: 'TITLE',
       header: 'title',
-      sort: 'TITLE',
-      render: (r) => {
+      rowHeader: true,
+      ...sortsOnServer('TITLE'),
+      cell: (r) => {
         const isOpen = opened.has(r.itemId);
         const full = rowTitle(r);
         const name = rowName(r);
         return (
-          <div className="kat__titlecell">
+          <div className={`kat__titlecell${isOpen ? ' kat__titlecell--open' : ''}`}>
             <a className="kat__rowlink kat__cell-title" href={catalogItemHref(BASE_NOSLASH, r.itemId)} title={full !== name ? full : undefined}>
               {name}
             </a>
@@ -600,38 +567,49 @@ export function RulesView() {
               onClick={() => toggleDetails(r.itemId)}
             >
               <ChevronRight size={12} aria-hidden />
-              details<span className="kat__sr">: {full}</span>
+              details<span className="nc-sr-only">: {full}</span>
             </button>
+            {isOpen && <RowDetails row={r} />}
           </div>
         );
       },
     },
-    { key: 'resolution', header: 'resolution', align: 'right', render: (r) => num(r.resolution?.trim() || '—') },
-    { key: 'codec', header: 'codec', render: (r) => <span className="kat__nowrap">{r.videoCodec?.trim() || '—'}</span> },
+    { id: 'resolution', header: 'resolution', align: 'right', importance: 'low', cell: (r) => num(r.resolution?.trim() || '—') },
+    { id: 'codec', header: 'codec', importance: 'low', cell: (r) => <span className="kat__nowrap">{r.videoCodec?.trim() || '—'}</span> },
     {
-      key: 'bitrate',
+      id: 'VIDEO_BITRATE',
       header: 'bit rate',
       align: 'right',
-      sort: 'VIDEO_BITRATE',
-      render: (r) => num(bitrateText(r), r.videoBitrateEstimated ? 'Worked out from the size and the duration' : undefined),
+      importance: 'low',
+      ...sortsOnServer('VIDEO_BITRATE'),
+      cell: (r) => num(bitrateText(r), r.videoBitrateEstimated ? 'Worked out from the size and the duration' : undefined),
     },
-    { key: 'cap', header: 'cap', align: 'right', render: (r) => num(fmtBitrate(r.bitrateCap)) },
-    { key: 'original', header: 'original', align: 'right', sort: 'ORIGINAL_SIZE', render: (r) => num(sizeText(r.originalBytes)) },
-    { key: 'package', header: 'package', align: 'right', sort: 'PACKAGE_SIZE', render: (r) => num(sizeText(r.packageBytes)) },
+    { id: 'cap', header: 'cap', align: 'right', importance: 'low', cell: (r) => num(fmtBitrate(r.bitrateCap)) },
+    { id: 'ORIGINAL_SIZE', header: 'original', align: 'right', importance: 'medium', ...sortsOnServer('ORIGINAL_SIZE'), cell: (r) => num(sizeText(r.originalBytes)) },
+    { id: 'PACKAGE_SIZE', header: 'package', align: 'right', ...sortsOnServer('PACKAGE_SIZE'), cell: (r) => num(sizeText(r.packageBytes)) },
     // estimates: the mark once, in the header
-    { key: 'after', header: ESTIMATE.after, headerTitle: ESTIMATE.tip, align: 'right', render: (r) => num(isBlocked(r) ? '—' : sizeText(r.estimatedBytes)) },
     {
-      key: 'saving',
-      header: ESTIMATE.saving,
+      id: 'after',
+      header: <span title={ESTIMATE.tip}>{ESTIMATE.after}</span>,
+      popinLabel: ESTIMATE.after,
       align: 'right',
-      sort: 'SAVING',
-      sortTitle: `package − ${ESTIMATE.after}`,
-      render: (r) => num(isBlocked(r) ? '—' : signedSizeText(savingBytes(r))),
+      importance: 'medium',
+      cell: (r) => num(isBlocked(r) ? '—' : sizeText(r.estimatedBytes)),
     },
     {
-      key: 'audio',
+      id: 'SAVING',
+      header: <span title={`package − ${ESTIMATE.after}`}>{ESTIMATE.saving}</span>,
+      popinLabel: ESTIMATE.saving,
+      align: 'right',
+      importance: 'medium',
+      ...sortsOnServer('SAVING'),
+      cell: (r) => num(isBlocked(r) ? '—' : signedSizeText(savingBytes(r))),
+    },
+    {
+      id: 'audio',
       header: 'audio',
-      render: (r) => (
+      importance: 'low',
+      cell: (r) => (
         <span className="kat__audio" title={r.originalAudio?.trim() ? `original: ${r.originalAudio.trim()}` : undefined}>
           {audioLines(r.packageAudio).map((line, i) => (
             <span key={i}>{line}</span>
@@ -640,34 +618,33 @@ export function RulesView() {
       ),
     },
     {
-      key: 'rules',
+      id: 'rules',
       header: 'rules',
-      render: (r) => (
+      importance: 'low',
+      cell: (r) => (
         <span className="kat__tags">
           {[...new Set(inRuleOrder(r.findings).map((f) => f.rule))].map((rule) => (
-            <span key={rule} className="kat__tag">
-              {ruleTag(rule)}
-            </span>
+            <Badge key={rule}>{ruleTag(rule)}</Badge>
           ))}
         </span>
       ),
     },
     {
-      key: 'outcome',
+      id: 'outcome',
       header: 'outcome',
-      render: (r) => <span className={`kat__nowrap${isBlocked(r) ? ' kat__blocked' : ''}`}>{outcomeTag(r) || '—'}</span>,
+      importance: 'medium',
+      cell: (r) => <span className={`kat__nowrap${isBlocked(r) ? ' kat__blocked' : ''}`}>{outcomeTag(r) || '—'}</span>,
     },
     {
-      key: 'status',
+      id: 'status',
       header: 'status',
-      render: (r) => {
+      importance: 'medium',
+      cell: (r) => {
         const s = rowStatus(r.queue, r.queueReason);
         if (!s) return null;
         return (
           <div className="kat__status">
-            <Badge tone={s.tone} dot>
-              {s.word}
-            </Badge>
+            <Status state={s.state} text={s.word} />
             {s.detail && (
               <span className="kat__status-detail" title={s.detail}>
                 {s.detail}
@@ -678,10 +655,12 @@ export function RulesView() {
       },
     },
     {
-      key: 'action',
+      id: 'action',
       header: '',
+      popinLabel: '',
       align: 'right',
-      render: (r) => (
+      importance: 'medium',
+      cell: (r) => (
         <Button
           variant="ghost"
           size="sm"
@@ -703,7 +682,9 @@ export function RulesView() {
     report.notEvaluated.length ? (
       <Banner key="unchecked" state="warning">
         {report.notEvaluated.map((line) => (
-          <span key={line}>{line}</span>
+          <span key={line} className="kat__line">
+            {line}
+          </span>
         ))}
       </Banner>
     ) : null,
@@ -711,20 +692,17 @@ export function RulesView() {
       <Banner
         key="problem"
         state={(problem ?? stale)!.state}
-        detail={(problem ?? stale)!.detail}
+        details={(problem ?? stale)!.detail || undefined}
+        onDismiss={problem ? () => setProblem(null) : undefined}
         actions={
-          problem ? (
-            <Button variant="ghost" size="sm" onClick={() => setProblem(null)}>
-              dismiss
-            </Button>
-          ) : (
+          problem ? undefined : (
             <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} onClick={refresh}>
               try again
             </Button>
           )
         }
       >
-        <span>{(problem ?? stale)!.text}</span>
+        {(problem ?? stale)!.text}
       </Banner>
     ) : null,
   ];
@@ -767,7 +745,7 @@ export function RulesView() {
               {parts.map((p, i) => (
                 <Fragment key={p.word}>
                   {i > 0 && <span className="kat__muted"> · </span>}
-                  <span className={p.tone ? `kat__count--${p.tone}` : undefined}>{p.count}</span> {p.word}
+                  <span className={p.state ? `kat__count--${p.state}` : undefined}>{p.count}</span> {p.word}
                 </Fragment>
               ))}
             </p>
@@ -782,98 +760,102 @@ export function RulesView() {
           to the column */}
       <div className={ever ? 'kat__wide' : undefined}>
         {ever && (
-          <div className="kat__filterbar" role="search" aria-label="filters">
-            <div className="kat__filters">
-              <Field label="search">
-                <Input
-                  ref={searchField}
-                  type="search"
-                  placeholder="search titles"
-                  value={typed}
-                  leading={<Search size={14} />}
-                  onChange={(e) => setTyped(e.target.value)}
-                />
-              </Field>
-              <Field label="kind">
-                <Select value={kind} onChange={(e) => setKind(e.target.value as ComplianceKind | '')} options={KIND_OPTIONS} />
-              </Field>
-              <div className="kat__spacer" />
-              <div className="kat__filter-end">
-                {loading === 'first' && <Spinner size={14} label="loading titles" />}
-                <span className="kat__count" aria-live="polite" aria-atomic="true">
-                  {countText(matching, all.data?.libraryCompliance.matching.titles, isFiltering(filter))}
-                </span>
-                <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={matching === 0} onClick={() => void saveCsv()}>
-                  {/* one label: the button's words are lowercase, the format's name isn't */}
-                  <span>
-                    download <span className="kat__keepcase">CSV</span>
-                  </span>
-                </Button>
-                <Button variant="ghost" size="sm" disabled={!isFiltering({ kind, rules, search: typed })} onClick={clearAll}>
-                  clear all
-                </Button>
-              </div>
-            </div>
-            <fieldset className="kat__rulepick">
-              <legend>rules</legend>
-              <div className="kat__rulepick-list">
-                {checked.map((rule) => (
-                  <Checkbox
-                    key={rule}
-                    label={<span className="kat__mono">{ruleTag(rule)}</span>}
-                    checked={rules.includes(rule)}
-                    onChange={(e) => setRules(withRule(rules, rule, e.target.checked))}
-                  />
-                ))}
-              </div>
-            </fieldset>
-          </div>
+          <FilterBar
+            ref={filters}
+            className="kat__filterbar"
+            search={{ value: typed, onChange: setTyped, placeholder: 'search titles', label: 'search' }}
+            filters={[
+              { type: 'select', id: 'kind', label: 'kind', value: kind, onChange: (v) => setKind(v as ComplianceKind | ''), options: KIND_OPTIONS },
+              {
+                type: 'multiselect',
+                id: 'rules',
+                label: 'rules',
+                value: rules,
+                onChange: (v) => setRules(inRuleOrder(v as ComplianceRule[])),
+                options: checked.map((rule) => ({ value: rule, label: ruleTag(rule) })),
+              },
+            ]}
+            onClearAll={clearAll}
+            resultCount={countText(matching, all.data?.libraryCompliance.matching.titles, isFiltering(filter))}
+          >
+            <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={matching === 0} onClick={() => void saveCsv()}>
+              download <KeepCase>CSV</KeepCase>
+            </Button>
+          </FilterBar>
         )}
 
         {rows.length === 0 ? (
           // not while the titles of a filter changed are on their way
           empty &&
           loading !== 'first' && (
-            <Empty
-              icon={empty.kind === 'done' ? CheckCircle2 : empty.kind === 'nomatch' ? SearchX : CircleHelp}
+            <EmptyState
+              illustration={EMPTY_PICTURE[empty.kind]}
+              headingLevel={3}
               title={empty.title}
-              text={empty.text}
-              action={
+              description={empty.text}
+              actions={
                 empty.kind === 'nomatch' ? (
-                  <Button variant="ghost" size="sm" onClick={clearAll}>
+                  <Button variant="ghost" size="sm" onClick={clearFilters}>
                     clear filters
                   </Button>
                 ) : empty.kind === 'unknown' ? (
                   <Button size="sm" variant="primary" leading={<RefreshCw size={14} />} loading={checking} onClick={() => void checkAgain()}>
                     check the titles
                   </Button>
-                ) : null
+                ) : undefined
               }
             />
           )
         ) : (
           <>
             <SelectionToolbar
-              boxRef={toolbar}
-              top={barHeight}
+              ref={toolbar}
+              className="kat__seltool"
+              style={{ top: barHeight }}
+              label="titles"
               heading={titlesOf(kind, matching)}
-              count={count}
-              text={selectionText(count, hidden)}
-              // not while a check runs: the titles that match may change under it
-              offer={offersMatching(sel, rows, queueable) && !report.evaluating ? `select all ${fmtCount(queueable)} matching` : null}
-              action={processLabel(count)}
-              onClear={() => {
+              selectedCount={count}
+              formatSelected={(n) => selectionText(n, hidden)}
+              onClearSelection={() => {
                 dispatch({ type: 'clear' });
                 toolbar.current?.focus();
               }}
-              onSelectAll={() => {
-                dispatch({ type: 'matching', key });
-                toolbar.current?.focus();
-              }}
-              onAction={processSelection}
+              // not while a check runs: the titles that match may change under it
+              selectAll={
+                offersMatching(sel, rows, queueable) && !report.evaluating
+                  ? {
+                      label: `select all ${fmtCount(queueable)} matching`,
+                      onSelect: () => {
+                        dispatch({ type: 'matching', key });
+                        toolbar.current?.focus();
+                      },
+                    }
+                  : null
+              }
+              primaryAction={(n) => (n ? { label: processLabel(n), icon: <FileVideo size={13} />, onSelect: processSelection } : null)}
             />
             <ScrollEdges sticky>
-              <ResultsTable columns={cols} rows={rows} order={order} onSort={(s) => setOrder(nextOrder(order, s))} opened={opened} />
+              <div className="kat__scrollbox">
+                <DataTable<ComplianceRow>
+                  className="kat__results"
+                  aria-label="titles"
+                  columns={cols}
+                  rows={rows}
+                  rowKey={(r) => r.itemId}
+                  dense
+                  stickyHeader={false}
+                  loading={loading === 'first'}
+                  sort={tableSort(order)}
+                  onSortChange={(s) => setOrder((o) => orderOf(s, o))}
+                  selectable
+                  selected={selectedKeys(sel, rows)}
+                  onSelectionChange={(next) => {
+                    for (const a of selectionActions(sel, rows, next)) dispatch(a);
+                  }}
+                  isRowSelectable={canProcess}
+                  rowLabel={(r) => rowControlNames(r).row}
+                />
+              </div>
             </ScrollEdges>
             {rows.length < matching && (
               <div className="kat__more">
@@ -881,7 +863,7 @@ export function RulesView() {
                   {fmtCount(rows.length)} of {fmtCount(matching)} shown
                 </Text>
                 {report.nextCursor && (
-                  <Button variant="ghost" size="sm" loading={loading === 'more'} onClick={more}>
+                  <Button size="sm" loading={loading === 'more'} onClick={more}>
                     show more
                   </Button>
                 )}
@@ -891,7 +873,6 @@ export function RulesView() {
         )}
       </div>
 
-      <Toaster items={toasts.items} onGone={toasts.gone} />
       {processing && <ProcessDialog processing={processing} onClose={close} onQueued={queued} onFailed={failed} />}
     </section>
   );
@@ -951,7 +932,7 @@ function WorkerBlock({ slot, w }: { slot: string; w: WorkerRules | null }) {
       <div className="kat__worker-head">
         <h3 className="kat__h3">{w ? workerName(slot, w) : slot}</h3>
         {w?.version && <span className="kat__mono kat__muted">{w.version}</span>}
-        {w ? <Text variant="dim">Reported {fmtTime(w.reportedAt)}</Text> : <Badge tone="amber">not reported</Badge>}
+        {w ? <Text variant="dim">Reported {fmtTime(w.reportedAt)}</Text> : <Status state="warning" text="not reported" stateLabel={false} />}
       </div>
       {w &&
         (w.rules.length ? (
@@ -1010,117 +991,22 @@ function SummaryTable({
   return <Table columns={cols} rows={inRuleOrder(summary)} rowKey={(s) => s.rule} dense aria-label="titles by rule" aria-describedby={describedBy} />;
 }
 
-/** A column of the report's table: its header, the order its header sorts
- *  in, and its cells. */
-interface ResultColumn {
-  key: string;
-  header: ReactNode;
-  // what the header means, on hover, where it doesn't sort
-  headerTitle?: string;
-  sort?: ComplianceSort;
-  sortTitle?: string;
-  align?: 'left' | 'right';
-  className?: string;
-  render: (r: ComplianceRow) => ReactNode;
-}
-
 const detailsId = (r: Pick<ComplianceRow, 'itemId'>) => `rules-details-${r.itemId}`;
 
-// ResultsTable is the titles, a row each, with their measures in columns:
-// a header that sorts sorts on the server, and a row's details open in a
-// row of their own under it, what the columns don't say. Built from the
-// table's parts, for the headers' sort and the rows of details.
-function ResultsTable({
-  columns,
-  rows,
-  order,
-  onSort,
-  opened,
-}: {
-  columns: ResultColumn[];
-  rows: ComplianceRow[];
-  order: ComplianceOrder;
-  onSort: (sort: ComplianceSort) => void;
-  opened: ReadonlySet<string>;
-}) {
-  return (
-    <div className="nc-table__scroll">
-      <table className="nc-table nc-table--dense kat__results" aria-label="titles">
-        <Thead>
-          <tr>
-            {columns.map((c) => (
-              <Th
-                key={c.key}
-                scope="col"
-                className={c.className}
-                style={{ textAlign: c.align ?? 'left' }}
-                aria-sort={c.sort ? ariaSort(order, c.sort) : undefined}
-                title={c.sort ? undefined : c.headerTitle}
-              >
-                {c.sort ? <SortButton label={c.header} sort={c.sort} order={order} title={c.sortTitle} onSort={onSort} /> : c.header}
-              </Th>
-            ))}
-          </tr>
-        </Thead>
-        <Tbody>
-          {rows.map((r) => (
-            <Fragment key={r.itemId}>
-              <Tr>
-                {columns.map((c) => (
-                  <Td key={c.key} className={c.className} style={{ textAlign: c.align ?? 'left' }}>
-                    {c.render(r)}
-                  </Td>
-                ))}
-              </Tr>
-              {opened.has(r.itemId) && (
-                <tr id={detailsId(r)} className="kat__details-row">
-                  <td className="nc-table__td" colSpan={columns.length}>
-                    <RowDetails row={r} />
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          ))}
-        </Tbody>
-      </table>
-    </div>
-  );
-}
+// the rows' order is the server's: a column that sorts keeps it
+const keepOrder = () => 0;
 
-// SortButton is a column's header that sorts the table by it: the biggest
-// first, or the titles from A, and pressed again the other way. The arrow
-// says which way it is sorted.
-function SortButton({
-  label,
-  sort,
-  order,
-  title,
-  onSort,
-}: {
-  label: ReactNode;
-  sort: ComplianceSort;
-  order: ComplianceOrder;
-  title?: string;
-  onSort: (sort: ComplianceSort) => void;
-}) {
-  const dir = ariaSort(order, sort);
-  const Icon = dir === 'descending' ? ArrowDown : dir === 'ascending' ? ArrowUp : ArrowUpDown;
-  return (
-    <button type="button" className={`kat__sortbtn${dir !== 'none' ? ' kat__sortbtn--on' : ''}`} title={title} onClick={() => onSort(sort)}>
-      {label}
-      <Icon size={11} aria-hidden />
-    </button>
-  );
-}
+// the empty state's picture for each kind of empty
+const EMPTY_PICTURE: Record<'unknown' | 'nomatch' | 'done', Illustration> = { unknown: 'unknown', nomatch: 'search', done: 'done' };
 
 // RowDetails is what a row's columns don't say: each finding in
 // katalog-manager's words with its technical part, why processing it again
-// can't help, the queue's technical part and the original's audio. It stays
-// in view on a table that scrolls sideways.
+// can't help, the queue's technical part and the original's audio. It opens
+// in the title's cell, under the title.
 function RowDetails({ row }: { row: ComplianceRow }) {
   const lines = rowDetails(row);
   return (
-    <div className="kat__rowdetails">
+    <div id={detailsId(row)} className="kat__rowdetails">
       <dl className="kat__detail-list">
         {lines.map((l, i) => (
           <Fragment key={`${l.label}/${i}`}>
@@ -1136,99 +1022,6 @@ function RowDetails({ row }: { row: ComplianceRow }) {
   );
 }
 
-// SelectionToolbar heads the table: what it holds, or, once rows are ticked,
-// the count, clear, select all and the one action for exactly that
-// selection. It stays in view under the top bar, is one tab stop whose
-// controls the arrow keys move between, and reads out each change of the
-// count.
-function SelectionToolbar({
-  boxRef: ref,
-  top,
-  heading,
-  count,
-  text,
-  offer,
-  action,
-  onClear,
-  onSelectAll,
-  onAction,
-}: {
-  boxRef: RefObject<HTMLDivElement | null>;
-  top: number;
-  heading: string;
-  count: number;
-  text: string;
-  offer: string | null;
-  action: string;
-  onClear: () => void;
-  onSelectAll: () => void;
-  onAction: () => void;
-}) {
-  const [said, setSaid] = useState('');
-  const last = useRef(count);
-  useEffect(() => {
-    if (count !== last.current) setSaid(announceText(count));
-    last.current = count;
-  }, [count]);
-  // one tab stop: the one with tabindex 0, the others -1
-  useEffect(() => {
-    const items = controls(ref.current);
-    const current = items.find((b) => b.tabIndex === 0) ?? items[0];
-    for (const b of items) b.tabIndex = b === current ? 0 : -1;
-  });
-
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const items = controls(ref.current);
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    const to =
-      e.key === 'ArrowRight' ? (i + 1) % items.length
-        : e.key === 'ArrowLeft' ? (i - 1 + items.length) % items.length
-          : e.key === 'Home' ? 0
-            : e.key === 'End' ? items.length - 1
-              : -1;
-    if (to < 0 || items.length === 0) return;
-    e.preventDefault();
-    for (const b of items) b.tabIndex = -1;
-    items[to].tabIndex = 0;
-    items[to].focus();
-  }
-
-  return (
-    <div
-      ref={ref}
-      className={`kat__seltool${count ? ' kat__seltool--on' : ''}`}
-      role="toolbar"
-      aria-label="titles"
-      tabIndex={-1}
-      style={{ top }}
-      onKeyDown={onKeyDown}
-    >
-      {count ? (
-        <>
-          <span className="kat__seltool-count">{text}</span>
-          <Button variant="ghost" size="sm" onClick={onClear}>
-            clear
-          </Button>
-          {offer && (
-            <Button variant="ghost" size="sm" onClick={onSelectAll}>
-              {offer}
-            </Button>
-          )}
-          <span className="kat__spacer" />
-          <Button variant="primary" size="sm" leading={<FileVideo size={13} />} onClick={onAction}>
-            {action}
-          </Button>
-        </>
-      ) : (
-        <span className="kat__seltool-heading">{heading}</span>
-      )}
-      <span className="kat__sr" aria-live="polite">
-        {said}
-      </span>
-    </div>
-  );
-}
-
 // ScrollEdges holds a table that scrolls sideways where it is wider than the
 // screen, and fades the edge it goes on past, so people see there is more;
 // with sticky first columns, the fade on the left is the title column's
@@ -1237,7 +1030,7 @@ function ScrollEdges({ children, sticky = false }: { children: ReactNode; sticky
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState<'' | 'left' | 'right' | 'both'>('');
   useEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>('.nc-table__scroll');
+    const el = box.current?.querySelector<HTMLElement>('.kat__scrollbox, .nc-table__scroll');
     if (!el) return;
     const update = () => {
       const left = el.scrollLeft > 1;
@@ -1262,35 +1055,6 @@ function ScrollEdges({ children, sticky = false }: { children: ReactNode; sticky
   );
 }
 
-function controls(el: HTMLElement | null): HTMLElement[] {
-  return el ? Array.from(el.querySelectorAll<HTMLElement>('button:not([disabled])')) : [];
-}
-
-// Banner is a message about the list as a whole: what it leaves out, or a
-// read or an action that failed, with the technical detail under "details".
-function Banner({
-  state,
-  children,
-  detail,
-  actions,
-}: {
-  state: 'warning' | 'error';
-  children: ReactNode;
-  detail?: string;
-  actions?: ReactNode;
-}) {
-  return (
-    <div className={`kat__banner kat__banner--${state}`} role={state === 'error' ? 'alert' : 'status'}>
-      <AlertTriangle size={15} aria-hidden className="kat__banner-glyph" />
-      <div className="kat__banner-body">
-        {children}
-        {detail && <Details detail={detail} />}
-      </div>
-      {actions}
-    </div>
-  );
-}
-
 // Details is the technical part of something, one click away: an error, a
 // tool's output, raw config. of names what it belongs to for a screen
 // reader, where there are several.
@@ -1298,72 +1062,10 @@ function Details({ detail, of }: { detail: string; of?: string }) {
   return (
     <details className="kat__details">
       <summary>
-        details{of && <span className="kat__sr">: {of}</span>}
+        details{of && <span className="nc-sr-only">: {of}</span>}
       </summary>
       <code>{detail}</code>
     </details>
-  );
-}
-
-// Empty takes the table's place when there is nothing to list, saying which
-// kind of empty it is: its title, one sentence, and at most one way forward.
-function Empty({
-  icon: Icon,
-  title,
-  text,
-  detail,
-  action,
-}: {
-  icon: typeof Info;
-  title: string;
-  text: string;
-  detail?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="kat__empty">
-      <Icon size={20} aria-hidden className="kat__muted" />
-      <h3 className="kat__h3">{title}</h3>
-      {text && <Text variant="muted">{text}</Text>}
-      {detail && <Details detail={detail} />}
-      {action}
-    </div>
-  );
-}
-
-// Toaster is where the toasts show, at the bottom of the screen: a polite
-// live region that is there before the first toast.
-function Toaster({ items, onGone }: { items: ToastItem[]; onGone: (id: number) => void }) {
-  return (
-    <section className="kat__toaster" aria-label="notifications">
-      <ol className="kat__toasts" aria-live="polite" aria-relevant="additions text">
-        {items.map((t) => (
-          <Toast key={t.id} toast={t} onGone={onGone} />
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-// Toast leaves after five seconds; while the pointer rests on it the count
-// pauses, and goes on with the time that was left.
-function Toast({ toast, onGone }: { toast: ToastItem; onGone: (id: number) => void }) {
-  const [paused, setPaused] = useState(false);
-  const left = useRef(5000);
-  useEffect(() => {
-    if (paused) return;
-    const from = Date.now();
-    const t = setTimeout(() => onGone(toast.id), left.current);
-    return () => {
-      clearTimeout(t);
-      left.current = Math.max(0, left.current - (Date.now() - from));
-    };
-  }, [paused, onGone, toast.id]);
-  return (
-    <li className={`kat__toast kat__toast--${toast.state}`} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-      {toast.state === 'success' ? <Check size={13} aria-hidden /> : <Info size={13} aria-hidden />}
-      <span>{toast.text}</span>
-    </li>
   );
 }
 

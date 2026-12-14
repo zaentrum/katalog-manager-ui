@@ -7,7 +7,7 @@ export function ZaentrumLockup({ height = 26 }: { height?: number }) {
   return (
     <svg height={height} width={width} viewBox={`0 0 ${vbW} ${vbH}`} role="img" aria-label="zaentrum" style={{ display: 'block' }}>
       <path d="M6 9 L17 20 L6 31" fill="none" stroke="var(--cloud-blue)" strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
-      <text x="28" y="28" fontFamily="var(--ff-mono, ui-monospace, monospace)" fontWeight={700} fontSize={22} fill="var(--fg-2, #C9D1D9)" letterSpacing="0.5">
+      <text x="28" y="28" fontFamily="var(--ff-mono)" fontWeight={700} fontSize={22} fill="var(--fg-2)" letterSpacing="0.5">
         zaentrum
       </text>
       <rect x="151" y="11" width="9" height="19" fill="var(--cloud-blue)">

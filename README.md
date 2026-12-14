@@ -109,13 +109,14 @@ rate ("≈" where it is worked out from the size and the duration), the
 transcoder's cap for its kind and height, the sizes of its original, its
 package, the estimate after and the saving, marked as estimates once, in
 their headers ("≈ after", "≈ saving"; "−1.5 GB" where the package may grow),
-the package's audio (the original's on hover), the rules it breaks as tags
+the package's audio (the original's on hover), the rules it breaks as badges
 ("not packaged", "packaging failed", "bit rate > cap", "size > cap", "not
 HEVC", "no surround", "image subs missing", the same in the summary, the
 filter and the details), what processing it again does ("re-encode",
 "repackage", "package", or "blocked" for a title it can't help,
 `reworkBlocked`), and its status with the queue's reason. Numbers sit to the
-right in figures of one width. A row's details open under it: each finding
+right in figures of one width. A row's details open in its title's cell, under
+the title: each finding
 in katalog-manager's words with its technical part (a codec's id, a tool's
 output), why it is blocked, the queue's technical part and the original's
 audio. The headers of the title, the bit rate, the original, the package
@@ -125,8 +126,12 @@ same order. **download CSV** saves every title the filter matches, in that
 order, from katalog-manager's `compliance.csv` beside its GraphQL endpoint,
 under the name katalog-manager gives it, of the kind and when the check ran,
 in UTC (`rules-movies-2026-10-26T1343Z.csv`). The filters and the table take
-more of a wide screen than the column above them; on a narrow one the table
-scrolls sideways, its checkboxes and titles in view.
+more of a wide screen than the column above them; where the table is wider
+than its column it scrolls sideways, its checkboxes and titles in view, and on
+a narrow screen its columns move under each title. The banners, the toasts,
+the empty states, the filter bar, the selection toolbar and the table are the
+design system's (`Banner`, `toast`, `EmptyState`, `FilterBar`,
+`SelectionToolbar`, `DataTable`).
 
 A title is processed again from its row (**process again**), several by
 ticking them, or every title that matches: the header checkbox ticks the

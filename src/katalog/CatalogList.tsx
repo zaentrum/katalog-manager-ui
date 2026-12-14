@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Table, Badge, Button, Input, Select, Field, Spinner, Text } from '@nalet/design-system';
+import { Table, Badge, Banner, Input, Select, Field, Spinner, Status, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
-import { Search, Trash2 } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useArtwork, useSeen } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
@@ -9,7 +9,7 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, listVariables, withoutSizes } from './catalog';
 import { sizeText } from './compliance';
 import { noticeFrom, type DeletionNotice } from './deletion';
-import { statusTone } from './status';
+import { statusState } from './status';
 
 interface Item {
   id: string;
@@ -129,7 +129,7 @@ export function CatalogList() {
       header: 'status',
       render: (r) => {
         const s = r.overallStatus?.overallStatus ?? 'unknown';
-        return <Badge tone={statusTone(s)}>{s}</Badge>;
+        return <Status state={statusState(s)} text={s} />;
       },
     },
   ];
@@ -223,24 +223,19 @@ function Thumb({ url }: { url: string | null }) {
   );
 }
 
-// Deleted says what the last delete removed, and the errors it met; they stay
-// until the admin dismisses them.
+// Deleted says what the last delete removed, and the errors it met, in a
+// banner that stays until the admin dismisses it: a warning where the
+// delete met errors.
 function Deleted({ notice, onDismiss }: { notice: DeletionNotice; onDismiss: () => void }) {
   return (
-    <div className="kat__notice" role="status">
-      <Trash2 size={15} />
-      <div className="kat__notice-body">
-        <Text variant="ui">deleted “{notice.title}”</Text>
-        <Text variant="muted">{notice.summary}</Text>
-        {notice.errors.map((e, i) => (
-          <div key={i} className="kat__err">
-            {e}
-          </div>
-        ))}
-      </div>
-      <Button variant="ghost" size="sm" onClick={onDismiss}>
-        dismiss
-      </Button>
-    </div>
+    <Banner className="kat__notice" state={notice.errors.length ? 'warning' : 'success'} live="polite" onDismiss={onDismiss}>
+      <span className="kat__line">deleted “{notice.title}”</span>
+      <span className="kat__line kat__muted">{notice.summary}</span>
+      {notice.errors.map((e, i) => (
+        <span key={i} className="kat__line">
+          {e}
+        </span>
+      ))}
+    </Banner>
   );
 }

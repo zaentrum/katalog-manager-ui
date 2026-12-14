@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Badge, Button, Text, Spinner, Tabs } from '@nalet/design-system';
+import { Table, Badge, Button, Text, Spinner, Status, Tabs } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import {
   Activity,
@@ -16,7 +16,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
-import { statusTone, fmtTime } from './status';
+import { statusState, fmtTime } from './status';
 
 interface ActivityEvent {
   id: string;
@@ -123,7 +123,7 @@ export function ActivityView() {
       ),
     },
     { key: 'step', header: 'step', render: (r) => <span className="kat__mono">{r.step}</span> },
-    { key: 'status', header: 'status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
+    { key: 'status', header: 'status', render: (r) => <Status state={statusState(r.status)} text={r.status} /> },
     { key: 'attempts', header: 'tries', align: 'right', render: (r) => r.attempts ?? 0 },
     {
       key: 'error',
@@ -175,10 +175,10 @@ export function ActivityView() {
         <ul className="kat__timeline">
           {rows.map((r) => {
             const m = stepMeta(r.step);
-            const tone = statusTone(r.status);
+            const state = statusState(r.status);
             return (
               <li key={r.id} className="kat__event">
-                <span className={`kat__event-dot kat__dot--${tone}`}>
+                <span className={`kat__event-dot kat__dot--${state}`}>
                   <m.Icon size={15} strokeWidth={1.75} />
                 </span>
                 <div className="kat__event-body">
@@ -191,7 +191,7 @@ export function ActivityView() {
                     {r.error ? ` · ${r.error}` : ''}
                   </div>
                 </div>
-                <Badge tone={tone}>{statusWord(r.status)}</Badge>
+                <Status state={state} text={statusWord(r.status)} />
               </li>
             );
           })}

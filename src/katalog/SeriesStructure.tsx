@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Spinner, Text } from '@nalet/design-system';
+import { Badge, Button, Spinner, Status, Text } from '@nalet/design-system';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
-import { statusTone } from './status';
+import { statusState } from './status';
 import { episodeLabel } from './people';
 import { episodeState, seasonSummary, seasonsOf, type EpisodeRow } from './processing';
 
@@ -124,7 +124,7 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
                             packaged
                           </Badge>
                         )}
-                        <Badge tone={statusTone(state)}>{state.replace(/_/g, ' ')}</Badge>
+                        <Status state={statusState(state)} text={state.replace(/_/g, ' ')} />
                       </li>
                     );
                   })}

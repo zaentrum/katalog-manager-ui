@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Table, Badge, Button, Text, Spinner } from '@nalet/design-system';
+import { Table, Button, Text, Spinner, Status } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { ScanLine } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
-import { statusTone, fmtTime } from './status';
+import { statusState, fmtTime } from './status';
 
 interface ScanJob {
   id: string;
@@ -45,7 +45,7 @@ export function ScanView() {
 
   const cols: TableColumn<ScanJob>[] = [
     { key: 'source', header: 'source', render: (r) => <span className="kat__mono">{r.source}</span> },
-    { key: 'status', header: 'status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
+    { key: 'status', header: 'status', render: (r) => <Status state={statusState(r.status)} text={r.status} /> },
     { key: 'startedAt', header: 'started', render: (r) => fmtTime(r.startedAt) },
     { key: 'filesSeen', header: 'files', align: 'right', render: (r) => r.filesSeen ?? 0 },
     { key: 'itemsInserted', header: 'inserted', align: 'right', render: (r) => r.itemsInserted ?? 0 },

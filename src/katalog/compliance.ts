@@ -457,18 +457,20 @@ export function canProcess(r: Pick<ComplianceRow, 'queue' | 'reworkBlocked' | 'o
 }
 
 /** The names of a row's checkbox and of its button: what each does, and,
- *  for a title processing again can't help, why they are off. */
+ *  for a title processing again can't help, why they are off. row is the
+ *  row's name the data table puts into its checkbox's, "select {row}". */
 export function rowControlNames(
   r: Pick<ComplianceRow, 'title' | 'year' | 'kind' | 'seriesTitle' | 'season' | 'episode' | 'reworkBlocked' | 'outcome'>,
-): { select: string; process: string } {
+): { row: string; process: string } {
   const title = rowTitle(r);
   const reason = blockedReason(r);
   const why = reason ? `. Can’t be processed again: ${reason}.` : isBlocked(r) ? '. Can’t be processed again.' : '';
-  return { select: `select ${title}${why}`, process: `process again: ${title}${why}` };
+  return { row: `${title}${why}`, process: `process again: ${title}${why}` };
 }
 
-/** A row's status, in the status vocabulary's words: queued, processing,
- *  or needs attention when its processing failed; none otherwise. Its
+/** A row's status, in the status vocabulary's words and the design
+ *  system's state: queued, processing, or needs attention when its
+ *  processing failed; none otherwise. Its
  *  detail is the queue's reason as katalog-manager says it, what the title
  *  waits for or why it failed ("It is waiting for the transcoder.", "The
  *  transcoder failed."). A title processed and within the rules leaves the
@@ -476,15 +478,15 @@ export function rowControlNames(
 export function rowStatus(
   queue: string | null | undefined,
   reason?: string | null,
-): { word: string; tone: 'blue' | 'amber'; detail: string | null } | null {
+): { word: string; state: 'information' | 'warning'; detail: string | null } | null {
   const why = reason?.trim() || null;
   switch (queue) {
     case 'queued':
-      return { word: 'queued', tone: 'blue', detail: why };
+      return { word: 'queued', state: 'information', detail: why };
     case 'sent':
-      return { word: 'processing', tone: 'blue', detail: why };
+      return { word: 'processing', state: 'information', detail: why };
     case 'failed':
-      return { word: 'needs attention', tone: 'amber', detail: why ?? 'Processing failed.' };
+      return { word: 'needs attention', state: 'warning', detail: why ?? 'Processing failed.' };
     default:
       return null;
   }
@@ -520,14 +522,15 @@ export function rowDetails(
   return lines;
 }
 
-/** The queue in numbers and words, the counts there are: "6 queued · 2
- *  processing · 1 needs attention · 34 processed again". */
-export function queueParts(q: ComplianceQueueCounts): { count: string; word: string; tone: 'blue' | 'amber' | null }[] {
-  const parts: { count: string; word: string; tone: 'blue' | 'amber' | null }[] = [];
-  if (q.queued) parts.push({ count: fmtCount(q.queued), word: 'queued', tone: 'blue' });
-  if (q.processing) parts.push({ count: fmtCount(q.processing), word: 'processing', tone: 'blue' });
-  if (q.failed) parts.push({ count: fmtCount(q.failed), word: 'needs attention', tone: 'amber' });
-  if (q.processed) parts.push({ count: fmtCount(q.processed), word: 'processed again', tone: null });
+/** The queue in numbers and words, the counts there are, each in the state
+ *  its status has: "6 queued · 2 processing · 1 needs attention · 34
+ *  processed again". */
+export function queueParts(q: ComplianceQueueCounts): { count: string; word: string; state: 'information' | 'warning' | null }[] {
+  const parts: { count: string; word: string; state: 'information' | 'warning' | null }[] = [];
+  if (q.queued) parts.push({ count: fmtCount(q.queued), word: 'queued', state: 'information' });
+  if (q.processing) parts.push({ count: fmtCount(q.processing), word: 'processing', state: 'information' });
+  if (q.failed) parts.push({ count: fmtCount(q.failed), word: 'needs attention', state: 'warning' });
+  if (q.processed) parts.push({ count: fmtCount(q.processed), word: 'processed again', state: null });
   return parts;
 }
 
@@ -646,9 +649,32 @@ export function selectionText(count: number, hidden: number): string {
   return hidden ? `${fmtCount(count)} selected · ${fmtCount(hidden)} hidden by filters` : `${fmtCount(count)} selected`;
 }
 
-/** What the toolbar reads out after a change of the count. */
-export function announceText(count: number): string {
-  return count ? `${fmtCount(count)} selected` : 'selection cleared';
+/** The rows shown that are ticked, by their ids: the data table's
+ *  selection. */
+export function selectedKeys(s: Selection, loaded: readonly ComplianceRow[]): Set<string> {
+  return new Set(loaded.filter((r) => isSelected(s, r)).map((r) => r.itemId));
+}
+
+/** What the data table's new selection of the rows shown (next) asks of
+ *  the selection, as the actions select takes: its header checkbox ticks
+ *  every row shown that can be ticked, which is the header checkbox's
+ *  action, and, pressed while every one is ticked, unticks them, which
+ *  clears the selection as the header checkbox did; anything else (a row, a
+ *  range with shift, ctrl+a over some rows) ticks or unticks row by row. */
+export function selectionActions(s: Selection, loaded: readonly ComplianceRow[], next: ReadonlySet<string>): SelectionAction[] {
+  const now = selectedKeys(s, loaded);
+  const can = loaded.filter(pickable);
+  const on = can.filter((r) => next.has(r.itemId) && !now.has(r.itemId));
+  const off = can.filter((r) => !next.has(r.itemId) && now.has(r.itemId));
+  if (on.length === 0 && off.length === 0) return [];
+  if (off.length === 0 && on.length > 1 && can.every((r) => next.has(r.itemId))) return [{ type: 'page', on: true, rows: loaded }];
+  if (on.length === 0 && off.length === now.size && now.size === can.length && can.every((r) => !next.has(r.itemId))) {
+    return [{ type: 'page', on: false, rows: loaded }];
+  }
+  return [
+    ...on.map((row): SelectionAction => ({ type: 'row', row, on: true, loaded })),
+    ...off.map((row): SelectionAction => ({ type: 'row', row, on: false, loaded })),
+  ];
 }
 
 // ---- processing titles again
@@ -913,11 +939,20 @@ export function nextOrder(o: ComplianceOrder, sort: ComplianceSort): ComplianceO
   return { sort, descending: SORT_FIRST[sort] === 'descending' };
 }
 
-/** A column header's sort for aria-sort: the way the table is sorted by it,
- *  or none. */
-export function ariaSort(o: ComplianceOrder, sort: ComplianceSort): 'ascending' | 'descending' | 'none' {
-  return o.sort !== sort ? 'none' : o.descending ? 'descending' : 'ascending';
+/** The order as the data table shows it: the column, by the order's name,
+ *  and the way it goes. */
+export function tableSort(o: ComplianceOrder): { columnId: ComplianceSort; direction: 'ascending' | 'descending' } {
+  return { columnId: o.sort, direction: o.descending ? 'descending' : 'ascending' };
 }
+
+/** The order the data table asks for once a header is pressed: it turns a
+ *  column the way SORT_FIRST says at first, and the other way when pressed
+ *  again, as nextOrder does; a column that is no order keeps the order. */
+export function orderOf(s: { columnId: string; direction: 'ascending' | 'descending' }, o: ComplianceOrder): ComplianceOrder {
+  if (!(s.columnId in SORT_FIRST)) return o;
+  return { sort: s.columnId as ComplianceSort, descending: s.direction === 'descending' };
+}
+
 
 /** The query of katalog-manager's CSV of the report: the filter and the
  *  order the table shows, the rules by comma. */

@@ -1,4 +1,6 @@
-type BadgeTone = 'neutral' | 'green' | 'amber' | 'blue';
+// The design system's five states: a status's colour, glyph and what a
+// screen reader hears before it follow from its state.
+export type State = 'neutral' | 'information' | 'success' | 'warning' | 'error';
 
 // Formats an ISO timestamp compactly; '—' when absent.
 export function fmtTime(s: string | null | undefined): string {
@@ -8,21 +10,23 @@ export function fmtTime(s: string | null | undefined): string {
   return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
 }
 
-// Maps a katalog overall/step/scan status to a design-system Badge tone.
-export function statusTone(s: string | null | undefined): BadgeTone {
+// The state of a katalog overall, step or scan status, for the design
+// system's Status: done is success, a failure needs attention (warning),
+// work under way or waiting is information, anything else neutral.
+export function statusState(s: string | null | undefined): State {
   switch (s) {
     case 'complete':
     case 'done':
     case 'completed':
-      return 'green';
+      return 'success';
     case 'failed':
     case 'partial_failure':
-      return 'amber';
+      return 'warning';
     case 'processing':
     case 'queued':
     case 'in_progress':
     case 'pending':
-      return 'blue';
+      return 'information';
     default:
       return 'neutral';
   }

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Badge, Button, Spinner, Text } from '@nalet/design-system';
+import { Button, Spinner, Status, Text } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
-import { fmtTime, statusTone } from './status';
+import { fmtTime, statusState } from './status';
 import { ago, canRetry, inPipelineOrder, retryState, stepLabel, type StepRun } from './processing';
 
 // The item's steps with what katalog-manager keeps of their retries. Asked
@@ -107,12 +107,12 @@ export function StepTimeline({ itemId }: { itemId: string }) {
       ) : (
         <ul className="kat__timeline" aria-label="steps">
           {steps.map((s) => {
-            const tone = statusTone(s.status);
+            const state = statusState(s.status);
             const err = s.status === 'failed' ? s.lastError || s.error : null;
             const earlier = s.status !== 'failed' && s.lastError ? s.lastError : null;
             return (
               <li key={s.step} className="kat__event kat__step" aria-label={stepLabel(s.step)}>
-                <span className={`kat__event-dot kat__dot--${tone}`} aria-hidden />
+                <span className={`kat__event-dot kat__dot--${state}`} aria-hidden />
                 <div className="kat__event-body">
                   <div className="kat__event-line">
                     <strong>{stepLabel(s.step)}</strong> <span className="kat__muted kat__mono">{s.step}</span>
@@ -121,7 +121,7 @@ export function StepTimeline({ itemId }: { itemId: string }) {
                   {err && <div className="kat__err kat__step-err">{err}</div>}
                   {earlier && <div className="kat__event-sub kat__muted">earlier error: {earlier}</div>}
                 </div>
-                <Badge tone={tone}>{s.status.replace(/_/g, ' ')}</Badge>
+                <Status state={state} text={s.status.replace(/_/g, ' ')} />
                 {canRetry(s) && (
                   <Button
                     variant="ghost"

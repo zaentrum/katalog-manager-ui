@@ -7,9 +7,8 @@ import {
   KIND_OPTIONS,
   NO_SELECTION,
   RULE_ORDER,
-  announceText,
+  SORT_FIRST,
   appendRows,
-  ariaSort,
   bitrateText,
   blockedReason,
   canProcess,
@@ -47,6 +46,7 @@ import {
   notQueuedBanner,
   nowAndAfter,
   offersMatching,
+  orderOf,
   outcomeTag,
   pageState,
   pickRule,
@@ -64,6 +64,8 @@ import {
   savingBytes,
   select,
   selectedCount,
+  selectedKeys,
+  selectionActions,
   selectionText,
   signedSizeText,
   ESTIMATE,
@@ -75,6 +77,7 @@ import {
   sizeText,
   staleText,
   summaryNote,
+  tableSort,
   summaryWithoutEstimate,
   titlesOf,
   withRule,
@@ -83,6 +86,8 @@ import {
   type ComplianceRow,
   type ComplianceRule,
   type ComplianceSummary,
+  type ComplianceOrder,
+  type ComplianceSort,
   type Selection,
 } from './compliance.ts';
 
@@ -332,19 +337,20 @@ test('a title can be ticked and processed again when the queue doesn’t hold it
 });
 
 test('a row’s checkbox and button are named by what they do, and a title processing again can’t help says why', () => {
-  assert.deepEqual(rowControlNames(row({})), { select: 'select Vellmar Station (2019)', process: 'process again: Vellmar Station (2019)' });
+  // the data table names the checkbox "select {row}"
+  assert.deepEqual(rowControlNames(row({})), { row: 'Vellmar Station (2019)', process: 'process again: Vellmar Station (2019)' });
   assert.deepEqual(rowControlNames(row({ reworkBlocked: 'its video is Dolby Vision profile 7, which needs a tone-mapping encode' })), {
-    select: 'select Vellmar Station (2019). Can’t be processed again: its video is Dolby Vision profile 7, which needs a tone-mapping encode.',
+    row: 'Vellmar Station (2019). Can’t be processed again: its video is Dolby Vision profile 7, which needs a tone-mapping encode.',
     process: 'process again: Vellmar Station (2019). Can’t be processed again: its video is Dolby Vision profile 7, which needs a tone-mapping encode.',
   });
   // blocked with no reason told
-  assert.equal(rowControlNames(row({ outcome: 'BLOCKED' })).select, 'select Vellmar Station (2019). Can’t be processed again.');
+  assert.equal(rowControlNames(row({ outcome: 'BLOCKED' })).row, 'Vellmar Station (2019). Can’t be processed again.');
 });
 
-test('a row’s status in the status vocabulary’s words, the queue’s reason as katalog-manager says it; a title done has none', () => {
-  assert.deepEqual(rowStatus('queued'), { word: 'queued', tone: 'blue', detail: null });
-  assert.deepEqual(rowStatus('sent'), { word: 'processing', tone: 'blue', detail: null });
-  assert.deepEqual(rowStatus('failed'), { word: 'needs attention', tone: 'amber', detail: 'Processing failed.' });
+test('a row’s status in the status vocabulary’s words and the design system’s state, the queue’s reason as katalog-manager says it; a title done has none', () => {
+  assert.deepEqual(rowStatus('queued'), { word: 'queued', state: 'information', detail: null });
+  assert.deepEqual(rowStatus('sent'), { word: 'processing', state: 'information', detail: null });
+  assert.deepEqual(rowStatus('failed'), { word: 'needs attention', state: 'warning', detail: 'Processing failed.' });
   // what a title waits for, and why it failed: the server's sentence as it is
   assert.equal(rowStatus('queued', 'It is waiting for the transcoder.')?.detail, 'It is waiting for the transcoder.');
   assert.equal(rowStatus('sent', ' The packager is working on it. ')?.detail, 'The packager is working on it.');
@@ -361,7 +367,7 @@ test('a row’s status in the status vocabulary’s words, the queue’s reason 
 test('the queue in numbers and words, the counts there are', () => {
   const parts = queueParts({ queued: 6, processing: 2, processed: 1234, failed: 1 });
   assert.deepEqual(parts.map((p) => `${p.count} ${p.word}`), ['6 queued', '2 processing', '1 needs attention', '1,234 processed again']);
-  assert.deepEqual(parts.map((p) => p.tone), ['blue', 'blue', 'amber', null]);
+  assert.deepEqual(parts.map((p) => p.state), ['information', 'information', 'warning', null]);
   assert.deepEqual(queueParts({ queued: 0, processing: 0, processed: 0, failed: 0 }), []);
 });
 
@@ -467,10 +473,42 @@ test('every way of selecting leaves out a title processing again can’t help, a
   assert.equal(pageState(NO_SELECTION, [disc, q]), 'none');
 });
 
-test('the count is read out after each change, and the clear is said', () => {
-  assert.equal(announceText(12), '12 selected');
-  assert.equal(announceText(2409), '2,409 selected');
-  assert.equal(announceText(0), 'selection cleared');
+test('the data table shows the ticked rows on screen, every match as every row that can be ticked', () => {
+  assert.deepEqual([...selectedKeys(NO_SELECTION, page)], []);
+  assert.deepEqual([...selectedKeys(run({ type: 'row', row: c, on: true, loaded: page }), page)], ['c']);
+  // a row ticked and hidden by a filter since is not on screen
+  assert.deepEqual([...selectedKeys(run({ type: 'row', row: c, on: true, loaded: page }), [a, b])], []);
+  const all = run({ type: 'matching', key: filterKey(DEFAULT_FILTER) });
+  assert.deepEqual([...selectedKeys(all, page)], ['a', 'b', 'c']);
+});
+
+test('the data table’s checkboxes ask the selection what its own did: a row, a range, the header ticking and clearing', () => {
+  const apply = (s: Selection, next: string[], shown = page) => selectionActions(s, shown, new Set(next)).reduce(select, s);
+  // a row's checkbox
+  let s = apply(NO_SELECTION, ['b']);
+  assert.deepEqual(ids(s), ['b']);
+  assert.deepEqual(selectionActions(s, page, new Set(['b'])), []);
+  s = apply(s, []);
+  assert.deepEqual(ids(s), []);
+  // a range with shift: row by row, not the header's
+  assert.deepEqual(selectionActions(NO_SELECTION, page, new Set(['a', 'b'])).map((x) => x.type), ['row', 'row']);
+  assert.deepEqual(ids(apply(NO_SELECTION, ['a', 'b'])), ['a', 'b']);
+  // the header: every row on screen that can be ticked, then every match is offered
+  assert.deepEqual(selectionActions(run({ type: 'row', row: a, on: true, loaded: page }), page, new Set(['a', 'b', 'c'])), [
+    { type: 'page', on: true, rows: page },
+  ]);
+  s = apply(NO_SELECTION, ['a', 'b', 'c']);
+  assert.equal(pageState(s, page), 'all');
+  assert.equal(offersMatching(s, page, 248), true);
+  // pressed again it clears, a row a filter hides too, as the header checkbox did
+  const hidden = run({ type: 'row', row: row({ itemId: 'h' }), on: true, loaded: [] }, { type: 'page', on: true, rows: page });
+  assert.deepEqual(selectionActions(hidden, page, new Set()), [{ type: 'page', on: false, rows: page }]);
+  assert.equal(apply(hidden, []), NO_SELECTION);
+  // a row unticked of every match keeps the other rows shown
+  const all = run({ type: 'matching', key: filterKey(DEFAULT_FILTER) });
+  assert.deepEqual(ids(apply(all, ['a', 'c'])), ['a', 'c']);
+  // a row the queue holds is never asked for
+  assert.deepEqual(selectionActions(NO_SELECTION, page, new Set(['q'])), []);
 });
 
 // ---- processing again
@@ -701,9 +739,24 @@ test('a header sorts its column the way it goes at first, and pressed again the 
   // titles from A
   assert.deepEqual(nextOrder(DEFAULT_ORDER, 'TITLE'), { sort: 'TITLE', descending: false });
   assert.deepEqual(nextOrder({ sort: 'TITLE', descending: false }, 'TITLE'), { sort: 'TITLE', descending: true });
-  assert.equal(ariaSort(DEFAULT_ORDER, 'PACKAGE_SIZE'), 'descending');
-  assert.equal(ariaSort({ sort: 'TITLE', descending: false }, 'TITLE'), 'ascending');
-  assert.equal(ariaSort(DEFAULT_ORDER, 'TITLE'), 'none');
+});
+
+test('the data table shows the order, and a press of its header asks for the order nextOrder gives', () => {
+  assert.deepEqual(tableSort(DEFAULT_ORDER), { columnId: 'PACKAGE_SIZE', direction: 'descending' });
+  assert.deepEqual(tableSort({ sort: 'TITLE', descending: false }), { columnId: 'TITLE', direction: 'ascending' });
+  // the data table turns the column it sorts by the other way, and another the way SORT_FIRST says
+  const press = (o: ComplianceOrder, column: ComplianceSort) => {
+    const now = tableSort(o);
+    const direction = now.columnId === column ? (now.direction === 'ascending' ? 'descending' : 'ascending') : SORT_FIRST[column];
+    return orderOf({ columnId: column, direction }, o);
+  };
+  for (const column of Object.keys(SORT_FIRST) as ComplianceSort[]) {
+    for (const o of [DEFAULT_ORDER, { sort: 'TITLE', descending: false } as ComplianceOrder, { sort: column, descending: true }]) {
+      assert.deepEqual(press(o, column), nextOrder(o, column), `${o.sort} ${o.descending} then ${column}`);
+    }
+  }
+  // a column that sorts nothing keeps the order
+  assert.equal(orderOf({ columnId: 'audio', direction: 'ascending' }, DEFAULT_ORDER), DEFAULT_ORDER);
 });
 
 test('the CSV asks for the filter and the order the table shows, and is named by the kind and the check’s time', () => {

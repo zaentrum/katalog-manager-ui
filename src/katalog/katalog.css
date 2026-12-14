@@ -1,15 +1,21 @@
+/* the console's own parts, on the design system's tokens: its colours and
+   states, its two faces, its spacing steps (--s-1 … --s-8) and type sizes
+   in rem. Anything of 3px or less (a border, an outline, a hairline gap)
+   stays in px, as in the design system. Every frame is square. */
+
 .kat__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: var(--s-1) var(--s-3);
+  margin-bottom: var(--s-3);
 }
 .kat__sub {
-  font-size: 13px;
-  color: var(--fg-dim, #8b95a7);
+  font-size: 0.8125rem;
+  color: var(--fg-dim);
 }
 .kat__body {
-  margin-top: 20px;
+  margin-top: var(--s-5);
 }
 /* the section tabs scroll sideways where they do not fit, as on a phone, so
    the page never grows wider than the screen; the list keeps its hairline
@@ -23,16 +29,22 @@
   min-width: max-content;
 }
 
-/* filter bar */
+/* the catalog's filters */
 .kat__filters {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
 }
 .kat__filters > * {
-  min-width: 140px;
+  min-width: 8.75rem;
+}
+.kat__filters > .kat__filter-end {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
 }
 .kat__spacer {
   flex: 1;
@@ -40,7 +52,7 @@
 
 /* generic row helpers */
 .kat__rowlink {
-  color: var(--cloud-blue, #58a6ff);
+  color: var(--cloud-blue);
   cursor: pointer;
 }
 a.kat__rowlink {
@@ -50,91 +62,99 @@ a.kat__rowlink:hover,
 a.kat__rowlink:focus-visible {
   text-decoration: underline;
 }
+/* a poster is a square frame, as every frame of the design system */
 .kat__poster {
-  width: 32px;
-  height: 48px;
+  width: 2rem;
+  height: 3rem;
   object-fit: cover;
-  border-radius: 2px;
-  background: var(--surface, #11161f);
+  background: var(--surface);
   display: block;
 }
 .kat__muted {
-  color: var(--fg-dim, #8b95a7);
+  color: var(--fg-dim);
 }
 .kat__mono {
-  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-family: var(--ff-mono);
+}
+/* a line of its own inside a banner's text */
+.kat__line {
+  display: block;
 }
 
 /* state row */
 .kat__state {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 0;
+  gap: var(--s-3);
+  padding: var(--s-3) 0;
 }
 .kat__toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
 }
 
 /* object page */
 .kat__obj-head {
   display: flex;
-  gap: 20px;
-  margin-bottom: 20px;
+  gap: var(--s-5);
+  margin-bottom: var(--s-5);
 }
 .kat__obj-poster {
-  width: 120px;
-  height: 180px;
+  width: 7.5rem;
+  height: 11.25rem;
   object-fit: cover;
-  border-radius: 4px;
-  background: var(--surface, #11161f);
+  background: var(--surface);
   flex: none;
 }
 .kat__obj-meta {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--s-2);
+  min-width: 0;
 }
 .kat__obj-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0 4px;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 var(--s-1);
 }
 .kat__facet {
-  margin-top: 18px;
+  margin-top: var(--s-4);
 }
 .kat__kv {
   display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 6px 16px;
-  font-size: 13px;
+  grid-template-columns: 10rem 1fr;
+  gap: var(--s-2) var(--s-4);
+  font-size: 0.8125rem;
 }
 .kat__kv dt {
-  color: var(--fg-dim, #8b95a7);
+  color: var(--fg-dim);
 }
 .kat__kv dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .kat__form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--s-3);
 }
 
 /* person record: one biography per language */
 .kat__bio {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--s-3);
 }
 .kat__bio-entry {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--s-3);
 }
 .kat__bio-text {
   margin: 0;
@@ -142,17 +162,19 @@ a.kat__rowlink:focus-visible {
   line-height: 1.55;
   white-space: pre-line;
 }
+/* a line that says what went wrong, in the warning's colour */
 .kat__err {
-  color: var(--amber, #f2b233);
-  font-family: var(--font-mono, 'JetBrains Mono', monospace);
-  font-size: 13px;
-  padding: 8px 0;
+  color: var(--state-warning);
+  font-family: var(--ff-mono);
+  font-size: 0.8125rem;
+  padding: var(--s-2) 0;
+  overflow-wrap: anywhere;
 }
 
 /* activity timeline (friendly view) */
 .kat__timeline {
   list-style: none;
-  margin: 4px 0 0;
+  margin: var(--s-1) 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -161,114 +183,102 @@ a.kat__rowlink:focus-visible {
 .kat__event {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 4px;
-  border-bottom: 1px solid var(--border, #1c2431);
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-1);
+  border-bottom: 1px solid var(--border);
 }
 .kat__event:last-child {
   border-bottom: none;
 }
+/* an event's and a step's mark: a square frame in its state's colours */
 .kat__event-dot {
   flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+  width: 2rem;
+  height: 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--fg-dim, #8b95a7);
-  background: var(--surface, #11161f);
-  border: 1px solid var(--border, #1c2431);
+  color: var(--state-neutral);
+  background: var(--state-neutral-bg);
+  border: 1px solid var(--state-neutral-border);
 }
-.kat__dot--green {
-  color: var(--green, #2ea043);
-  border-color: color-mix(in srgb, var(--green, #2ea043) 40%, transparent);
+.kat__dot--success {
+  color: var(--state-success);
+  background: var(--state-success-bg);
+  border-color: var(--state-success-border);
 }
-.kat__dot--blue {
-  color: var(--cloud-blue, #58a6ff);
-  border-color: color-mix(in srgb, var(--cloud-blue, #58a6ff) 40%, transparent);
+.kat__dot--information {
+  color: var(--state-information);
+  background: var(--state-information-bg);
+  border-color: var(--state-information-border);
 }
-.kat__dot--amber {
-  color: var(--amber, #f2b233);
-  border-color: color-mix(in srgb, var(--amber, #f2b233) 40%, transparent);
+.kat__dot--warning {
+  color: var(--state-warning);
+  background: var(--state-warning-bg);
+  border-color: var(--state-warning-border);
+}
+.kat__dot--error {
+  color: var(--state-error);
+  background: var(--state-error-bg);
+  border-color: var(--state-error-border);
 }
 .kat__event-body {
   flex: 1;
   min-width: 0;
 }
 .kat__event-line {
-  font-size: 14px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 .kat__event-sub {
-  font-size: 12px;
+  font-size: 0.75rem;
   margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 .kat__ok {
-  color: var(--green, #2ea043);
-  font-size: 13px;
+  color: var(--state-success);
+  font-size: 0.8125rem;
 }
 
-/* the confirm of a delete that removes files from disk: red, where the
-   design system's danger is amber */
+/* the confirm of a delete that removes files from disk: in the error's
+   colour, where the design system's danger is the warning's */
 .nc-btn--danger.kat__btn-destroy {
-  border-color: var(--signal-red, #f85149);
-  color: var(--signal-red, #f85149);
+  border-color: var(--state-error);
+  color: var(--state-error);
 }
 .nc-btn--danger.kat__btn-destroy:hover:not(:disabled),
 .nc-btn--danger.kat__btn-destroy:active:not(:disabled) {
-  background: var(--signal-red, #f85149);
-  border-color: var(--signal-red, #f85149);
-  color: var(--bg, #0b0f19);
+  background: var(--state-error);
+  border-color: var(--state-error);
+  color: var(--bg);
 }
 
-/* the label that asks for the title keeps its case: the title is what must
-   be typed, and the design system lowercases field labels */
-.kat__confirm .nc-field__label {
-  text-transform: none;
-}
-
-/* what the list says after a delete; its errors stay until dismissed */
+/* the catalog's banner after a delete */
 .kat__notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  border: 1px solid var(--border, #1f2633);
-  background: var(--surface, #11161f);
-  padding: 10px 14px;
-  margin-bottom: 16px;
-}
-.kat__notice-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.kat__notice .kat__err {
-  padding: 0;
+  margin-bottom: var(--s-4);
 }
 
-/* api-keys panel (settings tab) */
+/* api-keys panel (settings tab), and the rules a worker reported */
 .kat__panel {
-  border: 1px solid var(--border, #1f2633);
-  background: var(--surface, #11161f);
-  padding: 14px 16px;
-  margin-bottom: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: var(--s-3) var(--s-4);
+  margin-bottom: var(--s-4);
 }
 .kat__panelhead {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--s-3);
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: var(--s-3);
 }
 .kat__keyrow {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(320px, 2fr);
-  gap: 8px 16px;
+  grid-template-columns: minmax(min(100%, 13.75rem), 1fr) minmax(min(100%, 20rem), 2fr);
+  gap: var(--s-2) var(--s-4);
   align-items: center;
-  padding: 8px 0;
-  border-top: 1px solid var(--border, #1f2633);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--border);
 }
 .kat__keymeta {
   display: flex;
@@ -277,27 +287,36 @@ a.kat__rowlink:focus-visible {
 }
 .kat__keyedit {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
 }
 .kat__keyedit > :first-child {
-  flex: 1 1 auto;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+/* on a phone a key's name stands over its field */
+@media (max-width: 45rem) {
+  .kat__keyrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* processing tab: the retry policy's line, a section's head, a failed
    count, a long error kept to its cell */
 .kat__policy {
-  font-size: 13px;
-  margin: -4px 0 12px;
+  font-size: 0.8125rem;
+  margin: calc(-1 * var(--s-1)) 0 var(--s-3);
 }
 .kat__section {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
-  margin: 22px 0 8px;
+  gap: var(--s-3);
+  margin: var(--s-5) 0 var(--s-2);
 }
 .kat__err-num {
-  color: var(--amber, #f2b233);
+  color: var(--state-warning);
   font-weight: 600;
 }
 .kat__clip {
@@ -308,13 +327,13 @@ a.kat__rowlink:focus-visible {
   white-space: nowrap;
   vertical-align: bottom;
   padding: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 /* an item's step timeline: a step's error under its line */
 .kat__step .kat__step-err {
   padding: 2px 0 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -327,87 +346,92 @@ a.kat__rowlink:focus-visible {
   padding: 0;
 }
 .kat__tree-season {
-  border-bottom: 1px solid var(--border, #1f2633);
+  border-bottom: 1px solid var(--border);
 }
 .kat__tree-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2);
   width: 100%;
-  padding: 10px 4px;
+  padding: var(--s-3) var(--s-1);
   background: none;
   border: 0;
   color: inherit;
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   text-align: left;
   cursor: pointer;
 }
 .kat__tree-toggle:hover,
 .kat__tree-toggle:focus-visible {
-  background: var(--surface, #11161f);
+  background: var(--surface);
+}
+.kat__tree-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 .kat__tree-episodes {
-  padding: 0 0 10px 22px;
+  padding: 0 0 var(--s-3) var(--s-5);
 }
 .kat__tree-episode {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 5px 4px;
-  font-size: 13px;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-1);
+  font-size: 0.8125rem;
 }
 .kat__tree-code {
-  min-width: 64px;
-  font-size: 12px;
+  min-width: 4rem;
+  font-size: 0.75rem;
 }
 
-/* the rules tab, a worklist: its header and the workers' rules, the
-   banners about the list as a whole, the summary by rule and the queue's
-   counts, the filter bar, the selection toolbar that stays in view under the
-   top bar, the rows' findings, outcomes and statuses, what takes the table's
-   place when it is empty, and the toasts at the bottom of the screen */
+/* the rules tab, a worklist: its header and the workers' rules, the summary
+   by rule and the queue's counts, the selection toolbar that stays in view
+   under the top bar, and the rows' findings, outcomes and statuses. The
+   banners, the filter bar, the selection toolbar, the table, the empty
+   states and the toasts are the design system's. */
 .kat__rules > * + * {
-  margin-top: 16px;
+  margin-top: var(--s-4);
 }
 .kat__wl-head {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--s-1);
 }
 .kat__h3 {
   margin: 0;
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 13px;
+  font-family: var(--ff-mono);
+  font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--fg, #e6e6e6);
+  color: var(--fg);
   text-transform: lowercase;
 }
 .kat__rules-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--s-3);
   margin-bottom: 0;
 }
 .kat__workers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 14px 28px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18.75rem), 1fr));
+  gap: var(--s-4) var(--s-6);
 }
 .kat__worker {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--s-2);
   min-width: 0;
 }
 .kat__worker-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
+  gap: var(--s-1) var(--s-3);
 }
 .kat__worker-head .kat__mono {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 /* a worker's settings: each label on a line where it fits, its value in
    words, the raw config under details */
@@ -416,7 +440,7 @@ a.kat__rowlink:focus-visible {
 }
 .kat__settings dd {
   min-width: 0;
-  color: var(--fg, #e6e6e6);
+  color: var(--fg);
 }
 .kat__settings .kat__details {
   margin-top: 2px;
@@ -426,58 +450,27 @@ a.kat__rowlink:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--s-1) var(--s-3);
   font-variant-numeric: tabular-nums;
 }
 
-/* a banner: about the list as a whole, a bar in its state's colour */
-.kat__banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 1px solid var(--border-2, #2a3142);
-  border-left: 3px solid var(--signal-amber, #f2b233);
-  background: var(--surface, #11161f);
-  font-family: var(--ff-ui, Inter, system-ui, sans-serif);
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--fg-2, #c9d1d9);
-}
-.kat__banner--error {
-  border-left-color: var(--signal-red, #f85149);
-}
-.kat__banner-glyph {
-  flex: none;
-  margin-top: 2px;
-  color: var(--signal-amber, #f2b233);
-}
-.kat__banner--error .kat__banner-glyph {
-  color: var(--signal-red, #f85149);
-}
-.kat__banner-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+/* the technical part of a worker's setting, one click away */
 .kat__details summary {
   cursor: pointer;
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 12px;
-  color: var(--fg-muted, #aeb8c2);
+  font-family: var(--ff-mono);
+  font-size: 0.75rem;
+  color: var(--fg-muted);
 }
 .kat__details summary:focus-visible {
-  outline: 2px solid var(--cloud-cyan, #00a4dc);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .kat__details code {
   display: block;
-  margin-top: 4px;
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 12px;
-  color: var(--fg-dim, #6e7787);
+  margin-top: var(--s-1);
+  font-family: var(--ff-mono);
+  font-size: 0.75rem;
+  color: var(--fg-dim);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -488,13 +481,13 @@ a.kat__rowlink:focus-visible {
 .kat__summary {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--s-2);
 }
 .kat__rulebtn {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--cloud-blue, #58a6ff);
+  color: var(--cloud-blue);
   font: inherit;
   text-align: left;
   white-space: nowrap;
@@ -504,121 +497,48 @@ a.kat__rowlink:focus-visible {
   text-decoration: underline;
 }
 .kat__rulebtn[aria-pressed='true'] {
-  color: var(--fg, #e6e6e6);
-  text-decoration: underline 2px var(--cloud-blue, #58a6ff);
-  text-underline-offset: 4px;
+  color: var(--fg);
+  text-decoration: underline 2px var(--cloud-blue);
+  text-underline-offset: var(--s-1);
 }
 .kat__rulebtn:focus-visible {
-  outline: 2px solid var(--cloud-cyan, #00a4dc);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .kat__summary-note,
 .kat__queue {
   margin: 0;
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 13px;
-  color: var(--fg-2, #c9d1d9);
+  font-family: var(--ff-mono);
+  font-size: 0.8125rem;
+  color: var(--fg-2);
 }
 .kat__queue-label {
-  margin-right: 10px;
+  margin-right: var(--s-3);
   font-weight: 600;
-  color: var(--fg, #e6e6e6);
+  color: var(--fg);
 }
-.kat__count--blue {
-  color: var(--cloud-blue, #58a6ff);
+.kat__count--information {
+  color: var(--state-information);
   font-weight: 600;
 }
-.kat__count--amber {
-  color: var(--signal-amber, #f2b233);
+.kat__count--warning {
+  color: var(--state-warning);
   font-weight: 600;
 }
 
-/* the filter bar: a search, the kind, the rules, the count and clear all */
-.kat__filterbar .kat__filters {
-  margin-bottom: 10px;
-}
-.kat__filters > .kat__filter-end {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.kat__count {
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-muted, #aeb8c2);
-}
-.kat__rulepick {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.kat__rulepick legend {
-  padding: 0;
-  margin-bottom: 8px;
-  font-family: var(--ff-ui, Inter, system-ui, sans-serif);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--fg-2, #c9d1d9);
-}
-.kat__rulepick-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-}
-
-/* the selection toolbar: what the list holds, or the selection, its count
-   in blue, and its one action; it stays in view under the top bar */
+/* the selection toolbar stays in view under the top bar (its top is the
+   bar's height) and over the table */
 .kat__seltool {
   position: sticky;
   z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  min-height: 44px;
-  box-sizing: border-box;
-  padding: 6px 12px;
-  border: 1px solid var(--border, #1f2633);
-  background: var(--bg-2, #0d1117);
 }
-.kat__seltool:focus-visible {
-  outline: 2px solid var(--cloud-cyan, #00a4dc);
-  outline-offset: -2px;
-}
-.kat__seltool--on {
-  border-color: var(--cloud-blue, #58a6ff);
-  box-shadow: inset 3px 0 0 var(--cloud-blue, #58a6ff);
-  background: color-mix(in srgb, var(--cloud-blue, #58a6ff) 8%, var(--bg-2, #0d1117));
-}
-.kat__seltool-heading,
-.kat__seltool-count {
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: lowercase;
-}
-.kat__seltool-count {
-  color: var(--cloud-blue, #58a6ff);
-}
-.kat__seltool + .kat__hscroll .nc-table__scroll {
+.kat__seltool + .kat__hscroll .nc-dt {
   border-top: 0;
-}
-/* read out, not shown */
-.kat__sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 /* the report's table: a title's measures in columns, numbers to the right
-   in figures of one width, the rules it breaks as tags, and its status with
-   the detail under it */
+   in figures of one width, the rules it breaks as badges, and its status
+   with the detail under it */
 .kat__num,
 .kat__nowrap {
   white-space: nowrap;
@@ -626,26 +546,30 @@ a.kat__rowlink:focus-visible {
 .kat__num {
   font-variant-numeric: tabular-nums;
 }
-.kat__results {
-  font-size: 12px;
-}
-.kat__results .nc-table__th,
-.kat__results .nc-table__td {
-  padding: 4px 6px;
+.kat__results .nc-dt__table {
+  font-size: 0.75rem;
 }
 /* a header of two words may take two lines */
-.kat__results .nc-table__th {
+.kat__results .nc-dt__th {
   white-space: normal;
   vertical-align: bottom;
   line-height: 1.3;
+}
+.kat__results .nc-dt__cell {
+  vertical-align: top;
 }
 .kat__titlecell {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  min-width: 130px;
-  max-width: 220px;
+  min-width: 8rem;
+  max-width: 14rem;
+}
+/* a row's details open in its title's cell, which grows for them */
+.kat__titlecell--open {
+  width: min(30rem, calc(var(--kat-visible, 100vw) - 4rem));
+  max-width: none;
 }
 /* the package's tracks, a line each */
 .kat__audio {
@@ -656,25 +580,18 @@ a.kat__rowlink:focus-visible {
 .kat__tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  gap: var(--s-1);
   min-width: 11ch;
-}
-.kat__tag {
-  padding: 0 5px;
-  border: 1px solid var(--border-2, #2a3142);
-  font-size: 11px;
-  line-height: 18px;
-  color: var(--fg-2, #c9d1d9);
-  white-space: nowrap;
+  max-width: 9rem;
 }
 .kat__blocked {
-  color: var(--signal-amber, #f2b233);
+  color: var(--state-warning);
 }
 .kat__status {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: var(--s-1);
 }
 .kat__status-detail {
   display: -webkit-box;
@@ -682,47 +599,12 @@ a.kat__rowlink:focus-visible {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-family: var(--ff-ui, Inter, system-ui, sans-serif);
-  font-size: 12px;
-  color: var(--fg-muted, #aeb8c2);
+  font-family: var(--ff-ui);
+  font-size: 0.75rem;
+  color: var(--fg-muted);
 }
 
-/* a header that sorts: its words and an arrow, the way it sorts */
-.kat__sortbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  cursor: pointer;
-}
-.kat__sortbtn svg {
-  flex: none;
-  opacity: 0.45;
-}
-.kat__sortbtn:hover {
-  color: var(--fg, #e6e6e6);
-}
-.kat__sortbtn--on {
-  color: var(--fg, #e6e6e6);
-}
-.kat__sortbtn--on svg {
-  opacity: 1;
-  color: var(--cloud-blue, #58a6ff);
-}
-.kat__sortbtn:focus-visible,
-.kat__disclosure:focus-visible {
-  outline: 2px solid var(--cloud-cyan, #00a4dc);
-  outline-offset: 2px;
-}
-
-/* a row's details: the toggle under its title, and a row of their own under
-   it that stays in view on a table that scrolls sideways */
+/* a row's details: the toggle under its title, and the details under it */
 .kat__disclosure {
   display: inline-flex;
   align-items: center;
@@ -730,10 +612,14 @@ a.kat__rowlink:focus-visible {
   padding: 0;
   border: 0;
   background: none;
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 11px;
-  color: var(--fg-muted, #aeb8c2);
+  font-family: var(--ff-mono);
+  font-size: 0.6875rem;
+  color: var(--fg-muted);
   cursor: pointer;
+}
+.kat__disclosure:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .kat__disclosure svg {
   transition: transform 0.12s ease;
@@ -741,70 +627,94 @@ a.kat__rowlink:focus-visible {
 .kat__disclosure--open svg {
   transform: rotate(90deg);
 }
-.kat__details-row > td {
-  background: var(--bg-2, #0d1117);
+@media (prefers-reduced-motion: reduce) {
+  .kat__disclosure svg {
+    transition: none;
+  }
 }
 .kat__rowdetails {
-  position: sticky;
-  left: 8px;
   box-sizing: border-box;
-  /* clear of the fade at the right edge */
-  max-width: calc(var(--kat-visible, 100%) - 48px);
-  padding: 4px 0 6px 2px;
+  width: 100%;
+  margin-top: var(--s-1);
+  padding: var(--s-2);
+  border-left: 2px solid var(--border-2);
+  background: var(--bg-2);
 }
 .kat__detail-list {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 14px;
+  gap: var(--s-1) var(--s-3);
   margin: 0;
 }
 .kat__detail-list dt {
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 11px;
-  line-height: 18px;
-  color: var(--fg-muted, #aeb8c2);
+  font-family: var(--ff-mono);
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
+  color: var(--fg-muted);
   white-space: nowrap;
 }
 .kat__detail-list dd {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 10px;
+  gap: 2px var(--s-3);
   margin: 0;
-  font-family: var(--ff-ui, Inter, system-ui, sans-serif);
-  font-size: 13px;
+  min-width: 0;
+  font-family: var(--ff-ui);
+  font-size: 0.8125rem;
   line-height: 1.4;
-  color: var(--fg-2, #c9d1d9);
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
 }
 .kat__detail-list code {
-  font-family: var(--ff-mono, 'JetBrains Mono', monospace);
-  font-size: 12px;
-  color: var(--fg-dim, #6e7787);
+  font-family: var(--ff-mono);
+  font-size: 0.75rem;
+  color: var(--fg-dim);
 }
 
-/* the first two columns stay while the table scrolls sideways: the
-   checkbox and the title */
-.kat__results .kat__col-select,
-.kat__results .kat__col-title {
+/* a table wider than its column scrolls sideways in its own box; the
+   checkbox and the title stay while it does */
+.kat__scrollbox {
+  position: relative;
+  overflow-x: auto;
+}
+/* wider than the screen where the screen is wide; on a narrow one the table
+   is the screen's width, and the data table moves its columns under the
+   title, as it does at its own width of 720 and 480 */
+@media (min-width: 45.0625rem) {
+  .kat__scrollbox > .nc-dt {
+    width: max-content;
+    min-width: 100%;
+  }
+}
+.kat__results .nc-dt__select,
+.kat__results .nc-dt__primary {
   position: sticky;
   z-index: 1;
-  background: var(--surface, #11161f);
+  background: var(--surface);
 }
-.kat__results thead .kat__col-select,
-.kat__results thead .kat__col-title {
-  background: var(--bg-2, #0d1117);
+.kat__results .nc-dt__th.nc-dt__select {
+  background: var(--bg-2);
 }
-.kat__results .nc-table__tr:hover .kat__col-select,
-.kat__results .nc-table__tr:hover .kat__col-title {
-  background: var(--surface-2, #161b26);
+.kat__results .nc-dt__row:hover > .nc-dt__select,
+.kat__results .nc-dt__row:hover > .nc-dt__primary {
+  background: var(--surface-2);
 }
-.kat__results .kat__col-select {
+.kat__results .nc-dt__row--selected > .nc-dt__select,
+.kat__results .nc-dt__row--selected > .nc-dt__primary {
+  background: var(--surface-selected);
+}
+.kat__results .nc-dt__select {
   left: 0;
-  width: 16px;
-  min-width: 16px;
 }
-.kat__results .kat__col-title {
-  left: 28px;
+.kat__results .nc-dt__primary {
+  left: 2rem;
+}
+/* the title's header sticks with its column */
+.kat__results thead .nc-dt__th:nth-child(2) {
+  position: sticky;
+  left: 2rem;
+  z-index: 1;
 }
 
 /* a table wider than the screen: the edge it goes on past fades */
@@ -819,65 +729,47 @@ a.kat__rowlink:focus-visible {
   position: absolute;
   top: 1px;
   bottom: 1px;
-  width: 40px;
+  width: 2.5rem;
   pointer-events: none;
 }
 .kat__hscroll[data-more='right']::after,
 .kat__hscroll[data-more='both']::after {
   right: 1px;
   z-index: 2;
-  background: linear-gradient(to left, color-mix(in srgb, var(--bg, #0b0f19) 92%, transparent), transparent);
+  background: linear-gradient(to left, color-mix(in srgb, var(--bg) 92%, transparent), transparent);
 }
 .kat__hscroll[data-more='left']::before,
 .kat__hscroll[data-more='both']::before {
   left: 1px;
   z-index: 1;
-  background: linear-gradient(to right, color-mix(in srgb, var(--bg, #0b0f19) 92%, transparent), transparent);
+  background: linear-gradient(to right, color-mix(in srgb, var(--bg) 92%, transparent), transparent);
 }
 /* with sticky columns, the left edge is the title column's */
 .kat__hscroll--sticky[data-more='left']::before,
 .kat__hscroll--sticky[data-more='both']::before {
   content: none;
 }
-.kat__hscroll--sticky[data-more='left'] .kat__col-title::after,
-.kat__hscroll--sticky[data-more='both'] .kat__col-title::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: -14px;
-  bottom: 0;
-  width: 14px;
-  pointer-events: none;
-  background: linear-gradient(to right, color-mix(in srgb, var(--bg, #0b0f19) 70%, transparent), transparent);
-}
 .kat__more {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-top: 12px;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+  font-variant-numeric: tabular-nums;
 }
 /* the filters and the table, wider than the column above them where the
-   screen is: up to 1,600 pixels, 20 from its edges */
+   screen is: up to 100rem, a step from its edges */
 .kat__wide > .kat__filterbar + * {
-  margin-top: 16px;
+  margin-top: var(--s-4);
 }
 .kat__wide {
-  --kat-wide: min(calc(100vw - 40px), 1600px);
+  --kat-wide: min(calc(100vw - 2 * var(--s-5)), 100rem);
 }
-@media (min-width: 1240px) {
+@media (min-width: 77.5rem) {
   .kat__wide {
     width: var(--kat-wide);
     margin-left: calc(50% - var(--kat-wide) / 2);
   }
-}
-
-/* in the table's place: which kind of empty, and at most one way forward */
-.kat__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 20px 0;
 }
 
 /* the confirm: its sentence, then the facts */
@@ -886,62 +778,4 @@ a.kat__rowlink:focus-visible {
 }
 .kat__kv.kat__confirm-facts {
   grid-template-columns: max-content minmax(0, 1fr);
-}
-/* a name in a button, whose words are lowercase: "download CSV" */
-.kat__keepcase {
-  text-transform: none;
-}
-
-/* the toasts: at the bottom of the screen, in the middle, above the page,
-   stacked on one edge */
-.kat__toaster {
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  z-index: 200;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-.kat__toasts {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.kat__toast {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px 8px 12px;
-  border: 1px solid var(--border-2, #2a3142);
-  border-left: 3px solid var(--fg-dim, #6e7787);
-  background: var(--surface-2, #161b26);
-  font-family: var(--ff-ui, Inter, system-ui, sans-serif);
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--fg, #e6e6e6);
-  pointer-events: auto;
-  animation: kat-toast-in 160ms ease-out;
-}
-.kat__toast--success {
-  border-left-color: var(--signal-green, #2ea043);
-}
-.kat__toast--success svg {
-  color: var(--signal-green, #2ea043);
-}
-@keyframes kat-toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .kat__toast {
-    animation: none;
-  }
 }

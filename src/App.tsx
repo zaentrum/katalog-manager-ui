@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Badge, Button, Heading, Text } from '@nalet/design-system';
+import { Badge, Button, Heading, Text, Toaster } from '@nalet/design-system';
 import { LogOut } from 'lucide-react';
 import { ADMIN_ROLE, isAdmin } from './auth/admin';
 import { appName } from './lib/appName';
@@ -72,6 +72,8 @@ export function App() {
       <main className="sh__main">
         {admin ? <Console /> : <ForAdministrators name={name} />}
       </main>
+      {/* where every view's toasts appear: what an action did */}
+      <Toaster />
     </div>
   );
 }

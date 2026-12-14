@@ -92,7 +92,7 @@ export function SettingsView() {
       align: 'right',
       render: (r) =>
         r.isSecret ? (
-          <span style={{ display: 'inline-flex', gap: 4 }}>
+          <span style={{ display: 'inline-flex', gap: 'var(--s-1)' }}>
             <Button variant="ghost" size="sm" leading={<KeyRound size={13} />} onClick={() => setSettingSecret(r.key)}>
               set
             </Button>
@@ -103,7 +103,7 @@ export function SettingsView() {
             )}
           </span>
         ) : (
-          <span style={{ display: 'inline-flex', gap: 4 }}>
+          <span style={{ display: 'inline-flex', gap: 'var(--s-1)' }}>
             <Button variant="ghost" size="sm" leading={<Pencil size={13} />} onClick={() => setEditing(r)}>
               edit
             </Button>
