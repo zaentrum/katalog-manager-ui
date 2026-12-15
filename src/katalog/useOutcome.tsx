@@ -9,6 +9,20 @@ import type { Answer } from './words';
 // Null outside the layout.
 export const AboveViews = createContext<Sink | null>(null);
 
+// ProblemBanner is a problem as the design system's banner: what could not be
+// done, its facts (or the server's words) under details.
+export function ProblemBanner({ problem, onDismiss }: { problem: Problem; onDismiss?: () => void }) {
+  return (
+    <Banner
+      state={problem.state ?? 'error'}
+      details={problem.facts ? <Facts items={problem.facts} aria-label={`${problem.text}, details`} /> : (problem.details ?? undefined)}
+      onDismiss={onDismiss}
+    >
+      {problem.text}
+    </Banner>
+  );
+}
+
 // useOutcome shows an action's answer as the design system does: a toast for
 // what it did, a banner for what could not be done, standing until it is
 // dismissed or the next answer comes. A dialog has its own (inDialog), so its
@@ -75,13 +89,7 @@ export function useOutcome(inDialog = false, focusMain = false): {
   }, [inDialog, focusMain, clear]);
   const banner = problem ? (
     <div ref={holder} tabIndex={-1} className="kat__banner-holder">
-      <Banner
-        state={problem.state ?? 'error'}
-        details={problem.facts ? <Facts items={problem.facts} aria-label={`${problem.text}, details`} /> : (problem.details ?? undefined)}
-        onDismiss={dismiss}
-      >
-        {problem.text}
-      </Banner>
+      <ProblemBanner problem={problem} onDismiss={dismiss} />
     </div>
   ) : null;
   return { show, fail, partly, clear, attempt: run, submit: send, sink, banner };
