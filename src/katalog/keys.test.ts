@@ -12,3 +12,8 @@ test('no other key sends, nor Enter with a modifier, while composing, or while s
   for (const m of ['shiftKey', 'ctrlKey', 'metaKey', 'altKey', 'isComposing'] as const) assert.equal(sendsOnEnter({ key: 'Enter', [m]: true }, false), false, m);
   assert.equal(sendsOnEnter({ key: 'Enter' }, true), false);
 });
+
+test('a held Enter sends once: the key repeat never sends', () => {
+  assert.equal(sendsOnEnter({ key: 'Enter', repeat: false }, false), true);
+  assert.equal(sendsOnEnter({ key: 'Enter', repeat: true }, false), false);
+});
