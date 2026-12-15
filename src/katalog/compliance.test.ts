@@ -315,11 +315,13 @@ test('a row’s details: each finding’s words and technical part by its tag, w
   assert.deepEqual(rowDetails(row({ findings: [], queue: 'queued', queueReason: 'It is waiting for the transcoder.', originalAudio: null })), [
     { label: 'status', text: 'queued', detail: 'It is waiting for the transcoder.' },
   ]);
-  // processing again can't help: why, by "blocked"
+  // processing again can't help: why, by "blocked", the first line
   assert.deepEqual(rowDetails(row({ findings: breaking('PACKAGING_FAILED'), reworkBlocked: 'its file is a disc image', originalAudio: null })), [
-    { label: 'packaging failed', text: 'x', detail: null },
     { label: 'blocked', text: 'its file is a disc image', detail: null },
+    { label: 'packaging failed', text: 'x', detail: null },
   ]);
+  // blocked with no reason told: the line stands, empty, first
+  assert.equal(rowDetails(row({ findings: breaking('PACKAGING_FAILED'), outcome: 'BLOCKED', originalAudio: null }))[0].label, 'blocked');
   // the queue's part explains a status the row shows; a title done shows none
   assert.deepEqual(rowDetails(row({ findings: [], queue: 'done', queueDetail: 'ffmpeg exited 1', originalAudio: ' ' })), []);
 });
@@ -362,15 +364,16 @@ test('a title can be ticked and processed again when the queue doesn’t hold it
   assert.equal(canProcess(row({ outcome: 'BLOCKED' })), false);
 });
 
-test('a row’s checkbox and button are named by what they do, and a title processing again can’t help says why', () => {
+test('a row’s checkbox and button are named by what they do, and a title processing again can’t help says it can’t be ticked', () => {
   // the data table names the checkbox "select {row}"
   assert.deepEqual(rowControlNames(row({})), { row: 'Vellmar Station (2019)', process: 'process again: Vellmar Station (2019)' });
+  // the reason is not in the name: it is the first line of the row's details
   assert.deepEqual(rowControlNames(row({ reworkBlocked: 'its video is Dolby Vision profile 7, which needs a tone-mapping encode' })), {
-    row: 'Vellmar Station (2019). Can’t be processed again: its video is Dolby Vision profile 7, which needs a tone-mapping encode.',
-    process: 'process again: Vellmar Station (2019). Can’t be processed again: its video is Dolby Vision profile 7, which needs a tone-mapping encode.',
+    row: 'Vellmar Station (2019), can’t be ticked',
+    process: 'process again: Vellmar Station (2019), blocked',
   });
   // blocked with no reason told
-  assert.equal(rowControlNames(row({ outcome: 'BLOCKED' })).row, 'Vellmar Station (2019). Can’t be processed again.');
+  assert.equal(rowControlNames(row({ outcome: 'BLOCKED' })).row, 'Vellmar Station (2019), can’t be ticked');
 });
 
 test('a row’s status in the status vocabulary’s words and the design system’s state, one word and nothing else; a title done has none', () => {
@@ -632,7 +635,7 @@ test('the data table is given the order, the rows ticked, which rows can be tick
   assert.deepEqual(shown.map(t.isRowSelectable), [true, true, false, false]);
   assert.equal(t.isRowSelectable(row({ outcome: 'BLOCKED' })), false);
   assert.equal(t.rowLabel(a), 'Vellmar Station (2019)');
-  assert.equal(t.rowLabel(blocked), 'Vellmar Station (2019). Can’t be processed again: its video is Dolby Vision profile 7, which needs a tone-mapping encode.');
+  assert.equal(t.rowLabel(blocked), 'Vellmar Station (2019), can’t be ticked');
 });
 
 test('the table’s columns: the title names the row, a column sorts on the server and keeps the order the rows came in', () => {

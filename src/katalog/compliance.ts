@@ -4,7 +4,7 @@
 // they are.
 import { episodeLabel } from './people.ts';
 import { failedTitle } from './processing.ts';
-import { FAILURE_FACTS, REASONS, couldnt } from './words.ts';
+import { FAILURE_FACTS, REASONS, ROW_WORDS, couldnt } from './words.ts';
 import { fmtCount } from './numbers.ts';
 import { fmtTime } from './status.ts';
 import { notCheckedHere, reasonOf } from './outcome.ts';
@@ -461,15 +461,19 @@ export function canProcess(r: Pick<ComplianceRow, 'queue' | 'reworkBlocked' | 'o
 }
 
 /** The names of a row's checkbox and of its button: what each does, and,
- *  for a title processing again can't help, why they are off. row is the
- *  row's name the data table puts into its checkbox's, "select {row}". */
+ *  for a title processing again can't help, that it is off: the checkbox
+ *  "can't be ticked", the button "blocked". The reason is the first line of
+ *  the row's details, not in the name. row is the row's name the data
+ *  table puts into its checkbox's, "select {row}". */
 export function rowControlNames(
   r: Pick<ComplianceRow, 'title' | 'year' | 'kind' | 'seriesTitle' | 'season' | 'episode' | 'reworkBlocked' | 'outcome'>,
 ): { row: string; process: string } {
   const title = rowTitle(r);
-  const reason = blockedReason(r);
-  const why = reason ? `. Can’t be processed again: ${reason}.` : isBlocked(r) ? '. Can’t be processed again.' : '';
-  return { row: `${title}${why}`, process: `process again: ${title}${why}` };
+  const blocked = isBlocked(r);
+  return {
+    row: blocked ? `${title}, ${ROW_WORDS.notTickable}` : title,
+    process: blocked ? `process again: ${title}, ${ROW_WORDS.blocked}` : `process again: ${title}`,
+  };
 }
 
 /** A row's status: the design system's Status as the table draws it (its
@@ -517,13 +521,17 @@ export interface DetailLine {
 export function rowDetails(
   r: Pick<ComplianceRow, 'findings' | 'queue' | 'queueReason' | 'queueDetail' | 'reworkBlocked' | 'outcome' | 'originalAudio'>,
 ): DetailLine[] {
-  const lines: DetailLine[] = inRuleOrder(r.findings).map((f) => ({
-    label: ruleTag(f.rule),
-    text: findingText(f),
-    detail: f.detail?.trim() || null,
-  }));
+  // why it can't be processed again comes first: it is what a row that
+  // can't be ticked leaves the reader asking
   const reason = blockedReason(r);
-  if (reason || isBlocked(r)) lines.push({ label: 'blocked', text: reason ?? '', detail: null });
+  const lines: DetailLine[] = reason || isBlocked(r) ? [{ label: ROW_WORDS.blocked, text: reason ?? '', detail: null }] : [];
+  lines.push(
+    ...inRuleOrder(r.findings).map((f) => ({
+      label: ruleTag(f.rule),
+      text: findingText(f),
+      detail: f.detail?.trim() || null,
+    })),
+  );
   const why = queueReason(r.queue, r.queueReason);
   const queued = rowStatus(r.queue) ? r.queueDetail?.trim() || null : null;
   // the status is a term of the fixed list (the column's); the server's words
@@ -732,8 +740,8 @@ export function selectionActions(s: Selection, loaded: readonly ComplianceRow[],
 /** What the data table of the titles is given of the selection and the
  *  order: the order it shows, the rows shown that are ticked, the rows
  *  that can be ticked (none the queue holds, none processing again can't
- *  help) and each row's name for its checkbox, "select {row}", with why it
- *  can't be ticked. */
+ *  help) and each row's name for its checkbox, "select {row}", saying so
+ *  where it can't be ticked. */
 export function resultsTable(
   s: Selection,
   loaded: readonly ComplianceRow[],

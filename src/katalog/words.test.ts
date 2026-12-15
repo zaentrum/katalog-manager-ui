@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EDIT_FACTS, FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, NOT_IN_CATALOG, RUNNING_STEPS, REASONS, RETRIES_UNAVAILABLE, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
+import { EDIT_FACTS, FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, NOT_IN_CATALOG, RUNNING_STEPS, REASONS, RETRIES_UNAVAILABLE, ROW_WORDS, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
 
 test('the edit dialog names the four fields saving keeps from enrichment, not enrichment as off', () => {
   assert.deepEqual(EDIT_FACTS.map((f) => [f.name, f.value]), [
@@ -77,6 +77,11 @@ test('a series validates only where no episode is wrong; the rollup is its detai
   }
   // a series with no findings given (an older server) is as before
   assert.equal(validateAnswer({ code: 'series', message: 'm' }).done, true);
+});
+
+test('the rules table’s row words are short lower-case terms, no sentence', () => {
+  assert.deepEqual(Object.values(ROW_WORDS), ['blocked', 'can’t be ticked']);
+  for (const w of Object.values(ROW_WORDS)) assert.match(w, /^[a-z’]+( [a-z’]+){0,2}$/, w);
 });
 
 test('the partly re-encoded banner is a fixed term', () => {

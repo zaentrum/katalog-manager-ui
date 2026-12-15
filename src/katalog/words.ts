@@ -34,6 +34,14 @@ export const EMPTY = {
   rules: 'no rules',
 } as const;
 
+// The rules table's words for a row a keyboard or screen-reader user meets:
+// what is read for a title that can't be processed again (its checkbox is
+// off). The reason is the first line of the row's details, never in the name.
+export const ROW_WORDS = {
+  blocked: 'blocked',
+  notTickable: 'can’t be ticked',
+} as const;
+
 // The words of the tracks dialog: the choices that are not a language, the
 // code's label, and the one fact an admin acts on: a set language reaches the
 // package only when the title is packaged again.
