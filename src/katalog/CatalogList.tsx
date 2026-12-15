@@ -116,16 +116,20 @@ export function CatalogList() {
 
   // the sizes and the year drop under the title as the table narrows (TITLES_POPIN)
   const columns: DataTableColumn<Item>[] = [
-    { id: 'posterUrl', header: '', popinLabel: '', width: 40, importance: 'high', cell: (r) => <Thumb url={r.posterUrl} /> },
     {
       id: 'title',
       header: 'title',
       importance: 'high',
-      // a real link: reachable by keyboard, and it opens in a new tab
+      // the poster and the title in one cell, so what drops under the row
+      // drops under the title; the title a real link: reachable by keyboard,
+      // and it opens in a new tab
       cell: (r) => (
-        <Link className="kat__rowlink kat__break" to={`/item/${r.id}`} state={{ list: loc.search } satisfies ListHandOver}>
-          {r.title}
-        </Link>
+        <span className="kat__titlewithposter">
+          <Thumb url={r.posterUrl} />
+          <Link className="kat__rowlink kat__break" to={`/item/${r.id}`} state={{ list: loc.search } satisfies ListHandOver}>
+            {r.title}
+          </Link>
+        </span>
       ),
     },
     { id: 'type', header: 'type', importance: 'medium', cell: (r) => <span className="kat__mono">{r.type}</span> },
