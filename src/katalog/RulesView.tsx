@@ -113,6 +113,7 @@ import {
   sizeText,
   queueFailure,
   staleFacts,
+  scopeFacts,
   summaryNote,
   summaryWithoutEstimate,
   titlesOf,
@@ -716,6 +717,7 @@ export function RulesView() {
   const queue = queueFacts(report.queue);
   const summary = checkedSummary(report.summary);
   const note = summaryNote(summary, unestimated);
+  const scope = scopeFacts(filter.kind, filter.search);
   const banners = [
     notJudged ? (
       <Banner
@@ -784,7 +786,10 @@ export function RulesView() {
           no summary, rules in force or filters */}
       {ever && summary.length > 0 && (
         <div className="kat__summary">
-          <h3 className="kat__h3">by rule</h3>
+          <div className="kat__summary-head">
+            <h3 className="kat__h3">by rule</h3>
+            {scope.length > 0 && <Facts className="kat__facts-row kat__scope" items={scope} aria-label="by rule, scope" />}
+          </div>
           <ScrollEdges>
             <SummaryTable
               summary={summary}

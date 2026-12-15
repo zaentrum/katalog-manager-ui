@@ -279,6 +279,22 @@ export function summaryWithoutEstimate(
   return rules?.length ? (everyRule?.withoutEstimate ?? null) : matching.withoutEstimate;
 }
 
+/** The words of the by-rule table's scope facts. */
+export const SCOPE_WORDS = { kind: 'kind', search: 'search' } as const;
+
+/** What narrows the by-rule table, beside its heading: kind → the chosen
+ *  kind's word, search → the text typed. The table reads the report of the
+ *  filter's kind and search, so its counts are for these titles alone. None
+ *  while neither narrows it. */
+export function scopeFacts(kind: ComplianceKind | '', search: string): { name: string; value: string }[] {
+  const facts: { name: string; value: string }[] = [];
+  const word = kind ? KIND_OPTIONS.find((k) => k.value === kind)?.label : '';
+  if (word) facts.push({ name: SCOPE_WORDS.kind, value: word });
+  const text = search.trim();
+  if (text) facts.push({ name: SCOPE_WORDS.search, value: text });
+  return facts;
+}
+
 /** The name of the fact of the titles with no estimate, in the summary and in
  *  the confirm. */
 export const WITHOUT_ESTIMATE = 'without estimate';

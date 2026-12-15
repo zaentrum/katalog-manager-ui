@@ -101,6 +101,7 @@ import {
   queueFailure,
   refusedBanner,
   staleFacts,
+  scopeFacts,
   summaryNote,
   tableSort,
   summaryWithoutEstimate,
@@ -1482,4 +1483,16 @@ test('under a rules filter, a title with no findings is left out, and so is one 
   assert.equal(leavesOut(rules, row({ findings: breaking('OVER_SIZE_CAP') })), true);
   assert.equal(leavesOut(rules, row({ findings: breaking('NO_SURROUND') })), false);
   assert.equal(leavesOut({ ...CLEARED_FILTER, rules: [] }, row({ findings: [] })), false);
+});
+
+test('scopeFacts: the by-rule table names the kind and the search that narrow it', () => {
+  assert.deepEqual(scopeFacts('MOVIE', ''), [{ name: 'kind', value: 'movies' }]);
+  assert.deepEqual(scopeFacts('EPISODE', ''), [{ name: 'kind', value: 'episodes' }]);
+  assert.deepEqual(scopeFacts('', 'Alpha 1'), [{ name: 'search', value: 'Alpha 1' }]);
+  assert.deepEqual(scopeFacts('MOVIE', ' Alpha '), [
+    { name: 'kind', value: 'movies' },
+    { name: 'search', value: 'Alpha' },
+  ]);
+  assert.deepEqual(scopeFacts('', ''), []);
+  assert.deepEqual(scopeFacts('', '   '), []);
 });

@@ -586,6 +586,27 @@ a.kat__rowlink:focus-visible {
   flex-direction: column;
   gap: var(--s-2);
 }
+/* the by-rule heading and the scope facts beside it */
+.kat__summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-5);
+}
+.kat__scope {
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--ff-mono);
+  font-size: 0.8125rem;
+}
+.kat__scope .nc-facts__name {
+  flex: none;
+  white-space: nowrap;
+}
+.kat__scope .nc-facts__value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .kat__rulebtn {
   padding: 0;
   border: 0;
