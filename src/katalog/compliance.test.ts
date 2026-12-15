@@ -247,6 +247,8 @@ test('a movie reads with its year, an episode with its series and place, the tab
   assert.equal(rowPlace(episode), 'S01E02');
   assert.equal(rowName(row({})), 'Vellmar Station (2019)');
   assert.equal(rowPlace(row({})), null);
+  // a movie has no place, whatever numbers a row carries
+  assert.equal(rowPlace(row({ season: 1, episode: 2 })), null);
   // an episode with a place but no series: its own title, and the place
   const loose = { ...episode, seriesTitle: ' ' };
   assert.equal(rowName(loose), 'Chapter 2');
