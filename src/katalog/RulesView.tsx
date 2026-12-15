@@ -28,6 +28,8 @@ import { catalogItemHref } from './processing';
 import { checkFinished, handedRules } from './attention';
 import { useRereadCounts } from './KatalogLayout';
 import { Facts } from './Facts';
+import { couldnt } from './words';
+import { useOutcome } from './useOutcome';
 import {
   CLEARED_FILTER,
   DEFAULT_FILTER,
@@ -419,11 +421,6 @@ export function RulesView() {
     },
     [refresh, refetchAll],
   );
-  const failed = useCallback((e: unknown) => {
-    setProcessing(null);
-    setProblem({ state: 'error', text: 'Couldn’t queue the titles.', detail: loadFailure(e).detail, retry: false });
-  }, []);
-
   async function checkAgain() {
     setChecking(true);
     setProblem(null);
@@ -843,7 +840,7 @@ export function RulesView() {
         )}
       </div>
 
-      {processing && <ProcessDialog processing={processing} onClose={close} onQueued={queued} onFailed={failed} />}
+      {processing && <ProcessDialog processing={processing} onClose={close} onQueued={queued} />}
     </section>
   );
 }
@@ -1071,15 +1068,15 @@ function ProcessDialog({
   processing,
   onClose,
   onQueued,
-  onFailed,
 }: {
   processing: Processing;
   onClose: () => void;
   onQueued: (r: ComplianceQueued, p: Processing) => void;
-  onFailed: (e: unknown) => void;
 }) {
   const gql = useGql();
   const [busy, setBusy] = useState(false);
+  // a failed send leaves the dialog open, its failure in it
+  const outcome = useOutcome();
   const label = processLabel(processing.scope.titles);
   const facts = confirmFacts(processing.scope);
 
@@ -1097,7 +1094,8 @@ function ProcessDialog({
         : (await gql<{ queueRework: ComplianceQueued }>(QUEUE_ITEMS, { items: processing.items })).queueRework;
       onQueued(r, processing);
     } catch (e) {
-      onFailed(e);
+      outcome.fail(e, couldnt('queue', 'the titles'));
+      setBusy(false);
     }
   }
 
@@ -1124,6 +1122,7 @@ function ProcessDialog({
       }
     >
       <div className="kat__form">
+        {outcome.banner}
         <p className="kat__confirm-body">{confirmBody(processing.scope.titles, processing.settings)}</p>
         {facts.length > 0 && (
           <dl className="kat__kv kat__confirm-facts">

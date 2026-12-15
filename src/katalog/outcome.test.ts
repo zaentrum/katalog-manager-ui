@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attempt, couldntLoad, failedAs, reasonOf, shownOf, type Sink } from './outcome.ts';
+import { attempt, couldntLoad, failedAs, reasonOf, shownOf, submit, type Sink } from './outcome.ts';
 
 test('what an action did is a toast; what it couldn’t do a banner', () => {
   assert.deepEqual(shownOf(true, 'Scan started'), { toast: 'Scan started', banner: null });
@@ -54,4 +54,19 @@ test('an action that threw is the banner asked, with the error as it came', asyn
   const s = sink();
   assert.equal(await attempt(s, 'couldn’t clear tmdb.api_key', async () => { throw new Error('katalog-manager 502'); }), false);
   assert.deepEqual(s.log, ['clear', 'fail katalog-manager 502 couldn’t clear tmdb.api_key']);
+});
+
+test('a dialog’s send closes it only where it was done: a thrown error and a not-done answer leave it open, as typed', async () => {
+  const s = sink();
+  let closed = 0;
+  const close = () => closed++;
+  assert.equal(await submit(s, 'couldn’t save the title', async () => { throw new Error('katalog-manager 502'); }, close), false);
+  assert.equal(closed, 0);
+  assert.deepEqual(s.log, ['clear', 'fail katalog-manager 502 couldn’t save the title']);
+  assert.equal(await submit(sink(), 'couldn’t match the title', async () => ({ done: false, text: 'matched', details: 'not_found: no match' }), close), false);
+  assert.equal(closed, 0);
+  const ok = sink();
+  assert.equal(await submit(ok, 'couldn’t save the title', async () => ({ done: true, text: 'saved' }), close), true);
+  assert.equal(closed, 1);
+  assert.deepEqual(ok.log, ['clear', 'show true saved -']);
 });

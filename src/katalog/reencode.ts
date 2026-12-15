@@ -54,3 +54,20 @@ export function reencodeExplainer(type: string, title: string): string[] {
 export function reencodeStarted(r: ReencodeResult): boolean {
   return r.reencoded > 0;
 }
+
+/** How a re-encode went: "started" where every title was, "partly" where
+ *  some were and others left alone (busy) or not sent, "none" where it
+ *  started nothing. */
+export function reencodeOutcome(r: ReencodeResult): 'started' | 'partly' | 'none' {
+  if (r.reencoded <= 0) return 'none';
+  return r.busy + r.notSent > 0 ? 'partly' : 'started';
+}
+
+/** The counts of a re-encode, each a name and its value, a zero as "0". */
+export function reencodeFacts(r: ReencodeResult): { name: string; value: string }[] {
+  return [
+    { name: 'started', value: String(r.reencoded) },
+    { name: 'busy', value: String(r.busy) },
+    { name: 'not sent', value: String(r.notSent) },
+  ];
+}

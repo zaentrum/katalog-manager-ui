@@ -13,7 +13,6 @@ import {
   Textarea,
   Checkbox,
   Status,
-  Banner,
   EmptyState,
 } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
@@ -29,11 +28,11 @@ import { fromItem, hasEpisodeCounts } from './people';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } from './deletion';
-import { canReencode, reencodeExplainer, reencodeStarted, type ReencodeResult } from './reencode';
+import { canReencode, reencodeExplainer, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
 import { TrackLanguages } from './TrackLanguages';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading } from './States';
-import { TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 
 interface Step {
@@ -154,7 +153,12 @@ function ItemPage({ id }: { id: string }) {
   const gql = useGql();
   const { data, loading, error, refetch } = useQuery<{ item: Item | null }>(ITEM_Q, { id }, [id]);
   const [busy, setBusy] = useState<string | null>(null);
+  // the page's own outcome; each dialog has its own, so a failure shows inside it
   const outcome = useOutcome();
+  const identifyOut = useOutcome();
+  const editOut = useOutcome();
+  const deleteOut = useOutcome();
+  const reencodeOut = useOutcome();
   const [identifyOpen, setIdentifyOpen] = useState(false);
   const [idTitle, setIdTitle] = useState('');
   const [idTmdb, setIdTmdb] = useState('');
@@ -169,9 +173,7 @@ function ItemPage({ id }: { id: string }) {
   const [delFiles, setDelFiles] = useState(false);
   const [delPackages, setDelPackages] = useState(false);
   const [delTyped, setDelTyped] = useState('');
-  const [delErr, setDelErr] = useState<string | null>(null);
   const [reOpen, setReOpen] = useState(false);
-  const [reErr, setReErr] = useState<string | null>(null);
 
   const item = data?.item;
   useThingTitle(item?.title);
@@ -195,14 +197,14 @@ function ItemPage({ id }: { id: string }) {
   async function submitIdentify() {
     setBusy('identify');
     try {
-      const ok = await outcome.attempt(couldnt('match', THE_TITLE), async () => {
+      // the dialog closes only where it matched; else it stays as typed, with the failure in it
+      const ok = await identifyOut.submit(couldnt('match', THE_TITLE), async () => {
         const d = await gql<Record<string, unknown>>(
           `mutation($id:ID!,$title:String,$tmdbId:Int){ identify(id:$id,title:$title,tmdbId:$tmdbId){ status message } }`,
           { id, title: idTitle.trim() || null, tmdbId: idTmdb.trim() ? parseInt(idTmdb.trim(), 10) : null },
         );
         return enrichAnswer(d.identify as { status: string; message?: string }, TOASTS.matched);
-      });
-      setIdentifyOpen(false);
+      }, () => setIdentifyOpen(false));
       if (ok) refetch();
     } finally {
       setBusy(null);
@@ -214,7 +216,8 @@ function ItemPage({ id }: { id: string }) {
   async function submitEdit() {
     setBusy('edit');
     try {
-      const ok = await outcome.attempt(couldnt('save', THE_TITLE), async () => {
+      // the dialog closes only where it saved; else it stays as typed, with the failure in it
+      const ok = await editOut.submit(couldnt('save', THE_TITLE), async () => {
         await gql<Record<string, unknown>>(
           `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
           {
@@ -229,8 +232,7 @@ function ItemPage({ id }: { id: string }) {
           },
         );
         return { done: true, text: TOASTS.saved };
-      });
-      setEditOpen(false);
+      }, () => setEditOpen(false));
       if (ok) refetch();
     } finally {
       setBusy(null);
@@ -240,13 +242,14 @@ function ItemPage({ id }: { id: string }) {
   async function unlockMetadata() {
     setBusy('unlock');
     try {
-      const ok = await outcome.attempt(couldnt('unlock', THE_TITLE), async () => {
+      // unlock is a button of the edit dialog: it closes only where it unlocked
+      const ok = await editOut.submit(couldnt('unlock', THE_TITLE), async () => {
         await gql<Record<string, unknown>>(
           `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
           { id, input: { metadataLocked: false } },
         );
         return { done: true, text: TOASTS.unlocked };
-      });
+      }, () => setEditOpen(false));
       if (ok) refetch();
     } finally {
       setBusy(null);
@@ -262,7 +265,7 @@ function ItemPage({ id }: { id: string }) {
     const asked = { files: delFiles, packages: delPackages };
     if (deletesFromDisk(asked) && !confirmsTitle(delTyped, item.title)) return;
     setBusy('delete');
-    setDelErr(null);
+    deleteOut.clear();
     try {
       const d = await gql<{ deleteItem: DeleteResult }>(
         `mutation($id:ID!,$f:Boolean,$p:Boolean){ deleteItem(id:$id, deleteFiles:$f, deletePackages:$p){ deleted itemsRemoved filesRemoved packagesRemoved errors } }`,
@@ -271,29 +274,32 @@ function ItemPage({ id }: { id: string }) {
       setDelOpen(false);
       nav('/', { replace: true, state: { deleted: deletionNotice(item.title, asked, d.deleteItem) } });
     } catch (e) {
-      setDelErr(e instanceof Error ? e.message : String(e));
+      deleteOut.fail(e, couldnt('delete', THE_TITLE));
       setBusy(null);
     }
   }
 
   // Encode the title again (a series' episodes) with the instance's current
-  // pipeline settings. One that started closes the dialog and says what
-  // katalog-manager did; one that started nothing (the title busy, no file,
-  // its event not sent) or failed keeps it open with why.
+  // pipeline settings. Every title started: the dialog closes, a toast. Some
+  // started and others left alone (busy, not sent): the dialog closes, the
+  // page's banner has the counts. None started, or the send failed: the
+  // dialog stays open with the failure in it.
   async function submitReencode() {
     setBusy('reencode');
-    setReErr(null);
+    reencodeOut.clear();
     try {
       const d = await gql<{ reencodeItem: ReencodeResult }>(REENCODE, { id });
-      if (reencodeStarted(d.reencodeItem)) {
-        setReOpen(false);
-        outcome.show(true, TOASTS.reencoding);
-        refetch();
-      } else {
-        setReErr(d.reencodeItem.message);
+      const how = reencodeOutcome(d.reencodeItem);
+      if (how === 'none') {
+        reencodeOut.show(false, couldnt('re-encode', THE_TITLE), d.reencodeItem.message || null);
+        return;
       }
+      setReOpen(false);
+      if (how === 'partly') outcome.partly(PARTLY_REENCODED, reencodeFacts(d.reencodeItem));
+      else outcome.show(true, TOASTS.reencoding);
+      refetch();
     } catch (e) {
-      setReErr(e instanceof Error ? e.message : String(e));
+      reencodeOut.fail(e, couldnt('re-encode', THE_TITLE));
     } finally {
       setBusy(null);
     }
@@ -392,6 +398,7 @@ function ItemPage({ id }: { id: string }) {
               onClick={() => {
                 setIdTitle(item.title ?? '');
                 setIdTmdb('');
+                identifyOut.clear();
                 outcome.clear();
                 setIdentifyOpen(true);
               }}
@@ -407,6 +414,7 @@ function ItemPage({ id }: { id: string }) {
                 setEdYear(item.year != null ? String(item.year) : '');
                 setEdTagline(item.tagline ?? '');
                 setEdDescription(item.description ?? '');
+                editOut.clear();
                 outcome.clear();
                 setEditOpen(true);
               }}
@@ -426,10 +434,7 @@ function ItemPage({ id }: { id: string }) {
                         size="sm"
                         leading={<Unlock size={13} />}
                         loading={busy === 'unlock'}
-                        onClick={() => {
-                          setEditOpen(false);
-                          void unlockMetadata();
-                        }}
+                        onClick={() => void unlockMetadata()}
                       >
                         unlock
                       </Button>
@@ -444,6 +449,7 @@ function ItemPage({ id }: { id: string }) {
                 }
               >
                 <div className="kat__form">
+                  {editOut.banner}
                   <Text variant="dim">
                     saving locks this item — enrichment will no longer overwrite your title / year /
                     tagline / description. use unlock to let it refresh again.
@@ -480,6 +486,7 @@ function ItemPage({ id }: { id: string }) {
                 }
               >
                 <div className="kat__form">
+                  {identifyOut.banner}
                   <Field label="title" hint="re-search TMDB with this title (fixes filename-derived names)">
                     <Input value={idTitle} onChange={(e) => setIdTitle(e.target.value)} placeholder="Big Buck Bunny" />
                   </Field>
@@ -497,7 +504,7 @@ function ItemPage({ id }: { id: string }) {
                 setDelFiles(false);
                 setDelPackages(false);
                 setDelTyped('');
-                setDelErr(null);
+                deleteOut.clear();
                 outcome.clear();
                 setDelOpen(true);
               }}
@@ -568,7 +575,7 @@ function ItemPage({ id }: { id: string }) {
                       </Field>
                     </div>
                   )}
-                  {delErr && <Banner state="error">delete failed: {delErr}</Banner>}
+                  {deleteOut.banner}
                 </div>
               </Modal>
             )}
@@ -588,7 +595,7 @@ function ItemPage({ id }: { id: string }) {
                 variant="default"
                 leading={<FileVideo size={14} />}
                 onClick={() => {
-                  setReErr(null);
+                  reencodeOut.clear();
                   outcome.clear();
                   setReOpen(true);
                 }}
@@ -618,7 +625,7 @@ function ItemPage({ id }: { id: string }) {
                       {p}
                     </Text>
                   ))}
-                  {reErr && <Banner state="error">{reErr}</Banner>}
+                  {reencodeOut.banner}
                 </div>
               </Modal>
             )}
@@ -627,8 +634,8 @@ function ItemPage({ id }: { id: string }) {
               variant="default"
               leading={<CheckCircle2 size={14} />}
               loading={busy === 'validate'}
-              onClick={() => run('validate', couldnt('validate', THE_TITLE), `mutation($id:ID!){ validateItem(id:$id){ code message findings{code} } }`, (d) =>
-                validateAnswer(d.validateItem as { code: string; message: string }),
+              onClick={() => run('validate', couldnt('validate', THE_TITLE), `mutation($id:ID!){ validateItem(id:$id){ code message findings{code message} } }`, (d) =>
+                validateAnswer(d.validateItem as { code: string; message: string; findings?: { code: string; message: string }[] }),
               )}
             >
               validate

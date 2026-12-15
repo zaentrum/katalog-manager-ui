@@ -6,10 +6,14 @@
 // state, with the reason by its cause. Pure, so npm test runs it under node.
 
 export interface Problem {
-  // one or two sentences: what could not be done
+  // a few fixed words: what could not be done
   text: string;
   // the technical part, as it came, under details
   details: string | null;
+  // or names and their values, under details (a partly done action's counts)
+  facts?: readonly { name: string; value: string }[];
+  // error, unless the action was done in part
+  state?: 'error' | 'warning';
 }
 
 export interface Shown {
@@ -47,6 +51,20 @@ export async function attempt(sink: Sink, asked: string, run: () => Promise<{ do
     sink.fail(e, asked);
     return false;
   }
+}
+
+// submit runs a dialog's send with attempt, and calls close only where it was
+// done: a failed send leaves the dialog open, every field as typed, and its
+// banner is the dialog's own. True where it was done.
+export async function submit(
+  sink: Sink,
+  asked: string,
+  run: () => Promise<{ done: boolean; text: string; details?: string | null }>,
+  close: () => void,
+): Promise<boolean> {
+  const done = await attempt(sink, asked, run);
+  if (done) close();
+  return done;
 }
 
 // failureText is the words of an action that failed on its way: what the

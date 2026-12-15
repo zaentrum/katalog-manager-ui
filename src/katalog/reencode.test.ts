@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canReencode, reencodeExplainer, reencodeStarted, type ReencodeResult } from './reencode.ts';
+import { canReencode, reencodeExplainer, reencodeFacts, reencodeOutcome, reencodeStarted, type ReencodeResult } from './reencode.ts';
 
 test('a movie, an episode and a series are encoded again, nothing else', () => {
   for (const type of ['movie', 'episode', 'series']) assert.equal(canReencode(type), true, type);
@@ -42,3 +42,16 @@ test('a re-encode that started a title closes its dialog; one that started none 
   assert.equal(reencodeStarted(result({ titles: 0 })), false);
 });
 
+
+test('a re-encode is started, partly started or not started; the counts are names and values, a zero as 0', () => {
+  assert.equal(reencodeOutcome(result({ titles: 4, reencoded: 4 })), 'started');
+  assert.equal(reencodeOutcome(result({ titles: 4, reencoded: 3, busy: 1 })), 'partly');
+  assert.equal(reencodeOutcome(result({ titles: 4, reencoded: 3, notSent: 1 })), 'partly');
+  assert.equal(reencodeOutcome(result({ titles: 4, busy: 4 })), 'none');
+  assert.equal(reencodeOutcome(result({ titles: 0 })), 'none');
+  assert.deepEqual(reencodeFacts(result({ titles: 4, reencoded: 3, busy: 1 })), [
+    { name: 'started', value: '3' },
+    { name: 'busy', value: '1' },
+    { name: 'not sent', value: '0' },
+  ]);
+});

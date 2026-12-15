@@ -83,6 +83,8 @@ export function ProcessingView() {
     [step],
   );
   const outcome = useOutcome();
+  // the retry-all dialog's own, so its failure shows inside it
+  const allOutcome = useOutcome();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -119,14 +121,18 @@ export function ProcessingView() {
   async function retryAll() {
     setBusy('all');
     try {
-      await outcome.attempt(couldnt('retry', 'the failed steps'), async () => {
-        const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
-        refetch();
-        return retryAnswer(d.retryFailed.notSent === 0, d.retryFailed.message);
-      });
+      // the dialog closes only where every step was sent; else it stays, with the failure in it
+      await allOutcome.submit(
+        couldnt('retry', 'the failed steps'),
+        async () => {
+          const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
+          refetch();
+          return retryAnswer(d.retryFailed.notSent === 0, d.retryFailed.message);
+        },
+        () => setConfirmAll(false),
+      );
       rereadCounts();
     } finally {
-      setConfirmAll(false);
       setBusy(null);
     }
   }
@@ -220,7 +226,10 @@ export function ProcessingView() {
             emphasized: true,
             disabled: !canRetry || total === 0,
             loading: busy === 'all',
-            onSelect: () => setConfirmAll(true),
+            onSelect: () => {
+              allOutcome.clear();
+              setConfirmAll(true);
+            },
           },
           { id: 'refresh', label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
         ]}
@@ -288,6 +297,7 @@ export function ProcessingView() {
           }
         >
           <div className="kat__form">
+            {allOutcome.banner}
             <Text variant="muted">
               sends the {total} failed{of.toLowerCase()} {total === 1 ? 'step' : 'steps'} to their workers again. each
               starts a fresh run of attempts; a step a worker is still running is left alone.

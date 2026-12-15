@@ -24,6 +24,9 @@ export const TOASTS = {
   languageSet: 'language set',
 } as const;
 
+// The banner of an action done in part, its counts under details.
+export const PARTLY_REENCODED = 're-encode partly started';
+
 export type ToastWord = (typeof TOASTS)[keyof typeof TOASTS];
 
 // couldnt is a banner's words: the action and the thing, "couldn’t retry
@@ -52,10 +55,18 @@ export function enrichAnswer(r: { status: string; message?: string | null }, tex
   return { done: r.status.toLowerCase() === 'done', text, details: said(r.status, r.message) };
 }
 
-// validateAnswer: a title that validates has the code "ok" (a series, "series");
-// any other code is a finding, not a validation.
-export function validateAnswer(r: { code: string; message?: string | null }): Answer {
-  const done = ['ok', 'series'].includes(r.code.toLowerCase());
+// The buckets of a series' rollup that are a fault in an episode; "ok" and
+// "retired" are not.
+const WRONG_EPISODES = ['no_package', 'stale', 'source_missing', 'lost', 'codec_mismatch', 'with_findings'];
+
+// validateAnswer: a title that validates has the code "ok"; any other code is
+// a finding, not a validation. A series is always "series", with one finding
+// per bucket of its episodes (its message the rollup): it validates only
+// where no bucket of a wrong episode holds one.
+export function validateAnswer(r: { code: string; message?: string | null; findings?: readonly { code: string; message?: string | null }[] | null }): Answer {
+  const code = r.code.toLowerCase();
+  const wrong = (r.findings ?? []).some((f) => WRONG_EPISODES.includes(f.code) && Number(f.message) > 0);
+  const done = code === 'ok' || (code === 'series' && !wrong);
   return { done, text: TOASTS.validated, details: said(r.code, r.message) };
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
+import { PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
 
 test('a toast is one or two words, lower case, no dash and no sentence', () => {
   for (const w of Object.values(TOASTS)) {
@@ -37,4 +37,23 @@ test('packaging is queued, or already under way', () => {
   assert.equal(packageAnswer({ alreadyActive: true }).text, 'already packaging');
   assert.equal(packageAnswer({ alreadyActive: false }).text, 'packaging');
   assert.equal(packageAnswer({}).done, true);
+});
+
+test('a series validates only where no episode is wrong; the rollup is its details', () => {
+  const finding = (code: string, message: string) => ({ code, message });
+  const clean = [finding('episodes', '4'), finding('ok', '4'), finding('retired', '0'), finding('no_package', '0'), finding('stale', '0'), finding('source_missing', '0'), finding('lost', '0'), finding('codec_mismatch', '0'), finding('with_findings', '0')];
+  assert.equal(validateAnswer({ code: 'series', message: '4 ok', findings: clean }).done, true);
+  // retired is not a fault
+  assert.equal(validateAnswer({ code: 'series', message: 'm', findings: [finding('retired', '2'), finding('ok', '2')] }).done, true);
+  for (const bad of ['no_package', 'stale', 'source_missing', 'lost', 'codec_mismatch', 'with_findings']) {
+    const a = validateAnswer({ code: 'series', message: '3 ok, 1 stale (of 4 episodes)', findings: [finding('ok', '3'), finding(bad, '1')] });
+    assert.equal(a.done, false, bad);
+    assert.equal(a.details, 'series: 3 ok, 1 stale (of 4 episodes)');
+  }
+  // a series with no findings given (an older server) is as before
+  assert.equal(validateAnswer({ code: 'series', message: 'm' }).done, true);
+});
+
+test('the partly re-encoded banner is a fixed term', () => {
+  assert.equal(PARTLY_REENCODED, 're-encode partly started');
 });

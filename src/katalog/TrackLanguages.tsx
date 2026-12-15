@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Badge, Banner, Button, Field, Input, Modal, Select, Table, Text, toast } from '@nalet/design-system';
+import { Badge, Button, Field, Input, Modal, Select, Table, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Languages } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { Loading, ReadFailed } from './States';
-import { TOASTS } from './words';
+import { TOASTS, couldnt } from './words';
+import { useOutcome } from './useOutcome';
 import {
   ANOTHER_CODE,
   choiceOf,
@@ -86,7 +87,6 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
           onClose={() => setEditing(null)}
           onDone={() => {
             setEditing(null);
-            toast(TOASTS.languageSet, { state: 'success' });
             refetch();
           }}
         />
@@ -97,7 +97,7 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
 
 // TrackLanguageDialog sets a track's language: one of the choices, another
 // ISO 639-2 code, or as the source says, which clears the one set. One that
-// failed keeps the dialog open, saying why.
+// failed keeps the dialog open, as typed, with the failure in it.
 function TrackLanguageDialog({
   itemId,
   track,
@@ -114,6 +114,7 @@ function TrackLanguageDialog({
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const outcome = useOutcome();
 
   async function submit() {
     const r = languageToSet(choice, typed);
@@ -124,10 +125,14 @@ function TrackLanguageDialog({
     setBusy(true);
     setErr(null);
     try {
-      await gql<Record<string, unknown>>(SET_LANGUAGE, { i: itemId, k: track.kind, o: track.ordinal, l: r.language });
-      onDone();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      await outcome.submit(
+        couldnt('set', `the language of ${trackName(track)}`),
+        async () => {
+          await gql<Record<string, unknown>>(SET_LANGUAGE, { i: itemId, k: track.kind, o: track.ordinal, l: r.language });
+          return { done: true, text: TOASTS.languageSet };
+        },
+        onDone,
+      );
     } finally {
       setBusy(false);
     }
@@ -150,6 +155,7 @@ function TrackLanguageDialog({
       }
     >
       <div className="kat__form">
+        {outcome.banner}
         <Text variant="muted">
           its source tags it {languageText(track.sourceLanguage)}. the language set wins over the tag, and the title’s
           package takes it when the title is packaged again (Re-encode).
@@ -165,11 +171,10 @@ function TrackLanguageDialog({
           />
         </Field>
         {choice === ANOTHER_CODE && (
-          <Field label="ISO 639-2 code" hint="three letters, such as ger or tlh">
+          <Field label="ISO 639-2 code" hint="three letters, such as ger or tlh" error={err ?? undefined}>
             <Input value={typed} maxLength={3} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
           </Field>
         )}
-        {err && <Banner state="error">{err}</Banner>}
       </div>
     </Modal>
   );

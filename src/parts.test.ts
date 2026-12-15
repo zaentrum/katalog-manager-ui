@@ -72,7 +72,7 @@ test('an action that fails says what it couldn’t do and keeps the error under 
 
 test('the settings view runs its actions through the one helper, so a failure is never swallowed', () => {
   const s = read('SettingsView.tsx');
-  assert.match(s, /outcome\.attempt\(asked,/);
+  assert.match(s, /outcome\.submit\(\s*asked,/);
   assert.match(s, /couldnt\('delete'/);
   assert.match(s, /couldnt\('clear'/);
   assert.doesNotMatch(s, /catch \(e\) \{\s*\}/);
@@ -84,7 +84,7 @@ test('every view that shows an outcome shows its banner, and runs its actions th
     const s = read(f);
     if (!/useOutcome\(\)/.test(s) || f === 'useOutcome.tsx') continue;
     assert.match(s, /\{outcome\.banner\}/, f);
-    assert.match(s, /outcome\.attempt\(/, f);
+    assert.match(s, /outcome\.(attempt|submit|fail)\(/, f);
   }
 });
 
@@ -122,4 +122,53 @@ test('every retry button has its own name', () => {
 test('the rules view reads the navigation’s count again when a check finishes', () => {
   const s = read('RulesView.tsx');
   assert.match(s, /checkFinished\(lastCheck\.current, checkedAt\)\) \{\s*refetchAll\(\);\s*[^]*?rereadCounts\(\);/);
+});
+
+// the body of a function of a view's source, from its signature to the next
+// one at the same indent
+function bodyOf(source: string, signature: RegExp): string {
+  const m = signature.exec(source);
+  assert.ok(m, String(signature));
+  const rest = source.slice(m.index);
+  const end = rest.search(/\n(?:  )?\}\n/);
+  return rest.slice(0, end < 0 ? rest.length : end);
+}
+
+test('a dialog that sends closes only where it was done: through submit, never a close of its own after the send', () => {
+  const item = read('ItemDetail.tsx');
+  for (const [fn, close] of [
+    ['submitIdentify', 'setIdentifyOpen(false)'],
+    ['submitEdit', 'setEditOpen(false)'],
+    ['unlockMetadata', 'setEditOpen(false)'],
+  ] as const) {
+    const body = bodyOf(item, new RegExp(`async function ${fn}\\(`));
+    assert.match(body, /Out\.submit\(/, fn);
+    assert.equal(body.split(close).length - 1, 1, `${fn}: ${close} once, as submit's close`);
+    assert.match(body, new RegExp(`\\(\\) => ${close.replace(/[()]/g, '\\$&')}\\);`), fn);
+  }
+  // the unlock button no longer closes the edit dialog before it has sent
+  assert.doesNotMatch(item, /setEditOpen\(false\);\s*void unlockMetadata/);
+  for (const f of ['SettingsView.tsx', 'TrackLanguages.tsx']) {
+    const s = read(f);
+    assert.match(s, /outcome\.submit\(/, f);
+    assert.doesNotMatch(s, /setErr\(e instanceof Error/, `${f}: a dialog's raw error as its text`);
+  }
+  // each dialog shows its own failure inside itself
+  assert.equal((item.match(/\{(identify|edit|delete|reencode)Out\.banner\}/g) ?? []).length, 4);
+  assert.match(read('ProcessingView.tsx'), /\{allOutcome\.banner\}/);
+  assert.match(read('RulesView.tsx'), /\{outcome\.banner\}/);
+  assert.equal((read('SettingsView.tsx').match(/\{outcome\.banner\}/g) ?? []).length, 3);
+});
+
+test('no dialog shows the raw message as its text, and none closes in a finally', () => {
+  const item = read('ItemDetail.tsx');
+  assert.doesNotMatch(item, /delete failed:|setDelErr|setReErr|reErr/);
+  assert.doesNotMatch(read('SettingsView.tsx'), /finally \{[^}]*setAsking\(null\)/);
+  assert.doesNotMatch(read('ProcessingView.tsx'), /finally \{[^}]*setConfirmAll\(false\)/);
+});
+
+test('a re-encode that started only some titles is the banner with its counts; the toast only where all started', () => {
+  const body = bodyOf(read('ItemDetail.tsx'), /async function submitReencode\(/);
+  assert.match(body, /how === 'partly'\) outcome\.partly\(PARTLY_REENCODED, reencodeFacts\(/);
+  assert.match(body, /else outcome\.show\(true, TOASTS\.reencoding\)/);
 });
