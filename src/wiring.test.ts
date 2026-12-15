@@ -258,6 +258,16 @@ test('a link in a data table’s cell takes the system’s link rule: no class o
   assert.match(read('src/katalog/SeriesStructure.tsx'), /className="kat__rowlink"/);
 });
 
+test('a link in the older table and in the episode tree looks as a link in a data table’s cell: underlined, a 2 px focus ring', () => {
+  const css = read('src/katalog/katalog.css');
+  const rule = css.match(/\n\.kat__rowlink \{[^}]*\}/);
+  assert.ok(rule, 'the .kat__rowlink rule');
+  assert.match(rule[0], /text-decoration: underline;/);
+  assert.doesNotMatch(rule[0], /text-decoration: none/);
+  assert.match(css, /a\.kat__rowlink:focus-visible \{\s*outline: 2px solid var\(--focus-ring\);/);
+  assert.match(css, /a\.kat__rowlink:hover \{\s*color: var\(--fg\);/);
+});
+
 test('a header of two words that sets its column’s width may wrap: the titles list’s has original and the tracks’ title tag', () => {
   assert.match(read('src/katalog/CatalogList.tsx'), /header: 'has original',\s*wrapHeader: true,/);
   assert.match(read('src/katalog/TrackLanguages.tsx'), /header: 'title tag', wrapHeader: true,/);

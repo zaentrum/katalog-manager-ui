@@ -88,18 +88,21 @@
 
 /* generic row helpers */
 /* a link in a cell of the older table (`Table`) and in the episode tree, which
-   the system's rule for a link in a data table's cell does not reach; a link in
-   a data table's cell has no class of ours for this, it takes the system's */
+   the system's rule for a link in a data table's cell does not reach; it draws
+   the system's look there (blue, underlined, the text colour on hover, a 2 px
+   focus ring); a link in a data table's cell has no class of ours for this */
 .kat__rowlink {
   color: var(--cloud-blue);
   cursor: pointer;
-}
-a.kat__rowlink {
-  text-decoration: none;
-}
-a.kat__rowlink:hover,
-a.kat__rowlink:focus-visible {
   text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+a.kat__rowlink:hover {
+  color: var(--fg);
+}
+a.kat__rowlink:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 /* a poster is a square frame, as every frame of the design system */
 .kat__poster {
