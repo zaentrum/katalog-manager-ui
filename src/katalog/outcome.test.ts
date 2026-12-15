@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { attempt, causeFacts, couldntLoad, failedAs, reasonOf, shownOf, sinkFor, submit, type Sink } from './outcome.ts';
+import { loadFailure, staleFacts } from './compliance.ts';
 import { REASONS } from './words.ts';
 
 test('what an action did is a toast; what it couldn’t do a banner', () => {
@@ -98,6 +99,29 @@ test('the one classifier: a status or an error kind is one term, for every term 
   assert.equal(reasonOf('katalog-manager 404').details, 'HTTP 404');
   assert.equal(reasonOf('katalog-manager 403').allowed, false);
   assert.equal(reasonOf(new TypeError('x')).allowed, true);
+});
+
+test('one input, one cause: the error and its message are classified alike in every place that classifies', () => {
+  const inputs: [string, Error][] = [
+    ['a fetch with no answer', new TypeError('Failed to fetch')],
+    ['a TypeError that is no failed fetch', new TypeError("Cannot read properties of null (reading 'status')")],
+    ['an Error with a fetch’s words', new Error('Load failed')],
+    ['an Error with a status', new Error('katalog-manager 502')],
+    ['an Error with other words', new Error('pq: connection refused')],
+  ];
+  for (const [what, e] of inputs) {
+    const byError = reasonOf(e);
+    assert.deepEqual(reasonOf(e.message), byError, what);
+    assert.equal(couldntLoad('the rules', e.message).reason, byError.reason, what);
+    assert.equal(loadFailure(e).reason, byError.reason, what);
+    assert.equal(loadFailure(e.message).reason, byError.reason, what);
+    assert.equal(causeFacts(e.message)[0].value, byError.reason, what);
+    assert.equal(failedAs('couldn’t do it', e).facts?.[0].value, byError.reason, what);
+    assert.equal(staleFacts(null, e)[0].value, byError.reason, what);
+  }
+  // the TypeError that is no fetch is a server's problem, as its message was
+  assert.equal(reasonOf(new TypeError('x')).reason, REASONS.problem);
+  assert.equal(reasonOf(new TypeError('Failed to fetch')).reason, REASONS.unreachable);
 });
 
 test('where a dialog’s failure is shown: in the dialog while it is open, on the page once it has been left', () => {

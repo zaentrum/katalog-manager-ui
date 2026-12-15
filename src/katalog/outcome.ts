@@ -144,8 +144,9 @@ export function notCheckedHere(error: string | null | undefined): boolean {
 // classifier of every read and action; it takes the error or its message.
 export function reasonOf(from: unknown): { reason: Reason; details: string; allowed: boolean } {
   const message = typeof from === 'string' ? from : failureText(from);
-  // a fetch that got no answer is a TypeError
-  if (from instanceof TypeError) return { reason: REASONS.unreachable, details: message, allowed: true };
+  // the message decides, never the error's class: a fetch that got no answer
+  // says so in its message (below), and any other TypeError (a null read) is
+  // the same problem whether it comes as an error or as its message
   if (notCheckedHere(message)) return { reason: REASONS.tooOld, details: `katalog-manager: ${message}`, allowed: true };
   const http = /^katalog-manager (\d{3})$/.exec(message.trim());
   if (http) {
