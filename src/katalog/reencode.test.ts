@@ -14,6 +14,7 @@ test('the confirm is facts: the title, what it encodes, what plays meanwhile, wh
     { name: 'settings', value: 'current' },
     { name: 'plays meanwhile', value: 'current package' },
     { name: 'when packaging starts', value: 'on-demand transcoding' },
+    { name: 'on-demand transcoding', value: 'until the new package is complete' },
     { name: 'viewers', value: 'start again' },
     { name: 'running transcode or package', value: 'left alone' },
   ]);

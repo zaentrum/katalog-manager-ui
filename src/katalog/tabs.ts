@@ -30,9 +30,3 @@ export type CountedTab = keyof typeof COUNTED_TABS;
 export function tabParts(tab: CountedTab, n: number | null | undefined, lang?: string): { name: string; count: string | null } {
   return { name: COUNTED_TABS[tab], count: n == null ? null : fmtCount(n, lang) };
 }
-
-/** The tab's accessible name: its name, then its count, one comma between. */
-export function tabName(tab: CountedTab, n: number | null | undefined, lang?: string): string {
-  const p = tabParts(tab, n, lang);
-  return p.count == null ? p.name : `${p.name}, ${p.count}`;
-}

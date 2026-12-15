@@ -93,17 +93,22 @@ export const REENCODE_WORDS = {
   currentPackage: 'current package',
   packagingStarts: 'when packaging starts',
   onDemand: 'on-demand transcoding',
+  untilComplete: 'until the new package is complete',
   viewers: 'viewers',
   startAgain: 'start again',
   running: 'running transcode or package',
   leftAlone: 'left alone',
 } as const;
 
+// The one word for the state the server's metadataLocked field holds, in the
+// header badge and in the edit dialog.
+export const LOCKED = 'locked';
+
 // The edit dialog's facts: what saving does (the title is locked; enrichment
 // leaves the four fields the edit sets as they are) and how to undo it (the
 // unlock button's own label).
 export const EDIT_FACTS = [
-  { name: 'after saving', value: 'locked' },
+  { name: 'after saving', value: LOCKED },
   { name: 'kept from enrichment', value: 'title, year, tagline, description' },
   { name: 'to undo', value: 'unlock' },
 ] as const;
@@ -111,6 +116,9 @@ export const EDIT_FACTS = [
 // The identify form's fact: which of its two fields decides when both are
 // filled.
 export const IDENTIFY_FACT = { name: 'tmdb id', value: 'wins over title' } as const;
+
+// The identify form's mark on the id field: the hint under it.
+export const OPTIONAL = 'optional';
 
 // What a status shows where it is outside the list its view knows: the term,
 // never the server's raw name.

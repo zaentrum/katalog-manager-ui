@@ -31,6 +31,7 @@ export function reencodeDialogFacts(type: string, title: string): { name: string
     { name: REENCODE_WORDS.settings, value: REENCODE_WORDS.current },
     { name: REENCODE_WORDS.meanwhile, value: REENCODE_WORDS.currentPackage },
     { name: REENCODE_WORDS.packagingStarts, value: REENCODE_WORDS.onDemand },
+    { name: REENCODE_WORDS.onDemand, value: REENCODE_WORDS.untilComplete },
     { name: REENCODE_WORDS.viewers, value: REENCODE_WORDS.startAgain },
     { name: REENCODE_WORDS.running, value: REENCODE_WORDS.leftAlone },
   ];

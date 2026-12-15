@@ -37,7 +37,7 @@ import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type 
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading } from './States';
-import { EDIT_FACTS, IDENTIFY_FACT, NOT_IN_CATALOG, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { EDIT_FACTS, IDENTIFY_FACT, LOCKED, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { TabLabel } from './TabLabel';
 
@@ -375,7 +375,7 @@ function ItemPage({ id }: { id: string }) {
             )}
             {item.metadataLocked && (
               <Badge tone="amber">
-                <Lock size={11} /> manual
+                <Lock size={11} /> {LOCKED}
               </Badge>
             )}
             {item.overallStatus?.overallStatus && (
@@ -492,7 +492,7 @@ function ItemPage({ id }: { id: string }) {
                   <Field label="title">
                     <Input value={idTitle} disabled={identifyDialog.busy} onChange={(e) => setIdTitle(e.target.value)} placeholder="Big Buck Bunny" />
                   </Field>
-                  <Field label="tmdb id">
+                  <Field label="tmdb id" hint={OPTIONAL}>
                     <Input value={idTmdb} disabled={identifyDialog.busy} onChange={(e) => setIdTmdb(e.target.value)} placeholder="e.g. 10378" inputMode="numeric" />
                   </Field>
                 </div>
@@ -658,7 +658,7 @@ function ItemPage({ id }: { id: string }) {
         {tab === 'media' && <SegmentsTab segments={item.segments} />}
         {tab === 'chapters' && <ChaptersTab chapters={item.chapters} />}
         {tab === 'trailers' && <TrailersTab trailers={item.trailerLinks} />}
-        {tab === 'cast' &&<CastTab people={item.people} from={{ id: item.id, title: item.title }} />}
+        {tab === 'cast' && <CastTab people={item.people} from={{ id: item.id, title: item.title }} />}
         {tab === 'diagnostics' && <DiagnosticsTab item={item} />}
       </div>
     </div>
