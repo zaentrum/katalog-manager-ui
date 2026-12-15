@@ -6,9 +6,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useGql } from '../lib/gql';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { fmtTime } from './status';
-import { attemptsText, catalogItemHref, failedTitle, retryStatus, stepLabel } from './processing';
-import { checkCounts, checkedSummary, fmtCount, inRuleOrder, loadFailure, ruleTag, type ComplianceSummary } from './compliance';
-import { latestFailed, nothingToFix, rulesHandOver } from './attention';
+import { attemptsText, catalogItemHref, failedTitle, stepLabel } from './processing';
+import { checkFacts, fmtCount, loadFailure, type ComplianceSummary } from './compliance';
+import { latestFailed, nothingToFix, retryLabel, retryTerm, ruleRows, rulesHandOver, type RuleRow } from './attention';
+import { Facts } from './Facts';
+import { useRereadCounts } from './KatalogLayout';
 
 interface FailedStep {
   itemId: string;
@@ -22,6 +24,8 @@ interface FailedStep {
   lastError: string | null;
   failedAt: string | null;
   nextRetryAt: string | null;
+  // a column's key only: the retry term is drawn from failures and nextRetryAt
+  retry?: undefined;
 }
 
 interface Failed {
@@ -89,6 +93,7 @@ function usePart<T>(read: () => Promise<T>): Part<T> & { reload: () => void } {
 export function NeedsAttention() {
   const gql = useGql();
   const nav = useNavigate();
+  const rereadCounts = useRereadCounts();
   const failed = usePart(() => gql<{ processingOverview: Failed }>(FAILED_Q).then((d) => d.processingOverview));
   const rules = usePart(() => gql<{ libraryCompliance: Report }>(RULES_Q).then((d) => d.libraryCompliance));
   const [busy, setBusy] = useState<string | null>(null);
@@ -147,6 +152,8 @@ export function NeedsAttention() {
       setProblem(`${failedTitle(f)}: ${loadFailure(e).reason}`);
     } finally {
       setBusy(null);
+      // the number in the side navigation follows what the retry did
+      rereadCounts();
     }
   }
 
@@ -172,11 +179,12 @@ export function NeedsAttention() {
             {r.lastError}
           </span>
         ) : (
-          <span className="kat__muted">no error given</span>
+          <span className="kat__muted">—</span>
         ),
     },
-    { key: 'failedAt', header: 'failed', render: (r) => fmtTime(r.failedAt) },
-    { key: 'nextRetryAt', header: 'next retry', render: (r) => <Status {...retryStatus(r, max, now)} /> },
+    { key: 'failedAt', header: 'failed', render: (r) => <span className="kat__nowrap">{fmtTime(r.failedAt)}</span> },
+    { key: 'retry', header: 'retry', render: (r) => <Status {...retryTerm(r, max, now)} /> },
+    { key: 'nextRetryAt', header: 'next try', render: (r) => <span className="kat__nowrap">{fmtTime(r.nextRetryAt)}</span> },
     {
       key: 'itemId',
       header: '',
@@ -185,6 +193,7 @@ export function NeedsAttention() {
         <Button
           variant="ghost"
           size="sm"
+          aria-label={retryLabel(r)}
           leading={<RotateCcw size={13} />}
           disabled={!failed.data?.retry.available}
           loading={busy === `${r.itemId}/${r.step}`}
@@ -215,12 +224,19 @@ export function NeedsAttention() {
     );
   };
 
-  const summary = rules.data ? inRuleOrder(checkedSummary(rules.data.summary)).filter((s) => s.titles > 0) : [];
-  const checkLine = rules.data
-    ? rules.data.evaluating
-      ? 'Checking the titles…'
-      : [`Checked ${fmtTime(rules.data.evaluatedAt)}`, ...checkCounts(rules.data.checkedTitles, rules.data.matching.titles)].join(' · ')
-    : '';
+  const rows = rules.data ? ruleRows(rules.data.summary) : [];
+  const ruleCols: TableColumn<RuleRow>[] = [
+    {
+      key: 'name',
+      header: 'rule',
+      render: (r) => (
+        <Link className="kat__rowlink" to="/rules" state={rulesHandOver(r.rule)}>
+          {r.name}
+        </Link>
+      ),
+    },
+    { key: 'titles', header: 'titles', align: 'right', render: (r) => <span className="kat__num">{fmtCount(r.titles)}</span> },
+  ];
 
   return (
     <section className="kat__attention" aria-labelledby="attention-title">
@@ -233,10 +249,10 @@ export function NeedsAttention() {
 
       <div className="kat__attention-part">
         <h3 className="kat__h3">
-          failed steps{failed.data && <span className="kat__count"> {fmtCount(failed.data.failedTotal)}</span>}
+          failed steps{failed.data && !failed.error && <span className="kat__count"> {fmtCount(failed.data.failedTotal)}</span>}
         </h3>
-        {failed.error && !failed.data ? (
-          couldnt('couldn’t load the failed steps', failed.error, failed.reload)
+        {failed.error ? (
+          couldnt(failed.data ? 'couldn’t refresh the failed steps' : 'couldn’t load the failed steps', failed.error, failed.reload)
         ) : failed.data && failed.data.failedTotal > 0 ? (
           <>
             <Table columns={failedCols} rows={latestFailed(failed.data.failed)} rowKey={(r) => `${r.itemId}/${r.step}`} dense aria-label="failed steps" />
@@ -244,30 +260,25 @@ export function NeedsAttention() {
               all in processing
             </Link>
           </>
+        ) : failed.data ? (
+          <EmptyState illustration="empty" size="sm" headingLevel={4} title="no failed steps" />
         ) : null}
       </div>
 
       <div className="kat__attention-part">
         <h3 className="kat__h3">
-          titles that break a rule{rules.data && <span className="kat__count"> {fmtCount(rules.data.matching.titles)}</span>}
+          titles that break a rule{rules.data && !rules.error && <span className="kat__count"> {fmtCount(rules.data.matching.titles)}</span>}
         </h3>
-        {rules.error && !rules.data ? (
-          couldnt('couldn’t load the rules’ report', rules.error, rules.reload)
+        {rules.error ? (
+          couldnt(rules.data ? 'couldn’t refresh the rules’ report' : 'couldn’t load the rules’ report', rules.error, rules.reload)
         ) : rules.data ? (
           <>
-            <Text variant="muted">{checkLine}</Text>
-            {summary.length > 0 && (
-              <ul className="kat__attention-rules">
-                {summary.map((s) => (
-                  <li key={s.rule}>
-                    <Link className="kat__rowlink" to="/rules" state={rulesHandOver(s.rule)}>
-                      {ruleTag(s.rule)}
-                    </Link>
-                    <span className="kat__num">{fmtCount(s.titles)}</span>
-                  </li>
-                ))}
-              </ul>
+            {rules.data.evaluating ? (
+              <Text variant="muted">Checking the titles…</Text>
+            ) : (
+              <Facts facts={checkFacts(rules.data.evaluatedAt, rules.data.checkedTitles, rules.data.matching.titles)} label="the check" />
             )}
+            {rows.length > 0 && <Table columns={ruleCols} rows={rows} rowKey={(r) => r.rule} dense aria-label="titles that break a rule, per rule" />}
             <Link className="kat__more-link" to="/rules">
               all in rules
             </Link>

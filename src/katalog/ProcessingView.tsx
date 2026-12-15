@@ -7,6 +7,7 @@ import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { fmtTime } from './status';
+import { useRereadCounts } from './KatalogLayout';
 import {
   attemptsText,
   catalogItemHref,
@@ -92,6 +93,7 @@ export function ProcessingView() {
     return () => clearInterval(t);
   }, [refetch]);
 
+  const rereadCounts = useRereadCounts();
   const o = data?.processingOverview;
   const canRetry = !!o?.retry.available;
 
@@ -103,6 +105,7 @@ export function ProcessingView() {
       const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: f.itemId, s: f.step });
       setMsg({ ok: d.retryStep.retried, text: `${failedTitle(f)}: ${d.retryStep.message}` });
       refetch();
+      rereadCounts();
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -118,6 +121,7 @@ export function ProcessingView() {
       setMsg({ ok: d.retryFailed.notSent === 0, text: d.retryFailed.message });
       setConfirmAll(false);
       refetch();
+      rereadCounts();
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
       setConfirmAll(false);

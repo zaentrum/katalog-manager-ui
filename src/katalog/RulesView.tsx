@@ -26,6 +26,7 @@ import { BASE_NOSLASH } from '../lib/basepath';
 import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
 import { handedRules } from './attention';
+import { Facts } from './Facts';
 import {
   CLEARED_FILTER,
   DEFAULT_FILTER,
@@ -37,7 +38,7 @@ import {
   audioLines,
   bitrateText,
   canProcess,
-  checkCounts,
+  checkFacts,
   checkState,
   checkedRules,
   checkedSummary,
@@ -103,6 +104,7 @@ import {
   type ComplianceRule,
   type ComplianceSummary,
   type ComplianceTotals,
+  type Fact,
   type ProcessScope,
   type WorkerRules,
 } from './compliance';
@@ -514,7 +516,11 @@ export function RulesView() {
   // the check has looked at a title, of the filter's or another
   const ever = everChecked(report, all.data?.libraryCompliance.checkedTitles, filter);
   const empty = emptyState(report, filter, ever);
-  const counts = checkCounts(all.data?.libraryCompliance.checkedTitles, all.data?.libraryCompliance.matching.titles);
+  const facts = checkFacts(
+    report.evaluatedAt ?? all.data?.libraryCompliance.evaluatedAt ?? null,
+    all.data?.libraryCompliance.checkedTitles,
+    all.data?.libraryCompliance.matching.titles,
+  );
 
   const settings = report.processing;
   const fingerprint = report.queueable.fingerprint ?? '';
@@ -676,8 +682,7 @@ export function RulesView() {
       <CheckLine
         report={report}
         ever={ever}
-        checkedAt={report.evaluatedAt ?? all.data?.libraryCompliance.evaluatedAt ?? null}
-        counts={counts}
+        facts={facts}
         checking={checking}
         onCheck={() => void checkAgain()}
       />
@@ -837,23 +842,21 @@ export function RulesView() {
   );
 }
 
-// CheckLine is the check in one line: when it ran, how many titles it
-// checked and how many break a rule, or that it runs, with "check again".
+// CheckLine is the check: when it ran, how many titles it checked and how
+// many break a rule, each a name and its value, or that it runs, with "check again".
 // Nothing while no title was ever checked (ever): the empty state says it.
-// checkedAt: when, of the report's titles, else of every title, while none
-// is of the filter's kind and search.
+// The time is of the report's titles, else of every title, while none is of
+// the filter's kind and search.
 function CheckLine({
   report,
   ever,
-  checkedAt,
-  counts,
+  facts,
   checking,
   onCheck,
 }: {
   report: ComplianceReport;
   ever: boolean;
-  checkedAt: string | null;
-  counts: string[];
+  facts: Fact[];
   checking: boolean;
   onCheck: () => void;
 }) {
@@ -862,7 +865,7 @@ function CheckLine({
   return (
     <div className="kat__checkline">
       {state === 'checking' && <Spinner size={12} />}
-      <Text variant="muted">{state === 'checking' ? 'Checking the titles…' : [`Checked ${fmtTime(checkedAt)}`, ...counts].join(' · ')}</Text>
+      {state === 'checking' ? <Text variant="muted">Checking the titles…</Text> : <Facts facts={facts} label="the check" />}
       <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} loading={checking} disabled={state === 'checking'} onClick={onCheck}>
         check again
       </Button>

@@ -4,6 +4,7 @@
 // they are.
 import { episodeLabel } from './people.ts';
 import { ago, failedTitle } from './processing.ts';
+import { fmtTime } from './status.ts';
 
 // ---- katalog-manager's libraryCompliance, as it answers it
 
@@ -1079,14 +1080,27 @@ export function dispositionName(header: string | null | undefined): string | nul
   return name ? name.split(/[\\/]/).pop() || null : null;
 }
 
-/** The check's line under the tab's heading, after when it ran: how many
- *  titles it checked and how many of them break a rule, as far as they are
- *  known: "2,409 titles checked", "279 break a rule". */
-export function checkCounts(checked: number | null | undefined, breaking: number | null | undefined): string[] {
-  const parts: string[] = [];
-  if (checked != null) parts.push(`${fmtCount(checked)} ${checked === 1 ? 'title' : 'titles'} checked`);
-  if (breaking != null) parts.push(`${fmtCount(breaking)} ${breaking === 1 ? 'breaks' : 'break'} a rule`);
-  return parts;
+/** A fact: its name, then its value. */
+export interface Fact {
+  name: string;
+  value: string;
+}
+
+/** The check, as three facts under the heading, each a name and its value:
+ *  "last check", the time it ran; "titles checked", how many it looked at;
+ *  "break a rule", how many of them do. A dash where a value isn't known,
+ *  "0" for none. */
+export function checkFacts(
+  evaluatedAt: string | null | undefined,
+  checked: number | null | undefined,
+  breaking: number | null | undefined,
+): Fact[] {
+  const count = (n: number | null | undefined) => (n == null ? '—' : fmtCount(n));
+  return [
+    { name: 'last check', value: fmtTime(evaluatedAt) },
+    { name: 'titles checked', value: count(checked) },
+    { name: 'break a rule', value: count(breaking) },
+  ];
 }
 
 

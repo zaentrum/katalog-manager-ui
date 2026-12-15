@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FAILED_SHOWN, countsOf, handedRules, latestFailed, nothingToFix, rulesHandOver } from './attention.ts';
+import { FAILED_SHOWN, RETRY_TERMS, countsOf, handedRules, latestFailed, nothingToFix, retryLabel, retryTerm, ruleRows, rulesHandOver } from './attention.ts';
+import type { ComplianceSummary } from './compliance.ts';
 
 test('the counts of needs attention, each part apart; a part not answered couldn’t be read', () => {
   assert.deepEqual(countsOf({ processingOverview: { failedTotal: 2 }, libraryCompliance: { matching: { titles: 10 } } }), { failed: 2, breaking: 10 });
@@ -30,4 +31,34 @@ test('a rule pressed in needs attention opens rules with that rule’s filter se
   assert.equal(handedRules(null), null);
   assert.equal(handedRules({ deleted: 1 }), null);
   assert.equal(handedRules({ rules: [1] }), null);
+});
+
+test('a retry button is named after the step and the title it retries, the visible word first', () => {
+  assert.equal(retryLabel({ step: 'transcode', itemTitle: 'Dunmarch' }), 'retry Transcode, Dunmarch');
+  assert.match(retryLabel({ step: 'transcode', itemTitle: 'Pilot', seriesTitle: 'Dunmarch', seasonNumber: 1, episodeNumber: 2 }), /^retry Transcode, Dunmarch · S01E02 · Pilot$/);
+  // two rows never share a name
+  assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A' }), retryLabel({ step: 'package', itemTitle: 'A' }));
+  assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A' }), retryLabel({ step: 'transcode', itemTitle: 'B' }));
+});
+
+test('the automatic retry is one term of a fixed list; the next try is a date in a column of its own', () => {
+  const NOW = Date.parse('2026-12-15T10:00:00Z');
+  const at = (s: number) => new Date(NOW + s * 1000).toISOString();
+  assert.deepEqual(retryTerm({ failures: 1, nextRetryAt: at(600) }, 3, NOW), { state: 'information', text: 'waiting' });
+  assert.deepEqual(retryTerm({ failures: 1, nextRetryAt: at(-5) }, 3, NOW), { state: 'information', text: 'due' });
+  assert.deepEqual(retryTerm({ failures: 3, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'none left' });
+  assert.deepEqual(retryTerm({ failures: 1, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'not planned' });
+  assert.deepEqual(retryTerm({ failures: 4, nextRetryAt: null }, null, NOW), { state: 'neutral', text: 'not planned' });
+  for (const s of [at(600), at(-5), null]) assert.ok(RETRY_TERMS.includes(retryTerm({ failures: 3, nextRetryAt: s }, 3, NOW).text));
+});
+
+test('the rules’ table: every rule the check holds the titles against, in the rules view’s order, a zero as 0', () => {
+  const row = (rule: ComplianceSummary['rule'], titles: number, evaluated = true): ComplianceSummary => ({ rule, titles, packageBytes: 0, estimatedBytes: null, withoutEstimate: 0, evaluated });
+  const rows = ruleRows([row('OVER_BITRATE_CAP', 189), row('NOT_PACKAGED', 9), row('NO_SURROUND', 0), row('OVER_SIZE_CAP', 5, false)]);
+  assert.deepEqual(rows, [
+    { rule: 'NOT_PACKAGED', name: 'not packaged', titles: 9 },
+    { rule: 'OVER_BITRATE_CAP', name: 'bit rate > cap', titles: 189 },
+    { rule: 'NO_SURROUND', name: 'no surround', titles: 0 },
+  ]);
+  assert.deepEqual(ruleRows([]), []);
 });

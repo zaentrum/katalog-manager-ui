@@ -12,7 +12,7 @@ import {
   bitrateText,
   blockedReason,
   canProcess,
-  checkCounts,
+  checkFacts,
   checkState,
   checkedRules,
   checkedSummary,
@@ -852,11 +852,20 @@ test('the name the server gives a download, as Content-Disposition writes it', (
   assert.equal(dispositionName(null), null);
 });
 
-test('the check’s line counts the titles it checked and those that break a rule, as far as they are known', () => {
-  assert.deepEqual(checkCounts(2409, 279), ['2,409 titles checked', '279 break a rule']);
-  assert.deepEqual(checkCounts(1, 1), ['1 title checked', '1 breaks a rule']);
-  assert.deepEqual(checkCounts(null, 279), ['279 break a rule']);
-  assert.deepEqual(checkCounts(undefined, undefined), []);
+test('the check is three facts, each a name and its value: when, the titles checked, the titles that break a rule', () => {
+  const at = new Date(2026, 11, 15, 0, 12).toISOString();
+  assert.deepEqual(checkFacts(at, 4826, 281), [
+    { name: 'last check', value: '15 dec 2026, 00:12' },
+    { name: 'titles checked', value: '4,826' },
+    { name: 'break a rule', value: '281' },
+  ]);
+  // none is "0", an unknown value a dash; the names don't change with the count
+  assert.deepEqual(checkFacts(at, 1, 0).map((f) => f.value), ['15 dec 2026, 00:12', '1', '0']);
+  assert.deepEqual(checkFacts(null, null, undefined), [
+    { name: 'last check', value: '—' },
+    { name: 'titles checked', value: '—' },
+    { name: 'break a rule', value: '—' },
+  ]);
 });
 
 test('sizes as chino’s downloads write them: decimal, GB with one decimal and no trailing zero, MB below 1 GB', () => {

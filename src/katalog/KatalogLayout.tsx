@@ -3,7 +3,7 @@ import { AppLayout, EmptyState, Heading, Icon, Spinner, Text } from '@nalet/desi
 import type { SideNavGroup } from '@nalet/design-system';
 import { Activity, Film, FolderSearch, Folders, Layers, ListChecks, Settings, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { APPS, attentionCount, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type View } from '../lib/apps';
+import { APPS, attentionCount, attentionNav, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type View } from '../lib/apps';
 import { BASE_NOSLASH, stripBase } from '../lib/basepath';
 import { useGql } from '../lib/gql';
 import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
@@ -26,8 +26,17 @@ const ICONS: Record<View['icon'], LucideIcon> = {
 interface LayoutContext {
   setThing: (name: string | null) => void;
   counts: Counts | undefined;
+  // reads the counts again now, after an action that can change them
+  rereadCounts: () => void;
 }
-const Context = createContext<LayoutContext>({ setThing: () => {}, counts: undefined });
+const Context = createContext<LayoutContext>({ setThing: () => {}, counts: undefined, rereadCounts: () => {} });
+
+// useRereadCounts is how a view tells the layout that what it just did can
+// change needs attention's number (a retry): the side navigation reads it
+// again at once, not at the next minute.
+export function useRereadCounts(): () => void {
+  return useContext(Context).rereadCounts;
+}
 
 // useThingTitle names the thing a page is about in the window's title, in
 // the view's place, while the page is open: “Big Buck Bunny · catalog ·
@@ -43,9 +52,11 @@ export function useThingTitle(name: string | null | undefined) {
 // useAttentionCounts reads the failed steps and the titles that break a rule
 // when the app opens and every minute after: needs attention's number in the
 // side navigation, and where catalog admin opens.
-function useAttentionCounts(on: boolean): Counts | undefined {
+function useAttentionCounts(on: boolean): { counts: Counts | undefined; reread: () => void } {
   const gql = useGql();
   const [counts, setCounts] = useState<Counts | undefined>(undefined);
+  const [round, setRound] = useState(0);
+  const reread = useCallback(() => setRound((n) => n + 1), []);
   useEffect(() => {
     if (!on) return;
     let live = true;
@@ -66,8 +77,8 @@ function useAttentionCounts(on: boolean): Counts | undefined {
       clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on]);
-  return counts;
+  }, [on, round]);
+  return { counts, reread };
 }
 
 // KatalogLayout is an app of the console: the design system's app layout
@@ -78,7 +89,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   const nav = useNavigate();
   const loc = useLocation();
   const at = viewAt(app, loc.pathname);
-  const counts = useAttentionCounts(app === 'admin');
+  const { counts, reread } = useAttentionCounts(app === 'admin');
   const [thing, setThing] = useState<string | null>(null);
   const setThingStable = useCallback((name: string | null) => setThing(name), []);
 
@@ -94,7 +105,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
       href: full(v),
       name: v.name,
       icon: <Icon icon={ICONS[v.icon]} />,
-      ...(v.key === 'attention' && n ? { count: n, attention: true, label: `needs attention, ${n}` } : {}),
+      ...(v.key === 'attention' ? attentionNav(n) : {}),
     })),
   }));
 
@@ -122,7 +133,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
           </div>
         )}
         <div className="kat__body">
-          <Context.Provider value={{ setThing: setThingStable, counts }}>
+          <Context.Provider value={{ setThing: setThingStable, counts, rereadCounts: reread }}>
             <Outlet />
           </Context.Provider>
         </div>

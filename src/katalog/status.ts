@@ -2,12 +2,23 @@
 // screen reader hears before it follow from its state.
 export type State = 'neutral' | 'information' | 'success' | 'warning' | 'error';
 
-// Formats an ISO timestamp compactly; '—' when absent.
+// The one way the console writes a time, in every language and every browser:
+// day, short month name, year, and the 24-hour time: "15 dec 2026, 01:00".
+// The date is the design system's own form (its DateCell writes the day first,
+// the month short and in lower case, the year: "12 oct 2026"); the pinned
+// 0.7.0 has no formatter to call (DateCell is a component and follows the
+// page's language), so the month names are fixed here instead of the
+// browser's: no US form, and no "Sept" in one browser and "Sep" in another.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] as const;
+
+// Formats an ISO timestamp in the browser's time zone; '—' when absent, the
+// text itself when it isn't a time.
 export function fmtTime(s: string | null | undefined): string {
   if (!s) return '—';
   const d = new Date(s);
   if (isNaN(d.getTime())) return s;
-  return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 // The state of a katalog overall, step or scan status, for the design

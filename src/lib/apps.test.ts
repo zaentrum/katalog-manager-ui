@@ -7,6 +7,7 @@ import {
   afterSignIn,
   appKeyOf,
   attentionCount,
+  attentionNav,
   backToList,
   hrefOf,
   openingView,
@@ -88,6 +89,14 @@ test('catalog admin opens on needs attention where something failed or breaks a 
   assert.equal(attentionCount(2, 10), 12);
   assert.equal(attentionCount(0, 0), undefined);
   assert.equal(attentionCount(null, 4), 4);
+});
+
+test('the count in the side navigation: the number, the warning colour, and what a screen reader hears', () => {
+  assert.deepEqual(attentionNav(12), { count: 12, attention: true, label: 'needs attention, 12' });
+  assert.equal(attentionNav(1).label, 'needs attention, 1');
+  // none where there are none
+  assert.deepEqual(attentionNav(undefined), {});
+  assert.deepEqual(attentionNav(attentionCount(0, 0)), {});
 });
 
 test('signing in keeps the address: it goes as the sign-in’s state and comes back, this app’s alone', () => {

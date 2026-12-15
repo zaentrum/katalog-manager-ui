@@ -117,6 +117,14 @@ export function attentionCount(failed: number | null | undefined, breaking: numb
   return n > 0 ? n : undefined;
 }
 
+// attentionNav is what the side navigation shows beside the view needs
+// attention: its number in the warning colour, and what a screen reader hears
+// in place of the bare number, "needs attention, 12"; nothing where the count
+// is none.
+export function attentionNav(n: number | undefined): { count?: number; attention?: true; label?: string } {
+  return n ? { count: n, attention: true, label: `needs attention, ${n}` } : {};
+}
+
 // ---- the address kept through signing in
 
 // returnTo is what the sign-in carries as its state: the address open when

@@ -838,6 +838,10 @@ a.kat__rowlink:focus-visible {
 .kat__confirm-body {
   margin: 0;
 }
+/* a check's facts: the name, then the value, as narrow as the longest name */
+.kat__kv.kat__facts {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
 .kat__kv.kat__confirm-facts {
   grid-template-columns: max-content minmax(0, 1fr);
 }
@@ -854,6 +858,9 @@ a.kat__rowlink:focus-visible {
   gap: var(--s-3);
   min-width: 0;
 }
+.kat__attention .kat__clip {
+  max-width: 24ch;
+}
 .kat__count {
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
@@ -868,15 +875,4 @@ a.kat__rowlink:focus-visible {
 .kat__more-link:hover,
 .kat__more-link:focus-visible {
   text-decoration: underline;
-}
-.kat__attention-rules {
-  display: grid;
-  grid-template-columns: minmax(0, max-content) max-content;
-  gap: var(--s-2) var(--s-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.kat__attention-rules > li {
-  display: contents;
 }

@@ -2,6 +2,9 @@
 // katalog-manager, with the operations the views processing and rules read,
 // and what it shows of it. Pure, so npm test runs it under node.
 
+import { checkedSummary, inRuleOrder, ruleTag, type ComplianceSummary } from './compliance.ts';
+import { failedTitle, stepLabel } from './processing.ts';
+
 // How many failed steps stand in the view; the rest are under processing.
 export const FAILED_SHOWN = 10;
 
@@ -61,4 +64,41 @@ export function rulesHandOver(rule: string): RulesHandOver {
 export function handedRules(state: unknown): string[] | null {
   const rules = (state as Partial<RulesHandOver> | null)?.rules;
   return Array.isArray(rules) && rules.every((r) => typeof r === 'string') ? rules : null;
+}
+
+// retryLabel is what a retry button is called to a screen reader: the visible
+// word first, then the step and the title it retries, "retry transcode,
+// Dunmarch".
+export function retryLabel(f: { step: string; itemTitle: string; seriesTitle?: string | null; seasonNumber?: number | null; episodeNumber?: number | null }): string {
+  return `retry ${stepLabel(f.step)}, ${failedTitle(f)}`;
+}
+
+// What an automatic retry is, in one term of a fixed list: waiting (the next
+// try is in the future), due (it has come), none left (every attempt is
+// used), not planned. The next try itself is a date in its own column.
+export const RETRY_TERMS = ['waiting', 'due', 'none left', 'not planned'] as const;
+
+export function retryTerm(
+  s: { failures: number; nextRetryAt: string | null },
+  maxAttempts: number | null | undefined,
+  now: number,
+): { state: 'information' | 'neutral'; text: (typeof RETRY_TERMS)[number] } {
+  if (s.nextRetryAt) {
+    const at = Date.parse(s.nextRetryAt);
+    return { state: 'information', text: Number.isNaN(at) || at > now ? 'waiting' : 'due' };
+  }
+  return { state: 'neutral', text: maxAttempts && s.failures >= maxAttempts ? 'none left' : 'not planned' };
+}
+
+// One row of the rules' table: the rule's name and its count of titles.
+export interface RuleRow {
+  rule: string;
+  name: string;
+  titles: number;
+}
+
+// ruleRows is the rules the check holds the titles against, in the rules
+// view's order, each with its count: a rule no title breaks stays with "0".
+export function ruleRows(summary: readonly ComplianceSummary[]): RuleRow[] {
+  return inRuleOrder(checkedSummary(summary)).map((s) => ({ rule: s.rule, name: ruleTag(s.rule), titles: s.titles }));
 }
