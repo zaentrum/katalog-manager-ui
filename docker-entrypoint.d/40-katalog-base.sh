@@ -70,7 +70,10 @@ server {
 
   # SPA fallback: any unknown path serves the app's index.html under the
   # base so client-side routing works (incl. ${BASE_PATH}auth/callback).
+  # The page is not named by a hash: no-cache makes a browser ask again, so
+  # it gets the new page (and its new script) once the image changed.
   location / {
+    add_header Cache-Control "no-cache" always;
     try_files \$uri \$uri/ ${BASE_PATH}index.html;
   }
 

@@ -75,8 +75,14 @@ docker run -e BASE_PATH=/katalog/ -p 8080:8080 katalog-manager-ui
   stand-in answers what the console asks; a field katalog-manager lacks shows only against it.
 - Sign-in and the admin check meet a real sign-in service only on a platform; the harness
   stubs both.
-- Nothing starts the image, so the entrypoint's `BASE_PATH` rewrite has no test.
-  `npm run lint` (oxlint) is in no workflow.
+- `scripts/check-image.sh <image>` starts the image under `/katalog/` and `/katalog-manage/`
+  and reads the page, a deep address and `index.html` (`Cache-Control: no-cache`), one hashed
+  asset (`immutable`), and the page's HTML (the mount, no `/__BASE__/`). It needs docker and
+  curl: `build.yml` runs it after the image build, and it runs wherever docker does.
+  `image.yml` does not: it builds and pushes in one step, so the image is not in the runner's
+  docker to start. It reads the image alone, not behind an edge or proxy, and nothing else
+  of the generated server block (the redirect, gzip).
+- `npm run lint` (oxlint) is in no workflow.
 
 ## Before a pull request
 
