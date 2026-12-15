@@ -288,13 +288,12 @@ export function episodeStateText(state: string | null | undefined): EpisodeState
   return state && Object.hasOwn(EPISODE_STATE, state) ? EPISODE_STATE[state] : UNKNOWN_STATUS;
 }
 
-// A scan job's status, as the scan sends it: completed, running, failed,
-// pending. Its terms are the step list's.
+// A scan job's status, as the scan sends it: running, done, failed (and
+// nothing else). Its terms are the step list's.
 const SCAN_STATUS: Record<string, (typeof STEP_STATUSES)[number]> = {
-  completed: STEP_STATUS.done,
+  done: STEP_STATUS.done,
   running: STEP_STATUS.in_progress,
   failed: STEP_STATUS.failed,
-  pending: STEP_STATUS.pending,
 };
 
 /** A scan job's status as the screen says it, a term of the step statuses; a

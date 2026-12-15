@@ -90,19 +90,21 @@ export const REENCODE_WORDS = {
   settings: 'settings',
   current: 'current',
   meanwhile: 'plays meanwhile',
-  onDemand: 'on-demand transcoding',
+  currentPackage: 'current package',
   packagingStarts: 'when packaging starts',
-  viewersRestart: 'viewers start again',
+  onDemand: 'on-demand transcoding',
+  viewers: 'viewers',
+  startAgain: 'start again',
   running: 'running transcode or package',
   leftAlone: 'left alone',
 } as const;
 
-// The edit dialog's facts: what saving does (the title is locked, enrichment
-// stops overwriting its fields) and how to undo it (the unlock button's own
-// label).
+// The edit dialog's facts: what saving does (the title is locked; enrichment
+// leaves the four fields the edit sets as they are) and how to undo it (the
+// unlock button's own label).
 export const EDIT_FACTS = [
   { name: 'after saving', value: 'locked' },
-  { name: 'enrichment', value: 'off' },
+  { name: 'kept from enrichment', value: 'title, year, tagline, description' },
   { name: 'to undo', value: 'unlock' },
 ] as const;
 

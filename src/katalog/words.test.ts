@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, NOT_IN_CATALOG, RUNNING_STEPS, REASONS, RETRIES_UNAVAILABLE, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
+import { EDIT_FACTS, FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, NOT_IN_CATALOG, RUNNING_STEPS, REASONS, RETRIES_UNAVAILABLE, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
+
+test('the edit dialog names the four fields saving keeps from enrichment, not enrichment as off', () => {
+  assert.deepEqual(EDIT_FACTS.map((f) => [f.name, f.value]), [
+    ['after saving', 'locked'],
+    ['kept from enrichment', 'title, year, tagline, description'],
+    ['to undo', 'unlock'],
+  ]);
+});
 
 test('a toast is one or two words, lower case, no dash and no sentence', () => {
   for (const w of Object.values(TOASTS)) {

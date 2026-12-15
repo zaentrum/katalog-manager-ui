@@ -904,14 +904,14 @@ function answer(query, vars, scenario, mode = null) {
     data.processingOverview = { steps: scenario === 'empty' ? [] : STEP_COUNTS, failed: failed.slice(0, vars.limit ?? 100), failedTotal: failed.length, retry: POLICY, reencodeQueue: reencodeQueue() };
   }
   // the other tabs read, empty: enough for each to render beside this one
-  // the scans, as the scan sends them (completed, running, failed, pending): the last has the widest counts
+  // the scans, as the scan sends them (running, done, failed): the last has the widest counts
   if (/\bscanJobs\b/.test(query)) {
     data.scanJobs = scenario === 'empty' ? [] : [
-      { id: 'sj1', source: 'nfs', status: 'completed', startedAt: ago(90), finishedAt: ago(80), filesSeen: 12345, itemsInserted: 1234, itemsUpdated: 567 },
+      { id: 'sj1', source: 'nfs', status: 'done', startedAt: ago(90), finishedAt: ago(80), filesSeen: 12345, itemsInserted: 1234, itemsUpdated: 567 },
       { id: 'sj2', source: '/library/incoming/season-packs/archive-2026-12/long-directory-name', status: 'failed', startedAt: ago(300), finishedAt: ago(290), filesSeen: 98765, itemsInserted: 0, itemsUpdated: 0 },
       { id: 'sj3', source: 'nfs', status: 'running', startedAt: ago(5), finishedAt: null, filesSeen: 3, itemsInserted: 1, itemsUpdated: 0 },
-      { id: 'sj4', source: 'nfs', status: 'pending', startedAt: null, finishedAt: null, filesSeen: null, itemsInserted: null, itemsUpdated: null },
-      { id: 'sj5', source: 'nfs', status: 'completed', startedAt: ago(1500), finishedAt: ago(1400), filesSeen: 1234567, itemsInserted: 123456, itemsUpdated: 654321 },
+      { id: 'sj4', source: 'nfs', status: 'failed', startedAt: ago(700), finishedAt: ago(690), filesSeen: 0, itemsInserted: 0, itemsUpdated: 0 },
+      { id: 'sj5', source: 'nfs', status: 'done', startedAt: ago(1500), finishedAt: ago(1400), filesSeen: 1234567, itemsInserted: 123456, itemsUpdated: 654321 },
     ];
   }
   if (/\bactivity\b/.test(query)) data.activity = scenario === 'empty' ? [] : ACTIVITY;

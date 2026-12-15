@@ -162,9 +162,10 @@ test('an episode’s state is a term of the fixed list, sharing a step’s terms
 });
 
 test('a scan’s status is a term of the step list; a value outside it, or none, reads unknown, never its raw name', () => {
-  assert.deepEqual(['completed', 'running', 'failed', 'pending'].map(scanStatusText), ['done', 'running', 'failed', 'waiting']);
-  for (const t of ['completed', 'running', 'failed', 'pending']) assert.ok((STEP_STATUSES as readonly string[]).includes(scanStatusText(t)), t);
-  for (const raw of ['half_done', '', null, undefined, 'toString', 'complete']) assert.equal(scanStatusText(raw), 'unknown', String(raw));
+  // the server sends exactly these three
+  assert.deepEqual(['done', 'running', 'failed'].map(scanStatusText), ['done', 'running', 'failed']);
+  for (const t of ['done', 'running', 'failed']) assert.ok((STEP_STATUSES as readonly string[]).includes(scanStatusText(t)), t);
+  for (const raw of ['completed', 'pending', 'half_done', '', null, undefined, 'toString', 'complete']) assert.equal(scanStatusText(raw), 'unknown', String(raw));
 });
 
 test('a title’s header and a scan row show their status through the lists, never raw', () => {

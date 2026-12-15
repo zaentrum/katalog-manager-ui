@@ -12,8 +12,9 @@ test('the confirm is facts: the title, what it encodes, what plays meanwhile, wh
     { name: 'title', value: 'Sintel' },
     { name: 'encodes', value: 'the title' },
     { name: 'settings', value: 'current' },
-    { name: 'plays meanwhile', value: 'on-demand transcoding' },
-    { name: 'when packaging starts', value: 'viewers start again' },
+    { name: 'plays meanwhile', value: 'current package' },
+    { name: 'when packaging starts', value: 'on-demand transcoding' },
+    { name: 'viewers', value: 'start again' },
     { name: 'running transcode or package', value: 'left alone' },
   ]);
   assert.deepEqual(reencodeDialogFacts('episode', 'Pilot'), reencodeDialogFacts('movie', 'Pilot').map((f) => (f.name === 'title' ? { ...f, value: 'Pilot' } : f)));
