@@ -472,7 +472,7 @@ function asked(vars, scenario) {
   const search = (vars.search ?? '').trim().toLowerCase();
   return titlesOf(scenario)
     .filter((r) => !vars.kind || r.kind === vars.kind)
-    .filter((r) => !search || `${r.seriesTitle ?? ''} ${r.title}`.toLowerCase().includes(search));
+    .filter((r) => !search || r.title.toLowerCase().includes(search) || (r.seriesTitle ?? '').toLowerCase().includes(search));
 }
 function matchingOf(titles, vars) {
   return titles.filter((r) => !vars.rules?.length || r.findings.some((f) => vars.rules.includes(f.rule)));

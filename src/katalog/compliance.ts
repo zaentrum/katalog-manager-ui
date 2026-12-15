@@ -643,7 +643,8 @@ export function leavesOut(f: ComplianceFilter, r: Pick<ComplianceRow, 'kind' | '
   if (f.kind && r.kind !== f.kind) return true;
   if (f.rules.length && !r.findings.some((x) => f.rules.includes(x.rule))) return true;
   const q = f.search.trim().toLowerCase();
-  return !!q && !`${r.seriesTitle ?? ''} ${r.title}`.toLowerCase().includes(q);
+  // the server's reading: the title's name alone or its series' name alone
+  return !!q && !(r.title.toLowerCase().includes(q) || (r.seriesTitle ?? '').toLowerCase().includes(q));
 }
 
 /** The ticked rows the list doesn't show because a filter leaves them out.

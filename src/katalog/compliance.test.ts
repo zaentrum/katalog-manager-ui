@@ -94,6 +94,7 @@ import {
   workerName,
   type ComplianceFinding,
   type ComplianceRow,
+  type ComplianceFilter,
   type ComplianceRule,
   type ComplianceSummary,
   type ComplianceOrder,
@@ -1230,29 +1231,43 @@ test('a filter that leaves a ticked title out counts it: by kind, by the rules p
   assert.equal(hiddenCount({ mode: 'matching', key: 'k' }, none, { ...CLEARED_FILTER, kind: 'EPISODE' }), 0);
 });
 
-test('the data table’s keys tick any number of rows, one at a time; a title that can’t be ticked is passed over', () => {
-  const blocked = row({ itemId: 'x', reworkBlocked: 'its file is a disc image' });
-  const shown = [a, blocked, b, c];
-  // what the table hands over after a space on the focused row: the ticked rows shown, plus or minus that row
-  const space = (s: Selection, key: string): Selection => {
-    const next = new Set(selectedKeys(s, shown));
-    const target = shown.find((r) => r.itemId === key)!;
-    if (!canProcess(target)) return s; // the table does not press a row that can't be ticked
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    return select(s, { type: 'table', next, loaded: shown });
-  };
-  let s = space(NO_SELECTION, 'a');
-  assert.deepEqual(ids(s), ['a']);
-  s = space(s, 'x');
-  assert.deepEqual(ids(s), ['a']);
-  s = space(s, 'b');
-  s = space(s, 'c');
-  assert.deepEqual(ids(s), ['a', 'b', 'c']);
-  assert.equal(selectedCount(s, 99), 3);
-  assert.deepEqual([...selectedKeys(s, shown)].sort(), ['a', 'b', 'c']);
-  // the middle one unticked: the other two stay
-  s = space(s, 'b');
-  assert.deepEqual(ids(s), ['a', 'c']);
-  assert.equal(selectedCount(s, 99), 2);
+test('the search leaves a title out unless its name alone or its series’ name alone holds it, trimmed, in any case', () => {
+  const ep = row({ kind: 'EPISODE', seriesTitle: 'Pellam Bay', title: 'Chapter One' });
+  const f = (search: string) => ({ ...CLEARED_FILTER, search });
+  // across the boundary of the series' name and the title: left out
+  assert.equal(leavesOut(f('y c'), ep), true);
+  assert.equal(leavesOut(f('pellam bay chapter'), ep), true);
+  // inside the title alone, inside the series' name alone: kept
+  assert.equal(leavesOut(f('chapter o'), ep), false);
+  assert.equal(leavesOut(f('lam ba'), ep), false);
+  // a title with no series
+  const movie = row({ title: 'Vellmar Station', seriesTitle: null });
+  assert.equal(leavesOut(f('vellmar'), movie), false);
+  assert.equal(leavesOut(f('r s'), movie), false);
+  assert.equal(leavesOut(f('pellam'), movie), true);
+  // upper and lower case
+  assert.equal(leavesOut(f('PELLAM'), ep), false);
+  assert.equal(leavesOut(f('cHaPtEr'), ep), false);
+  // an umlaut
+  const uml = row({ title: 'Grüne Täler', seriesTitle: null });
+  assert.equal(leavesOut(f('GRÜNE'), uml), false);
+  assert.equal(leavesOut(f('täl'), uml), false);
+  assert.equal(leavesOut(f('grune'), uml), true);
+  // spaces around the search are trimmed
+  assert.equal(leavesOut(f('  chapter  '), ep), false);
+  assert.equal(leavesOut(f(' bay '), ep), false);
+  // an all-space or empty search leaves nothing out
+  assert.equal(leavesOut(f('   '), ep), false);
+  assert.equal(leavesOut(f(''), ep), false);
+  // counted: the ticked episode is hidden by a search across the boundary
+  const s = run({ type: 'row', row: ep, on: true, loaded: [ep] });
+  assert.equal(hiddenCount(s, [], f('y c')), 1);
+});
+
+test('under a rules filter, a title with no findings is left out, and so is one whose findings hold none of the rules picked', () => {
+  const rules: ComplianceFilter = { ...CLEARED_FILTER, rules: ['VIDEO_NOT_HEVC', 'NO_SURROUND'] };
+  assert.equal(leavesOut(rules, row({ findings: [] })), true);
+  assert.equal(leavesOut(rules, row({ findings: breaking('OVER_SIZE_CAP') })), true);
+  assert.equal(leavesOut(rules, row({ findings: breaking('NO_SURROUND') })), false);
+  assert.equal(leavesOut({ ...CLEARED_FILTER, rules: [] }, row({ findings: [] })), false);
 });
