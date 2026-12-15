@@ -147,7 +147,7 @@ test('a done send closes the dialog and its answer is a toast, wherever the dial
   assert.equal(closed, 1);
 });
 
-test('a failure shown above the views goes when the same action later succeeds or its dialog is cleared, and not for a failure or a refused send', async () => {
+test('a failure shown above the views goes when a dialog is opened, and not for a failure, a refused send or a send that was done', async () => {
   const box = new DialogSend(false);
   const [dialog, page, above] = [sink(), sink(), sink()];
   const boom = async () => {
@@ -161,12 +161,23 @@ test('a failure shown above the views goes when the same action later succeeds o
   assert.equal(above.log.includes('clear'), false, 'a refused send leaves it alone');
   slow.end();
   assert.equal(await sending, true);
-  assert.deepEqual(above.log, ['clear']);
-  // clearing the dialog (every open handler does) takes it away too; with nothing above, only the dialog's own
-  above.log.length = 0;
+  assert.deepEqual(above.log, [], 'a send that was done leaves it alone');
+  // clearing the dialog (every open handler does) takes it away; with nothing above, only the dialog's own
   box.clear(dialog, above);
   assert.deepEqual(above.log, ['clear']);
   assert.doesNotThrow(() => box.clear(dialog, null));
+});
+
+test('a failure shown above the views while a dialog is open is still shown after that dialog’s send succeeded', async () => {
+  const box = new DialogSend(false);
+  const [dialog, page, above] = [sink(), sink(), sink()];
+  box.clear(dialog, above); // the dialog is opened: the banner is clear
+  above.log.length = 0;
+  above.fail(new Error('katalog-manager 502'), 'couldn’t retry'); // another action's failure arrives
+  let closed = 0;
+  assert.equal(await box.send(dialog, page, above, 'couldn’t save', async () => ({ done: true, text: 'saved' }), () => closed++), true);
+  assert.equal(closed, 1);
+  assert.deepEqual(above.log, ['fail katalog-manager 502 couldn’t retry'], 'nothing took the failure away');
 });
 
 test('the banner above the views shows on the path it first appeared on and goes at the next change of path', () => {

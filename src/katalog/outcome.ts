@@ -215,8 +215,6 @@ export class DialogSend {
         this.changed();
       }
     });
-    // a send that was done takes away a failure still shown above the views
-    if (r.sent && r.value) above?.clear();
     return r.sent ? r.value : false;
   }
 
