@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fmtTime } from './status.ts';
 import { reasonOf } from './outcome.ts';
+import { CHECK_RUNNING, EPISODE_STATES } from './words.ts';
 import {
   CLEARED_FILTER,
   FIRST_STOP,
@@ -24,6 +25,8 @@ import {
   blockedReason,
   canProcess,
   checkFacts,
+  checkFactsNow,
+  notJudgedBanner,
   checkState,
   checkedRules,
   checkedSummary,
@@ -1101,6 +1104,35 @@ test('the name the server gives a download, as Content-Disposition writes it', (
   assert.equal(dispositionName('attachment; filename="../../etc/rules.csv"'), 'rules.csv');
   assert.equal(dispositionName('attachment'), null);
   assert.equal(dispositionName(null), null);
+});
+
+test('a running check is a fact "check" → "running", a status, before the facts the server still sends', () => {
+  const at = new Date(2026, 11, 15, 0, 12).toISOString();
+  const running = { name: 'check', value: 'running', state: 'information' };
+  assert.deepEqual(checkFactsNow(true, at, 4826, 281), [
+    running,
+    { name: 'last check', value: '15 dec 2026, 00:12' },
+    { name: 'titles checked', value: '4,826' },
+    { name: 'break a rule', value: '281' },
+  ]);
+  // a value the server doesn't send is left out; a zero stays
+  assert.deepEqual(checkFactsNow(true, at, 0, null).map((f) => f.name), ['check', 'last check', 'titles checked']);
+  assert.deepEqual(checkFactsNow(true, at, 5, 0).map((f) => f.value), ['running', '15 dec 2026, 00:12', '5', '0']);
+  // a first check: nothing was ever read, so the one fact
+  assert.deepEqual(checkFactsNow(true, null, 0, 0), [running]);
+  assert.deepEqual(checkFactsNow(true, null, null, undefined), [running]);
+  // not running: the three facts as they were
+  assert.deepEqual(checkFactsNow(false, at, 4826, 281), checkFacts(at, 4826, 281));
+  // the status term is one of the fixed list
+  assert.ok((EPISODE_STATES as readonly string[]).includes(CHECK_RUNNING.value));
+});
+
+test('the rules the server does not judge: one fact with their count, the server’s lines as details; none, nothing', () => {
+  assert.equal(notJudgedBanner([]), null);
+  const a = 'A worker does not report the size it allows, so it can’t be checked.';
+  const b = 'Another worker has not reported what it keeps.';
+  assert.deepEqual(notJudgedBanner([a]), { fact: { name: 'not judged', value: '1' }, details: [a] });
+  assert.deepEqual(notJudgedBanner([b, a]), { fact: { name: 'not judged', value: '2' }, details: [b, a] });
 });
 
 test('the check is three facts, each a name and its value: when, the titles checked, the titles that break a rule', () => {

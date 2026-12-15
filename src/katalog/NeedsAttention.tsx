@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, EmptyState, Facts, Heading, Table, Text } from '@nalet/design-system';
+import { Button, EmptyState, Heading, Table } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGql } from '../lib/gql';
 import { stepLabel } from './processing';
-import { checkFacts, type ComplianceSummary } from './compliance';
+import { checkFactsNow, type ComplianceSummary } from './compliance';
+import { CheckFacts } from './CheckFacts';
 import { fmtCount } from './numbers';
 import { latestFailed, nothingToFix, ruleRows, rulesHandOver, type RuleRow } from './attention';
 import { useRereadCounts } from './KatalogLayout';
@@ -192,11 +193,7 @@ export function NeedsAttention() {
           <CouldntLoad what="the rules’ report" error={failureText(rules.error)} onRetry={rules.reload} size="sm" headingLevel={4} />
         ) : rules.data ? (
           <>
-            {rules.data.evaluating ? (
-              <Text variant="muted">Checking the titles…</Text>
-            ) : (
-              <Facts items={checkFacts(rules.data.evaluatedAt, rules.data.checkedTitles, rules.data.matching.titles)} aria-label="the check" />
-            )}
+            <CheckFacts items={checkFactsNow(rules.data.evaluating, rules.data.evaluatedAt, rules.data.checkedTitles, rules.data.matching.titles)} />
             {rows.length > 0 && <Table columns={ruleCols} rows={rows} rowKey={(r) => r.rule} dense aria-label="titles that break a rule, per rule" />}
             <Link className="kat__more-link" to="/rules">
               all in rules

@@ -4,9 +4,9 @@
 // they are.
 import { episodeLabel } from './people.ts';
 import { failedTitle } from './processing.ts';
-import { FAILURE_FACTS, REASONS, ROW_WORDS, couldnt } from './words.ts';
+import { CHECK_RUNNING, FAILURE_FACTS, NOT_JUDGED, REASONS, ROW_WORDS, couldnt } from './words.ts';
 import { fmtCount } from './numbers.ts';
-import { fmtTime } from './status.ts';
+import { fmtTime, statusState, type State } from './status.ts';
 import { notCheckedHere, reasonOf } from './outcome.ts';
 
 // ---- katalog-manager's libraryCompliance, as it answers it
@@ -1293,6 +1293,8 @@ export function dispositionName(header: string | null | undefined): string | nul
 export interface Fact {
   name: string;
   value: string;
+  /** Set where the value is a status term: the state its mark shows. */
+  state?: State;
 }
 
 /** The check, as three facts under the heading, each a name and its value:
@@ -1312,6 +1314,32 @@ export function checkFacts(
   ];
 }
 
+/** The check's facts for the screen, running or not. While a check runs, the
+ *  facts of the last one stay where the server still sends their values (a
+ *  fact whose value isn't known is left out), after "check" → "running", a
+ *  status. Where no value was ever read (a first check), only that one. */
+export function checkFactsNow(
+  evaluating: boolean,
+  evaluatedAt: string | null | undefined,
+  checked: number | null | undefined,
+  breaking: number | null | undefined,
+): Fact[] {
+  const facts = checkFacts(evaluatedAt, checked, breaking);
+  if (!evaluating) return facts;
+  const read = !!evaluatedAt || (checked ?? 0) > 0;
+  return [
+    { name: CHECK_RUNNING.name, value: CHECK_RUNNING.value, state: statusState('running') },
+    ...(read ? facts.filter((f) => f.value !== '—') : []),
+  ];
+}
+
+/** The warning banner for the rules the server does not judge: one fact of the
+ *  console's own, the count of its lines, and the server's lines, in its
+ *  order and unchanged, for the banner's details. Nothing where it sends none. */
+export function notJudgedBanner(lines: readonly string[]): { fact: Fact; details: string[] } | null {
+  if (!lines.length) return null;
+  return { fact: { name: NOT_JUDGED, value: fmtCount(lines.length) }, details: [...lines] };
+}
 
 // ---- the report's states
 

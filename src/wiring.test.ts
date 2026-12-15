@@ -72,7 +72,8 @@ test('needs attention: a retry is named after its row, the rules are a table, a 
   assert.match(attention, /rules\.error && rules\.data && <ReadFailed/);
   assert.match(attention, /\{rules\.error && !rules\.data \?/);
   assert.match(attention, /title="no failed steps"/);
-  assert.match(attention, /<Facts items=\{checkFacts\(/);
+  assert.match(attention, /<CheckFacts items=\{checkFactsNow\(/);
+  assert.doesNotMatch(attention, /Checking the titles/);
   assert.doesNotMatch(attention, /no error given|Checked \$\{/);
 });
 

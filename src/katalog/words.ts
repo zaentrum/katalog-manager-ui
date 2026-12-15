@@ -151,6 +151,14 @@ export const UNKNOWN_STATUS = 'unknown';
 export const EPISODE_STATES = ['done', 'running', 'waiting', 'failed', 'partly failed', 'not applicable', UNKNOWN_STATUS] as const;
 export type EpisodeState = (typeof EPISODE_STATES)[number];
 
+// The check's fact while it runs: its name and the status term, the same
+// term as a step under way has (EPISODE_STATES).
+export const CHECK_RUNNING = { name: 'check', value: 'running' } as const satisfies { name: string; value: (typeof EPISODE_STATES)[number] };
+
+// The warning banner's fact for the rules the server does not judge: its
+// name; the value is their count.
+export const NOT_JUDGED = 'not judged';
+
 // The tracks table's package status: a package reported the track, or none did
 // (only an admin's language names it).
 export const TRACK_REPORT = { reported: 'reported', notReported: 'not reported' } as const;

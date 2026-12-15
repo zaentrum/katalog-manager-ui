@@ -10,6 +10,7 @@
 //   empty       every title follows the rules
 //   never       the titles were never checked
 //   checking    a check is running
+//   first-check the first check of an install that never checked is running
 //   unreported  the transcoder never reported its rules: its caps are not checked
 //   unreported-packager  the packager never reported: surround and image subtitles are not checked
 //   unreported-both      neither worker reported
@@ -450,7 +451,7 @@ function outcomeOf(r) {
 }
 
 function titlesOf(scenario) {
-  if (scenario === 'empty' || scenario === 'never') return [];
+  if (scenario === 'empty' || scenario === 'never' || scenario === 'first-check') return [];
   const off = unchecked(scenario);
   const rows = !off.size
     ? library
@@ -503,7 +504,7 @@ function sorted(rows, sort, descending) {
 const CHECKED = { MOVIE: 1184, EPISODE: 3642 };
 
 function compliance(vars, scenario) {
-  const evaluating = scenario === 'checking' || Date.now() < checkUntil;
+  const evaluating = scenario === 'checking' || scenario === 'first-check' || Date.now() < checkUntil;
   const rules = {
     transcoder: silent(scenario, 'transcoder') ? null : { ...TRANSCODER, reportedAt: reportedAt.transcoder },
     packager: silent(scenario, 'packager') ? null : { ...PACKAGER, reportedAt: reportedAt.packager },
@@ -550,9 +551,9 @@ function compliance(vars, scenario) {
     notEvaluated,
     // of the titles of the kind and search, as katalog-manager's: none when
     // a search matches no title
-    evaluatedAt: scenario === 'never' || (vars.search?.trim() && !titles.length) ? null : evaluatedAt,
+    evaluatedAt: scenario === 'never' || scenario === 'first-check' || (vars.search?.trim() && !titles.length) ? null : evaluatedAt,
     evaluating,
-    checkedTitles: scenario === 'never' ? 0 : vars.kind ? CHECKED[vars.kind] : CHECKED.MOVIE + CHECKED.EPISODE,
+    checkedTitles: scenario === 'never' || scenario === 'first-check' ? 0 : vars.kind ? CHECKED[vars.kind] : CHECKED.MOVIE + CHECKED.EPISODE,
     total: matching.length,
     // the totals over every title that matches, not only the page, and over
     // those of them the queue would take: not in it, and none processing

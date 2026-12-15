@@ -30,6 +30,7 @@ import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
 import { checkFinished, handedRules } from './attention';
 import { useRereadCounts } from './KatalogLayout';
+import { CheckFacts } from './CheckFacts';
 import { EMPTY, ROW_WORDS, STALE_LIST, couldnt } from './words';
 import { causeFacts, failedAs, failureText, type Sink } from './outcome';
 import { fmtCount } from './numbers';
@@ -45,7 +46,8 @@ import {
   audioLines,
   bitrateText,
   canProcess,
-  checkFacts,
+  checkFactsNow,
+  notJudgedBanner,
   checkState,
   checkedRules,
   checkedSummary,
@@ -605,7 +607,8 @@ export function RulesView() {
   // the check has looked at a title, of the filter's or another
   const ever = everChecked(report, all.data?.libraryCompliance.checkedTitles, filter);
   const empty = emptyState(report, filter, ever);
-  const facts = checkFacts(
+  const facts = checkFactsNow(
+    report.evaluating,
     report.evaluatedAt ?? all.data?.libraryCompliance.evaluatedAt ?? null,
     all.data?.libraryCompliance.checkedTitles,
     all.data?.libraryCompliance.matching.titles,
@@ -709,17 +712,22 @@ export function RulesView() {
   const cols: DataTableColumn<ComplianceRow>[] = RESULT_COLUMNS.map((c) => ({ ...c, header: headers[c.id] ?? c.header, cell: cells[c.id] }));
   const table = resultsTable(sel, rows, order);
 
+  const notJudged = notJudgedBanner(report.notEvaluated);
   const queue = queueFacts(report.queue);
   const summary = checkedSummary(report.summary);
   const note = summaryNote(summary, unestimated);
   const banners = [
-    report.notEvaluated.length ? (
-      <Banner key="unchecked" state="warning">
-        {report.notEvaluated.map((line) => (
+    notJudged ? (
+      <Banner
+        key="unchecked"
+        state="warning"
+        details={notJudged.details.map((line) => (
           <span key={line} className="kat__line">
             {line}
           </span>
         ))}
+      >
+        <Facts items={[notJudged.fact]} aria-label={notJudged.fact.name} />
       </Banner>
     ) : null,
     (problem ?? stale) ? (
@@ -953,7 +961,7 @@ function CheckLine({
   return (
     <div className="kat__checkline">
       {state === 'checking' && <Spinner size={12} />}
-      {state === 'checking' ? <Text variant="muted">Checking the titles…</Text> : <Facts items={facts} aria-label="the check" />}
+      <CheckFacts items={facts} />
       <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} loading={checking} disabled={state === 'checking'} onClick={onCheck}>
         check again
       </Button>

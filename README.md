@@ -289,9 +289,10 @@ the server says when it did not do it, `partly` answers some done and some not
 stand-in also answers the launchpad, for the
 top bar's search (502 with `?mock=down`). http://localhost:8794/katalog-manage/rules
 is the rules view; `?mock=` plays its other states: `empty` (every title follows the rules), `never` (never
-checked), `checking`, `unreported` (the transcoder never reported its
+checked), `checking`, `first-check` (the first check of an install that never
+checked, under way), `unreported` (the transcoder never reported its
 rules), `unreported-packager` (the packager never did), `unreported-both`
-(neither did), `old` (a katalog-manager without the report), `down` (it
+(neither did: two lines the server does not judge, the not-judged banner), `old` (a katalog-manager without the report), `down` (it
 answers 502) and `delete` (originals deleted once their new version is
 complete). The stand-in keeps what is queued in memory; restart it for the
 seeded state. With `HARNESS_BASE=/katalog/`, http://localhost:8794/katalog/
