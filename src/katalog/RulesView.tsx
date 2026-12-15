@@ -960,7 +960,6 @@ function CheckLine({
   if (state === 'never') return null;
   return (
     <div className="kat__checkline">
-      {state === 'checking' && <Spinner size={12} />}
       <CheckFacts items={facts} />
       <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} loading={checking} disabled={state === 'checking'} onClick={onCheck}>
         check again
