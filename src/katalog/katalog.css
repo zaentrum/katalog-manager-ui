@@ -87,6 +87,9 @@
 }
 
 /* generic row helpers */
+/* a link in a cell of the older table (`Table`) and in the episode tree, which
+   the system's rule for a link in a data table's cell does not reach; a link in
+   a data table's cell has no class of ours for this, it takes the system's */
 .kat__rowlink {
   color: var(--cloud-blue);
   cursor: pointer;
@@ -365,7 +368,8 @@ a.kat__rowlink:focus-visible {
   gap: var(--s-3);
   margin: var(--s-5) 0 var(--s-2);
 }
-.kat__err-num {
+/* on the number cell, whose own colour has the same weight as a class's */
+.nc-cell-number.kat__err-num {
   color: var(--state-warning);
   font-weight: 600;
 }
@@ -664,12 +668,7 @@ a.kat__rowlink:focus-visible {
 .kat__results .nc-dt__table {
   font-size: 0.75rem;
 }
-/* a header of two words may take two lines */
-.kat__results .nc-dt__th {
-  white-space: normal;
-  vertical-align: bottom;
-  line-height: 1.3;
-}
+/* a row of several lines (a title's place, its rules) has its columns start at the top */
 .kat__results .nc-dt__cell {
   vertical-align: top;
 }

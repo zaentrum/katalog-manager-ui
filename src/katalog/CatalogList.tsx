@@ -44,6 +44,7 @@ const sizeColumns: DataTableColumn<Item>[] = [
   {
     id: 'hasOriginal',
     header: 'has original',
+    wrapHeader: true,
     importance: 'low',
     cell: (r) =>
       r.hasOriginal == null ? (
@@ -129,7 +130,7 @@ export function CatalogList() {
       cell: (r) => (
         <span className="kat__titlewithposter">
           <Thumb url={r.posterUrl} />
-          <Link className="kat__rowlink kat__break" to={`/item/${r.id}`} state={{ list: loc.search } satisfies ListHandOver}>
+          <Link className="kat__break" to={`/item/${r.id}`} state={{ list: loc.search } satisfies ListHandOver}>
             {r.title}
           </Link>
         </span>

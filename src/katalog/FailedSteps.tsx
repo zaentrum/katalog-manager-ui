@@ -52,7 +52,7 @@ export function FailedStepsTable({
         const n = failedName(r);
         return (
           <div className="kat__namecell">
-            <a className="kat__rowlink kat__break" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
+            <a className="kat__break" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
               {n.title}
             </a>
             {n.series && <span className="kat__place kat__break">{n.series}</span>}

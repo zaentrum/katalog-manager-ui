@@ -12,6 +12,7 @@ import {
   Heading,
   KeepCase,
   Modal,
+  NumberCell,
   SelectionToolbar,
   SkipLink,
   Spinner,
@@ -645,7 +646,7 @@ export function RulesView() {
       const name = rowName(r);
       return (
         <div className="kat__titlecell">
-          <a className="kat__rowlink kat__cell-title" href={catalogItemHref(BASE_NOSLASH, r.itemId)} title={full !== name ? full : undefined}>
+          <a className="kat__cell-title" href={catalogItemHref(BASE_NOSLASH, r.itemId)} title={full !== name ? full : undefined}>
             {name}
           </a>
           {rowPlace(r) && <span className="kat__place">{rowPlace(r)}</span>}
@@ -1032,7 +1033,7 @@ function SummaryTable({
         </button>
       ),
     },
-    { id: 'titles', header: 'titles', align: 'right', importance: 'high', cell: (s) => (s.titles ? fmtCount(s.titles) : <span className="kat__muted">0</span>) },
+    { id: 'titles', header: 'titles', align: 'right', importance: 'high', cell: (s) => <NumberCell value={s.titles} /> },
     { id: 'packageBytes', header: 'now', align: 'right', importance: 'medium', cell: (s) => <span className="kat__num">{sizeText(s.packageBytes)}</span> },
     {
       id: 'estimatedBytes',

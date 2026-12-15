@@ -200,7 +200,7 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
       assert.doesNotMatch(line, /\{total\}/, where);
       // a count field drawn in a cell or a template is wrapped
       if (/(render|cell):|\$\{|value:/.test(line) && COUNT_FIELD.test(line)) {
-        assert.match(line, /fmtCount\(|attemptsText\(/, where);
+        assert.match(line, /fmtCount\(|attemptsText\(|<NumberCell /, where);
       }
       // a count made a string as it is: String(r.reencoded), String(n)
       if (/value:/.test(line)) assert.doesNotMatch(line, /\bString\(/, where);
@@ -210,15 +210,59 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
   assert.match(read('src/lib/apps.ts'), /needs attention, \$\{fmtCount\(n\)\}/);
   assert.match(read('src/katalog/deletion.ts'), /\$\{fmtCount\(n\)\}/);
   // each count the review found bare is wrapped
-  assert.match(read('src/katalog/ScanView.tsx'), /fmtCount\(r\.filesSeen \?\? 0\)[\s\S]*fmtCount\(r\.itemsInserted \?\? 0\)[\s\S]*fmtCount\(r\.itemsUpdated \?\? 0\)/);
+  assert.match(read('src/katalog/ScanView.tsx'), /<NumberCell value=\{r\.filesSeen\} \/>[\s\S]*<NumberCell value=\{r\.itemsInserted\} \/>[\s\S]*<NumberCell value=\{r\.itemsUpdated\} \/>/);
   assert.match(read('src/katalog/CatalogList.tsx'), /<Facts items=\{tabCount\('items', data\.items\.length\)\}/);
   // the retry-all dialog's count is a fact, through fmtCount
   assert.match(processing, /<Facts items=\{retryAllDialogFacts\(total, step \|\| null\)\}/);
   assert.match(read('src/katalog/processing.ts'), /\{ name: 'failed steps', value: fmtCount\(failed\) \}/);
 });
 
-test('the step counts, one count per cell, go through fmtCount, a zero as a muted "0"', () => {
-  assert.match(processing, /const num = \(n: number\) => \(n \? fmtCount\(n\) : <span className="kat__muted">0<\/span>\);/);
+test('the step counts, one count per cell, are the design system’s number cell: a zero is a count like any other', () => {
+  assert.match(processing, /const num = \(n: number\) => <NumberCell value=\{n\} \/>;/);
+  assert.match(processing, /<NumberCell value=\{r\.failed\} className=\{r\.failed \? 'kat__err-num' : undefined\} \/>/);
+  assert.doesNotMatch(processing, /kat__muted">0</);
+});
+
+test('a count in a table cell is a number cell: a zero shows 0, an unknown count passes through to the cell’s dash', () => {
+  const cells: [string, RegExp][] = [
+    ['ActivityView.tsx', /header: 'tries'.*cell: \(r\) => <NumberCell value=\{r\.attempts\} \/>/],
+    ['RulesView.tsx', /id: 'titles', header: 'titles'.*cell: \(s\) => <NumberCell value=\{s\.titles\} \/>/],
+    ['NeedsAttention.tsx', /key: 'titles', header: 'titles'.*render: \(r\) => <NumberCell value=\{r\.titles\} \/>/],
+    ['PersonDetail.tsx', /id: 'episodeCount'.*cell: \(r\) => <NumberCell value=\{r\.episodeCount\} \/>/],
+    ['ItemDetail.tsx', /key: 'episodeCount'.*render: \(r\) => <NumberCell value=\{r\.episodeCount\} \/>/],
+  ];
+  for (const [file, re] of cells) {
+    const src = read(`src/katalog/${file}`);
+    assert.match(src, re, file);
+    // no zero is made up in front of a count, and no zero is drawn muted
+    assert.doesNotMatch(src, /NumberCell value=\{[^}]*\?\? 0/, file);
+  }
+  assert.doesNotMatch(read('src/katalog/RulesView.tsx'), /kat__muted">0</);
+});
+
+test('a link in a data table’s cell takes the system’s link rule: no class of ours, no rule of ours on it', () => {
+  // the system's rule reaches a plain anchor in a data table's cell; a class of ours would override its colours and its underline
+  for (const [file, re] of [
+    ['CatalogList.tsx', /<Link className="kat__break" to=\{`\/item\/\$\{r\.id\}`\}/],
+    ['FailedSteps.tsx', /<a className="kat__break" href=\{catalogItemHref\(BASE_NOSLASH, r\.itemId\)\}/],
+    ['RulesView.tsx', /<a className="kat__cell-title" href=\{catalogItemHref\(BASE_NOSLASH, r\.itemId\)\}/],
+    ['PersonDetail.tsx', /<Link className="kat__break" to=\{`\/item\/\$\{r\.series\.id\}`\}/],
+  ] as [string, RegExp][]) {
+    const src = read(`src/katalog/${file}`);
+    assert.match(src, re, file);
+    for (const m of src.matchAll(/className="kat__rowlink[^"]*"/g)) assert.fail(`${file}: ${m[0]} is in a data table's cell`);
+  }
+  // the class stays only for the links the system's rule does not reach: a cell of the older table and the episode tree
+  assert.match(read('src/katalog/NeedsAttention.tsx'), /className="kat__rowlink"/);
+  assert.match(read('src/katalog/ItemDetail.tsx'), /className="kat__rowlink"/);
+  assert.match(read('src/katalog/SeriesStructure.tsx'), /className="kat__rowlink"/);
+});
+
+test('a header of two words that sets its column’s width may wrap: the titles list’s has original and the tracks’ title tag', () => {
+  assert.match(read('src/katalog/CatalogList.tsx'), /header: 'has original',\s*wrapHeader: true,/);
+  assert.match(read('src/katalog/TrackLanguages.tsx'), /header: 'title tag', wrapHeader: true,/);
+  // and no column of ours takes the rule of the table's header away from the system
+  assert.doesNotMatch(read('src/katalog/katalog.css'), /\.kat__results \.nc-dt__th \{/);
 });
 
 test('a date and its time are two parts, the date kept with its comma', () => {

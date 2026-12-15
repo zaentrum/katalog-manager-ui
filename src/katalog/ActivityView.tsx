@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DataTable, Facts, Text, Spinner, Status, Tabs, Toolbar } from '@nalet/design-system';
+import { DataTable, Facts, NumberCell, Text, Spinner, Status, Tabs, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState } from './status';
-import { fmtCount } from './numbers';
 import { Time } from './Time';
 import { ReadFailed } from './States';
 import { EMPTY } from './words';
@@ -80,7 +79,7 @@ export function ActivityView() {
           { id: 'itemType', header: 'type', importance: 'low', cell: (r) => r.itemType },
           { id: 'step', header: 'step', importance: 'medium', cell: (r) => <span className="kat__mono">{r.step}</span> },
           status,
-          { id: 'attempts', header: 'tries', align: 'right', importance: 'medium', cell: (r) => fmtCount(r.attempts ?? 0) },
+          { id: 'attempts', header: 'tries', align: 'right', importance: 'medium', cell: (r) => <NumberCell value={r.attempts} /> },
           when,
         ]
       : [title, { id: 'step', header: 'step', importance: 'high', cell: (r) => stepLabel(r.step) }, when, status];

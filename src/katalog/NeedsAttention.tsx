@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, EmptyState, Heading, Table } from '@nalet/design-system';
+import { Button, EmptyState, Heading, NumberCell, Table } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGql } from '../lib/gql';
@@ -150,7 +150,7 @@ export function NeedsAttention() {
         </Link>
       ),
     },
-    { key: 'titles', header: 'titles', align: 'right', render: (r) => <span className="kat__num">{fmtCount(r.titles)}</span> },
+    { key: 'titles', header: 'titles', align: 'right', render: (r) => <NumberCell value={r.titles} /> },
   ];
 
   return (

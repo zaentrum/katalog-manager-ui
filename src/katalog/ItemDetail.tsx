@@ -17,6 +17,7 @@ import {
   Status,
   EmptyState,
   Facts,
+  NumberCell,
 } from '@nalet/design-system';
 import type { DataTableColumn, Fact, TableColumn } from '@nalet/design-system';
 import { ASSETS_POPIN } from './tables';
@@ -807,7 +808,7 @@ function CastTab({ people, from }: { people: Credit[]; from: { id: string; title
     { key: 'order', header: 'order', align: 'right', render: (r) => r.order ?? none },
   ];
   if (hasEpisodeCounts(people)) {
-    cols.push({ key: 'episodeCount', header: 'episodes', align: 'right', render: (r) => (r.episodeCount != null ? fmtCount(r.episodeCount) : none) });
+    cols.push({ key: 'episodeCount', header: 'episodes', align: 'right', render: (r) => <NumberCell value={r.episodeCount} /> });
   }
   return <Table columns={cols} rows={people} rowKey={(r) => r.id} dense empty={<Text variant="muted">no cast.</Text>} />;
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, DataTable, Divider, EmptyState, Heading, Tabs, Text } from '@nalet/design-system';
+import { Badge, Button, DataTable, Divider, EmptyState, Heading, NumberCell, Tabs, Text } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { CREDITS_POPIN } from './tables';
 import { ArrowLeft, Lock } from 'lucide-react';
@@ -17,7 +17,6 @@ import {
   type PersonCredit,
 } from './people';
 import { fmtTime } from './status';
-import { fmtCount } from './numbers';
 import { TabLabel } from './TabLabel';
 import { useThingTitle } from './KatalogLayout';
 import { Loading, ReadFailed } from './States';
@@ -214,7 +213,7 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
       header: 'title',
       importance: 'high',
       cell: (r) => (
-        <Link className="kat__rowlink kat__break" to={`/item/${r.itemId}`}>
+        <Link className="kat__break" to={`/item/${r.itemId}`}>
           {r.title}
         </Link>
       ),
@@ -225,7 +224,7 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
       importance: 'medium',
       cell: (r) =>
         r.series ? (
-          <Link className="kat__rowlink kat__break" to={`/item/${r.series.id}`}>
+          <Link className="kat__break" to={`/item/${r.series.id}`}>
             {r.series.title}
           </Link>
         ) : (
@@ -239,7 +238,7 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
     { id: 'character', header: 'character', importance: 'low', cell: (r) => (r.character ? <span className="kat__break">{r.character}</span> : none) },
   ];
   if (hasEpisodeCounts(rows)) {
-    cols.push({ id: 'episodeCount', header: 'episodes', align: 'right', importance: 'low', cell: (r) => (r.episodeCount != null ? fmtCount(r.episodeCount) : none) });
+    cols.push({ id: 'episodeCount', header: 'episodes', align: 'right', importance: 'low', cell: (r) => <NumberCell value={r.episodeCount} /> });
   }
   return (
     <DataTable

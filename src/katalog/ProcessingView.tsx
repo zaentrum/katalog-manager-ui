@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banner, Button, DataTable, Facts, Field, Modal, Select, Spinner, Text, Toolbar } from '@nalet/design-system';
+import { Banner, Button, DataTable, Facts, Field, Modal, NumberCell, Select, Spinner, Text, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
@@ -123,7 +123,7 @@ export function ProcessingView() {
     rereadCounts();
   }
 
-  const num = (n: number) => (n ? fmtCount(n) : <span className="kat__muted">0</span>);
+  const num = (n: number) => <NumberCell value={n} />;
   // the counts of a step: the four a step is mostly read by stay as columns,
   // the others drop under its name as the table narrows (STEPS_POPIN)
   const count = (id: keyof StepCounts, header: string, importance: 'high' | 'medium' | 'low'): DataTableColumn<StepCounts> => ({
@@ -143,7 +143,8 @@ export function ProcessingView() {
       header: 'failed',
       align: 'right',
       importance: 'high',
-      cell: (r) => (r.failed ? <span className="kat__err-num">{fmtCount(r.failed)}</span> : num(0)),
+      // a failure is drawn in the warning colour; a zero is a count like any other
+      cell: (r) => <NumberCell value={r.failed} className={r.failed ? 'kat__err-num' : undefined} />,
     },
     count('retrying', 'retrying', 'medium'),
     count('stalled', 'stalled', 'medium'),

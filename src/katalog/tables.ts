@@ -25,9 +25,11 @@ export const SCANS_POPIN: Popin = { low: 438, medium: 311 };
 export const SETTINGS_POPIN: Popin = { low: 323, medium: 230 };
 
 /** a title's list: poster, title, type, year, has original, original,
- *  package, packaged, status need 640 px; without the three sizes and has
- *  original, 401 px (without type, year and packaged too, 199 px). */
-export const TITLES_POPIN: Popin = { low: 641, medium: 422 };
+ *  package, packaged, status need 584 px, the header of has original on two
+ *  lines (wrapHeader; on one line, 612 px); without the three sizes and has
+ *  original, 401 px (without type, year and packaged too, 199 px). The medium
+ *  edge is from before the design system's 0.10.0 and not measured again. */
+export const TITLES_POPIN: Popin = { low: 585, medium: 422 };
 
 /** a title's assets: kind, path, codec, res, mb, audio need 373 px with the
  *  widest row the mock holds (packaged, hevc, 3840x2160, eac3 8ch, 123456
@@ -40,9 +42,11 @@ export const ASSETS_POPIN: Popin = { low: 374, medium: 237 };
 export const BY_RULE_POPIN: Popin = { low: 347, medium: 272 };
 
 /** a title's tracks: track, title tag, format, forced, package, source, set,
- *  plays as need 748 px; without the first five low ones, 418 px (without set
- *  too, 302 px). */
-export const TRACKS_POPIN: Popin = { low: 749, medium: 419 };
+ *  plays as need 719 px, the header of title tag on two lines (wrapHeader; on
+ *  one line, 747 px); without the first five low ones, 418 px (without set
+ *  too, 302 px). The medium edge is from before the design system's 0.10.0 and
+ *  not measured again. */
+export const TRACKS_POPIN: Popin = { low: 720, medium: 419 };
 
 /** the rules' titles, in the screen widths where the box does not scroll
  *  sideways (a screen of 720 px and below: the box is 630 px and less): every
