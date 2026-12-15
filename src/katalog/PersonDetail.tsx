@@ -19,7 +19,7 @@ import { fmtTime } from './status';
 import { fmtCount } from './numbers';
 import { useThingTitle } from './KatalogLayout';
 import { Loading, ReadFailed } from './States';
-import { PERSON_GONE } from './words';
+import { NOT_IN_CATALOG } from './words';
 
 interface Person {
   id: string;
@@ -82,7 +82,7 @@ export function PersonDetail() {
       <EmptyState
         illustration="unknown"
         size="lg"
-        title={PERSON_GONE}
+        title={NOT_IN_CATALOG}
         actions={
           <Button size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(from ? `/item/${from.id}` : '/')}>
             back

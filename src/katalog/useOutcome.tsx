@@ -45,21 +45,79 @@ export function useOutcome(inDialog = false): {
   );
   const clear = useCallback(() => setProblem(null), []);
   const run = useCallback((asked: string, act: () => Promise<Answer>) => attempt({ show, fail, clear }, asked, act), [show, fail, clear]);
-  const sink = useMemo(() => ({ show, fail, clear }), [show, fail, clear]);
+  const sink = useMemo(() => ({ show, fail, clear, partly }), [show, fail, clear, partly]);
   const send = useCallback(
     (asked: string, act: () => Promise<Answer>, close: () => void, away?: Away) => submit(sink, asked, act, close, away),
     [sink],
   );
+  // a banner of a dialog, dismissed: the focus goes to the dialog's first
+  // field, else the dialog itself, not to the page behind it
+  const dismiss = useCallback(() => {
+    const dialog = inDialog ? holder.current?.closest<HTMLElement>('[role="dialog"]') : null;
+    clear();
+    if (dialog) {
+      requestAnimationFrame(() => {
+        const field = dialog.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+        (field ?? dialog).focus();
+      });
+    }
+  }, [inDialog, clear]);
   const banner = problem ? (
     <div ref={holder} tabIndex={-1} className="kat__banner-holder">
       <Banner
         state={problem.state ?? 'error'}
         details={problem.facts ? <Facts items={problem.facts} aria-label={`${problem.text}, details`} /> : (problem.details ?? undefined)}
-        onDismiss={clear}
+        onDismiss={dismiss}
       >
         {problem.text}
       </Banner>
     </div>
   ) : null;
   return { show, fail, partly, clear, attempt: run, submit: send, sink, banner };
+}
+
+// useDialog is a dialog's send, for every dialog of the console, owned by the
+// view that opens it and not by the dialog (which unmounts when it is left):
+// its busy flag, so a dialog left and opened again shows the send under way
+// and cannot send a second time; and its outcome, which is the dialog's
+// while it is open (open: the view's own flag) and the page's (page: a
+// failure is its banner, a success a toast) once it has been left.
+export function useDialog(open: boolean, page: Sink): {
+  busy: boolean;
+  banner: ReactNode;
+  clear: () => void;
+  // the dialog's send; close is called where it was done; false for a send
+  // refused because one is under way
+  send: (asked: string, run: () => Promise<Answer>, close: () => void) => Promise<boolean>;
+} {
+  const out = useOutcome(true);
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const here = useRef(open);
+  here.current = open;
+  // a view that is gone (a tab left) has no dialog open either
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const away = useMemo<Away>(() => ({ open: () => here.current && mounted.current, page }), [page]);
+  const submit = out.submit;
+  const send = useCallback(
+    async (asked: string, run: () => Promise<Answer>, close: () => void) => {
+      if (sending.current) return false;
+      sending.current = true;
+      setBusy(true);
+      try {
+        return await submit(asked, run, close, away);
+      } finally {
+        sending.current = false;
+        setBusy(false);
+      }
+    },
+    [submit, away],
+  );
+  return { busy, banner: out.banner, clear: out.clear, send };
 }

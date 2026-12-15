@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   STEP_ORDER,
   attemptsText,
+  retryAllAnswer,
   retryAllDialogFacts,
   retryAllFacts,
   retryAllOutcome,
@@ -214,6 +215,8 @@ test('a season’s done, failed, in progress and other add up to its episodes, e
 test('a retry of every failed step: sent, sent in part, or none; the counts as facts, a zero as 0', () => {
   assert.equal(retryAllOutcome({ retried: 9, notSent: 0 }), 'sent');
   assert.equal(retryAllOutcome({ retried: 7, notSent: 2 }), 'partly');
+  // one step not sent is still in part, not all sent
+  assert.equal(retryAllOutcome({ retried: 8, notSent: 1 }), 'partly');
   assert.equal(retryAllOutcome({ retried: 0, notSent: 9 }), 'none');
   assert.equal(retryAllOutcome({ retried: 0, notSent: 0 }), 'none');
   assert.deepEqual(retryAllFacts({ retried: 7, notSent: 2 }), [
@@ -226,11 +229,54 @@ test('a retry of every failed step: sent, sent in part, or none; the counts as f
   ]);
 });
 
-test('the retry-all dialog says its facts, the step only where the view is narrowed to one', () => {
-  assert.deepEqual(retryAllDialogFacts(9, null), [{ name: 'failed steps', value: '9' }]);
+test('a retry of every failed step sent in part carries the server’s words as the fact details, only where there are some', () => {
+  assert.deepEqual(retryAllFacts({ retried: 7, notSent: 2, message: 'their workers are not reachable' }), [
+    { name: 'retried', value: '7' },
+    { name: 'not sent', value: '2' },
+    { name: 'details', value: 'their workers are not reachable' },
+  ]);
+  for (const message of ['', '  ', null, undefined]) {
+    assert.deepEqual(retryAllFacts({ retried: 7, notSent: 2, message }).map((f) => f.name), ['retried', 'not sent'], String(message));
+  }
+});
+
+test('the answer of a retry of every failed step: none sent is a failure with the reason, some sent is done in part, all sent a toast', () => {
+  // none sent: not done, the server's words under details (a dash where it said none)
+  assert.deepEqual(retryAllAnswer({ retried: 0, notSent: 9, message: 'the transcoder is not reachable' }), {
+    done: false,
+    text: '',
+    details: 'the transcoder is not reachable',
+  });
+  assert.equal(retryAllAnswer({ retried: 0, notSent: 9, message: '' }).details, null);
+  assert.equal(retryAllAnswer({ retried: 0, notSent: 0 }).done, false);
+  // some sent: done, no toast, the warning with the counts and the reason
+  assert.deepEqual(retryAllAnswer({ retried: 7, notSent: 2, message: 'two workers are not reachable' }), {
+    done: true,
+    text: '',
+    partly: {
+      text: 'retry partly sent',
+      facts: [
+        { name: 'retried', value: '7' },
+        { name: 'not sent', value: '2' },
+        { name: 'details', value: 'two workers are not reachable' },
+      ],
+    },
+  });
+  // one step not sent of eight is still in part, never all sent
+  assert.ok(retryAllAnswer({ retried: 8, notSent: 1 }).partly);
+  // every step sent: a toast
+  assert.deepEqual(retryAllAnswer({ retried: 9, notSent: 0, message: 'all sent' }), { done: true, text: 'retried' });
+});
+
+test('the retry-all dialog says its facts, the step only where the view is narrowed to one; a running step is left alone', () => {
+  assert.deepEqual(retryAllDialogFacts(9, null), [
+    { name: 'failed steps', value: '9' },
+    { name: 'running steps', value: 'left alone' },
+  ]);
   assert.deepEqual(retryAllDialogFacts(1234, 'transcode'), [
     { name: 'step', value: 'transcode' },
     { name: 'failed steps', value: '1,234' },
+    { name: 'running steps', value: 'left alone' },
   ]);
 });
 

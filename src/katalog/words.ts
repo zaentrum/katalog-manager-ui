@@ -56,6 +56,7 @@ export const REASONS = {
   notAllowed: 'not allowed',
   notFound: 'not found',
   tooOld: 'server too old',
+  changed: 'titles changed',
 } as const;
 
 export type Reason = (typeof REASONS)[keyof typeof REASONS];
@@ -73,8 +74,12 @@ export const PARTLY_RETRIED = 'retry partly sent';
 // The banner of a list that could not be read again, with what it shows.
 export const STALE_LIST = 'couldn’t refresh the list';
 
-// The empty state of a person the catalog no longer holds.
-export const PERSON_GONE = 'this person isn’t in the catalog anymore';
+// The empty state of a person or a title the catalog no longer holds.
+export const NOT_IN_CATALOG = 'not in catalog';
+
+// The retry-all dialog's fact of a step a worker is still running: its name
+// and value.
+export const RUNNING_STEPS = { name: 'running steps', value: 'left alone' } as const;
 
 // What a field says of a language code that is not three letters.
 export const NOT_A_CODE = 'not a three-letter code';
@@ -95,6 +100,9 @@ export interface Answer {
   text: string;
   // the server's words, under details where not done
   details?: string | null;
+  // done in part: the page's warning banner with its counts; the dialog closes.
+  // An empty text where done is no toast (the view said it already).
+  partly?: { text: string; facts: readonly { name: string; value: string }[] };
 }
 
 function said(status: string, message: string | null | undefined): string | null {

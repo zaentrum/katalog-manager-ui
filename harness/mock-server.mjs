@@ -711,7 +711,7 @@ const ACTIVITY = [
 // 400, 403 and 404 answer that HTTP status; notdone answers what the server
 // says when it did not do it; partly answers some done, some not; slow502
 // waits three seconds, then answers 502 (the page can be left meanwhile).
-const MUTATIONS = ['retryStep', 'retryFailed', 'updateItem', 'identify', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework'];
+const MUTATIONS = ['retryStep', 'retryFailed', 'updateItem', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework'];
 function mutationOf(query) {
   return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*\\(`).test(query)) ?? null;
 }
@@ -736,6 +736,9 @@ function answer(query, vars, scenario, mode = null) {
     return { data };
   }
   if (/\bupdateItem\s*\(/.test(query)) return { data: { updateItem: { id: vars.id } } };
+  if (/\benrichOne\s*\(/.test(query)) {
+    return { data: { enrichOne: mode === 'notdone' ? { status: 'not_found', message: 'No title matches that search.' } : { status: 'done', message: null } } };
+  }
   if (/\bidentify\s*\(/.test(query)) {
     return { data: { identify: mode === 'notdone' ? { status: 'not_found', message: 'No title matches that search.' } : { status: 'done', message: null } } };
   }

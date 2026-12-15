@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActionMenu, Facts, Table, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Plus, Pencil, Trash2, KeyRound, Eraser, RefreshCw } from 'lucide-react';
@@ -7,7 +7,7 @@ import { useGql } from '../lib/gql';
 import { fmtTime } from './status';
 import { askFirst, isSecretKey, keyFact, secretStatus, settingActions, settingFor, type Setting, type SettingAction } from './settings';
 import { TOASTS, couldnt } from './words';
-import { useOutcome } from './useOutcome';
+import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, ReadFailed } from './States';
 
 const Q = `{ settings { id key valueText valueType description isSecret isSet updatedAt } }`;
@@ -39,31 +39,32 @@ export function SettingsView() {
   const { data, loading, error, refetch } = useQuery<{ settings: Setting[] }>(Q);
   const [editing, setEditing] = useState<Setting | 'new' | null>(null);
   const [settingSecret, setSettingSecret] = useState<string | null>(null);
-  const outcome = useOutcome(true);
+  // the page's own banner: where a dialog's send fails after the dialog was left
+  const page = useOutcome();
   // a delete or a clear, asked first; its failure shows inside the dialog,
   // which closes only where it was done
   const [asking, setAsking] = useState<{ action: 'clear' | 'delete'; setting: Setting } | null>(null);
-  const [acting, setActing] = useState(false);
+  // every dialog's send is the view's (one mechanism): its busy flag, so a
+  // dialog left and opened again shows the send under way, and its failure,
+  // the dialog's while it is open and the page's once it was left
+  const askDialog = useDialog(!!asking, page.sink);
+  const editDialog = useDialog(!!editing, page.sink);
+  const secretDialog = useDialog(!!settingSecret, page.sink);
 
   // a delete or a clear: a toast where it was done, else the banner asked,
   // in the dialog
   async function act(asked: string, done: string, query: string, vars: Record<string, unknown>) {
-    setActing(true);
-    try {
-      await outcome.submit(
-        asked,
-        async () => {
-          await gql(query, vars);
-          return { done: true, text: done };
-        },
-        () => {
-          setAsking(null);
-          refetch();
-        },
-      );
-    } finally {
-      setActing(false);
-    }
+    await askDialog.send(
+      asked,
+      async () => {
+        await gql(query, vars);
+        return { done: true, text: done };
+      },
+      () => {
+        setAsking(null);
+        refetch();
+      },
+    );
   }
 
   function confirmed() {
@@ -73,29 +74,82 @@ export function SettingsView() {
     else void act(couldnt('clear', s.key), TOASTS.cleared, CLEAR_SECRET, { k: s.key });
   }
 
+  // a new or edited setting, or a secret one (a credential's key goes in write-only)
+  async function saveSetting(setting: Setting | null, v: { key: string; valueText: string; valueType: string; description: string }) {
+    const isNew = setting === null;
+    const secret = isNew && isSecretKey(v.key);
+    await editDialog.send(
+      secret ? couldnt('set', v.key.trim()) : couldnt(isNew ? 'create' : 'save', isNew ? 'the setting' : setting.key),
+      async () => {
+        if (secret) {
+          await gql(SET_SECRET, { k: v.key.trim(), v: v.valueText.trim() });
+        } else if (isNew) {
+          await gql(
+            `mutation($k:String!,$v:String!,$t:String,$d:String){ createSetting(key:$k, valueText:$v, valueType:$t, description:$d){ id } }`,
+            { k: v.key, v: v.valueText, t: v.valueType, d: v.description || null },
+          );
+        } else {
+          await gql(
+            `mutation($id:ID!,$v:String,$t:String,$d:String){ updateSetting(id:$id, valueText:$v, valueType:$t, description:$d){ id } }`,
+            { id: setting.id, v: v.valueText, t: v.valueType, d: v.description || null },
+          );
+        }
+        return { done: true, text: secret ? TOASTS.set : isNew ? TOASTS.created : TOASTS.saved };
+      },
+      () => {
+        setEditing(null);
+        refetch();
+      },
+    );
+  }
+
+  // a key's value, set from the table
+  async function saveSecret(key: string, value: string) {
+    await secretDialog.send(
+      couldnt('set', key),
+      async () => {
+        await gql(SET_SECRET, { k: key, v: value.trim() });
+        return { done: true, text: TOASTS.set };
+      },
+      () => {
+        setSettingSecret(null);
+        refetch();
+      },
+    );
+  }
+
   const ICONS: Record<SettingAction, JSX.Element> = {
     set: <KeyRound size={13} />,
     clear: <Eraser size={13} />,
     edit: <Pencil size={13} />,
     delete: <Trash2 size={13} />,
   };
+  const openSecret = (key: string) => {
+    secretDialog.clear();
+    page.clear();
+    setSettingSecret(key);
+  };
+  const openEdit = (s: Setting | 'new') => {
+    editDialog.clear();
+    page.clear();
+    setEditing(s);
+  };
+  const openAsk = (action: 'clear' | 'delete', setting: Setting) => {
+    askDialog.clear();
+    page.clear();
+    setAsking({ action, setting });
+  };
   const pick = (r: Setting, a: SettingAction) => {
-    if (a === 'set') setSettingSecret(r.key);
-    else if (a === 'edit') setEditing(r);
-    else {
-      outcome.clear();
-      setAsking({ action: a, setting: r });
-    }
+    if (a === 'set') openSecret(r.key);
+    else if (a === 'edit') openEdit(r);
+    else openAsk(a, r);
   };
 
   // an API key's row has the same menu: its setting is there once it is set
   const pickKey = (key: string, a: SettingAction) => {
     const stored = settingFor(data?.settings ?? [], key);
-    if (a === 'set') setSettingSecret(key);
-    else if (stored) {
-      outcome.clear();
-      setAsking({ action: 'clear', setting: stored });
-    }
+    if (a === 'set') openSecret(key);
+    else if (stored) openAsk('clear', stored);
   };
 
   const cols: TableColumn<Setting>[] = [
@@ -132,10 +186,11 @@ export function SettingsView() {
       <Toolbar
         label="settings"
         actions={[
-          { id: 'new', label: 'new setting', icon: <Plus size={15} />, emphasized: true, onSelect: () => setEditing('new') },
+          { id: 'new', label: 'new setting', icon: <Plus size={15} />, emphasized: true, onSelect: () => openEdit('new') },
           { id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
         ]}
       />
+      {page.banner}
       {error && data && <ReadFailed what="the settings" error={error} onRetry={refetch} />}
       {error && !data ? (
         <CouldntLoad what="the settings" error={error} onRetry={refetch} />
@@ -154,21 +209,19 @@ export function SettingsView() {
       {editing && (
         <EditSetting
           setting={editing === 'new' ? null : editing}
+          busy={editDialog.busy}
+          banner={editDialog.banner}
           onClose={() => setEditing(null)}
-          onDone={() => {
-            setEditing(null);
-            refetch();
-          }}
+          onSend={(v) => void saveSetting(editing === 'new' ? null : editing, v)}
         />
       )}
       {settingSecret && (
         <SetSecret
           settingKey={settingSecret}
+          busy={secretDialog.busy}
+          banner={secretDialog.banner}
           onClose={() => setSettingSecret(null)}
-          onDone={() => {
-            setSettingSecret(null);
-            refetch();
-          }}
+          onSend={(value) => void saveSecret(settingSecret, value)}
         />
       )}
       {ask && (
@@ -181,13 +234,13 @@ export function SettingsView() {
               <Button variant="ghost" size="sm" onClick={() => setAsking(null)}>
                 cancel
               </Button>
-              <Button variant="danger" size="sm" loading={acting} onClick={confirmed}>
+              <Button variant="danger" size="sm" loading={askDialog.busy} onClick={confirmed}>
                 {ask.confirm}
               </Button>
             </>
           }
         >
-          {outcome.banner}
+          {askDialog.banner}
         </Modal>
       )}
     </div>
@@ -247,27 +300,21 @@ function ApiKeysPanel({
 // SetSecret sets a secret setting from the table: a value typed in, never one
 // read back.
 // Where it fails, the dialog stays open with its failure in it.
-function SetSecret({ settingKey, onClose, onDone }: { settingKey: string; onClose: () => void; onDone: () => void }) {
-  const gql = useGql();
+function SetSecret({
+  settingKey,
+  busy,
+  banner,
+  onClose,
+  onSend,
+}: {
+  settingKey: string;
+  busy: boolean;
+  banner: ReactNode;
+  onClose: () => void;
+  onSend: (value: string) => void;
+}) {
   const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
-  const outcome = useOutcome(true);
-
-  async function submit() {
-    setBusy(true);
-    try {
-      await outcome.submit(
-        couldnt('set', settingKey),
-        async () => {
-          await gql(SET_SECRET, { k: settingKey, v: value.trim() });
-          return { done: true, text: TOASTS.set };
-        },
-        onDone,
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const submit = () => onSend(value);
 
   return (
     <Modal
@@ -286,7 +333,7 @@ function SetSecret({ settingKey, onClose, onDone }: { settingKey: string; onClos
       }
     >
       <div className="kat__form">
-        {outcome.banner}
+        {banner}
         <Field label="value">
           <Input type="password" value={value} autoComplete="new-password" onChange={(e) => setValue(e.target.value)} />
         </Field>
@@ -297,56 +344,33 @@ function SetSecret({ settingKey, onClose, onDone }: { settingKey: string; onClos
 
 function EditSetting({
   setting,
+  busy,
+  banner,
   onClose,
-  onDone,
+  onSend,
 }: {
   setting: Setting | null;
+  busy: boolean;
+  banner: ReactNode;
   onClose: () => void;
-  onDone: () => void;
+  onSend: (v: { key: string; valueText: string; valueType: string; description: string }) => void;
 }) {
-  const gql = useGql();
   const isNew = setting === null;
   const [key, setKey] = useState(setting?.key ?? '');
   const [valueText, setValueText] = useState(setting?.valueText ?? '');
   const [valueType, setValueType] = useState(setting?.valueType ?? 'string');
   const [description, setDescription] = useState(setting?.description ?? '');
-  const [busy, setBusy] = useState(false);
   const [keyErr, setKeyErr] = useState<string | null>(null);
-  const outcome = useOutcome(true);
   // a new key that names a credential goes in write-only, as a secret
   const secret = isNew && isSecretKey(key);
 
-  async function submit() {
+  function submit() {
     if (isNew && !key.trim()) {
       setKeyErr('key is required');
       return;
     }
-    setBusy(true);
     setKeyErr(null);
-    try {
-      await outcome.submit(
-        secret ? couldnt('set', key.trim()) : couldnt(isNew ? 'create' : 'save', isNew ? 'the setting' : setting.key),
-        async () => {
-          if (secret) {
-            await gql(SET_SECRET, { k: key.trim(), v: valueText.trim() });
-          } else if (isNew) {
-            await gql(
-              `mutation($k:String!,$v:String!,$t:String,$d:String){ createSetting(key:$k, valueText:$v, valueType:$t, description:$d){ id } }`,
-              { k: key, v: valueText, t: valueType, d: description || null },
-            );
-          } else {
-            await gql(
-              `mutation($id:ID!,$v:String,$t:String,$d:String){ updateSetting(id:$id, valueText:$v, valueType:$t, description:$d){ id } }`,
-              { id: setting.id, v: valueText, t: valueType, d: description || null },
-            );
-          }
-          return { done: true, text: secret ? TOASTS.set : isNew ? TOASTS.created : TOASTS.saved };
-        },
-        onDone,
-      );
-    } finally {
-      setBusy(false);
-    }
+    onSend({ key, valueText, valueType, description });
   }
 
   return (
@@ -366,7 +390,7 @@ function EditSetting({
       }
     >
       <div className="kat__form">
-        {outcome.banner}
+        {banner}
         <Field label="key" hint={isNew ? undefined : 'read-only after create'} error={keyErr ?? undefined}>
           <Input value={key} disabled={!isNew} onChange={(e) => setKey(e.target.value)} />
         </Field>

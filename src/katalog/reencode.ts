@@ -2,6 +2,7 @@
 // runs them under node as they are.
 
 import { fmtCount } from './numbers.ts';
+import { FAILURE_FACTS } from './words.ts';
 
 /** What katalog-manager's reencodeItem answers. */
 export interface ReencodeResult {
@@ -65,11 +66,14 @@ export function reencodeOutcome(r: ReencodeResult): 'started' | 'partly' | 'none
   return r.busy + r.notSent > 0 ? 'partly' : 'started';
 }
 
-/** The counts of a re-encode, each a name and its value, a zero as "0". */
-export function reencodeFacts(r: ReencodeResult, lang?: string): { name: string; value: string }[] {
+/** The counts of a re-encode, each a name and its value, a zero as "0"; and,
+ *  where the server said why, its words as "details". */
+export function reencodeFacts(r: Pick<ReencodeResult, 'reencoded' | 'busy' | 'notSent'> & { message?: string | null }, lang?: string): { name: string; value: string }[] {
+  const said = r.message?.trim();
   return [
     { name: 'started', value: fmtCount(r.reencoded, lang) },
     { name: 'busy', value: fmtCount(r.busy, lang) },
     { name: 'not sent', value: fmtCount(r.notSent, lang) },
+    ...(said ? [{ name: FAILURE_FACTS.details, value: said }] : []),
   ];
 }

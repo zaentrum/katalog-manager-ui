@@ -53,7 +53,7 @@ test('a setting’s row has its actions in the action menu, and deleting asks fi
 test('an API key’s row has the same menu, and clear asks first: no button of its own removes a key', () => {
   const s = read('SettingsView.tsx');
   assert.match(s, /settingActions\(\{ isSecret: true/);
-  assert.match(s, /setAsking\(\{ action: 'clear'/);
+  assert.match(s, /openAsk\('clear'/);
   // CLEAR_SECRET is sent from one place only: the dialog's confirm
   assert.equal((s.match(/CLEAR_SECRET, \{/g) ?? []).length, 1);
   assert.doesNotMatch(s, /run\('clear'\)/);
@@ -72,19 +72,21 @@ test('an action that fails says what it couldn’t do and keeps the error under 
 
 test('the settings view runs its actions through the one helper, so a failure is never swallowed', () => {
   const s = read('SettingsView.tsx');
-  assert.match(s, /outcome\.submit\(\s*asked,/);
+  assert.match(s, /askDialog\.send\(\s*asked,/);
   assert.match(s, /couldnt\('delete'/);
   assert.match(s, /couldnt\('clear'/);
   assert.doesNotMatch(s, /catch \(e\) \{\s*\}/);
-  assert.match(s, /\{outcome\.banner\}/);
+  // the page's banner, and each dialog's own inside it
+  assert.match(s, /\{page\.banner\}/);
+  assert.match(s, /\{askDialog\.banner\}/);
 });
 
 test('every view that shows an outcome shows its banner, and runs its actions through the helper', () => {
   for (const f of views) {
     const s = read(f);
     if (!/useOutcome\(\)/.test(s) || f === 'useOutcome.tsx') continue;
-    assert.match(s, /\{outcome\.banner\}/, f);
-    assert.match(s, /outcome\.(attempt|submit|fail)\(/, f);
+    assert.match(s, /\{(outcome|page)\.banner\}/, f);
+    assert.match(s, /(outcome|page|\w+Dialog|dialog|all)\.(attempt|submit|fail|send)\(/, f);
   }
 });
 
@@ -149,16 +151,21 @@ test('a dialog that sends closes only where it was done: through submit, never a
   }
   // the unlock button no longer closes the edit dialog before it has sent
   assert.doesNotMatch(item, /setEditOpen\(false\);\s*void unlockMetadata/);
-  for (const f of ['SettingsView.tsx', 'TrackLanguages.tsx']) {
+  // every other dialog sends through the one hook of the view that opens it
+  for (const [f, n] of [['SettingsView.tsx', 3], ['TrackLanguages.tsx', 1], ['ProcessingView.tsx', 1], ['RulesView.tsx', 1]] as const) {
     const s = read(f);
-    assert.match(s, /outcome\.submit\(/, f);
+    assert.equal((s.match(/\bdialog\.send\(|\b\w+Dialog\.send\(|\ball\.send\(/g) ?? []).length, n, f);
     assert.doesNotMatch(s, /setErr\(e instanceof Error/, `${f}: a dialog's raw error as its text`);
   }
   // each dialog shows its own failure inside itself
   assert.equal((item.match(/\{(identify|edit|delete|reencode)Out\.banner\}/g) ?? []).length, 4);
-  assert.match(read('ProcessingView.tsx'), /\{allOutcome\.banner\}/);
-  assert.match(read('RulesView.tsx'), /\{outcome\.banner\}/);
-  assert.equal((read('SettingsView.tsx').match(/\{outcome\.banner\}/g) ?? []).length, 3);
+  assert.match(read('ProcessingView.tsx'), /\{all\.banner\}/);
+  assert.match(read('RulesView.tsx'), /banner=\{dialog\.banner\}/);
+  assert.match(read('TrackLanguages.tsx'), /banner=\{dialog\.banner\}/);
+  const settings = read('SettingsView.tsx');
+  assert.match(settings, /\{askDialog\.banner\}/);
+  assert.match(settings, /banner=\{editDialog\.banner\}/);
+  assert.match(settings, /banner=\{secretDialog\.banner\}/);
 });
 
 test('no dialog shows the raw message as its text, and none closes in a finally', () => {
@@ -182,35 +189,57 @@ test('a read that failed names what it could not read, in every view', () => {
 
 test('a person the catalog no longer holds is the empty state with back, not a line of text', () => {
   const s = read('PersonDetail.tsx');
-  assert.match(s, /title=\{PERSON_GONE\}/);
+  assert.match(s, /title=\{NOT_IN_CATALOG\}/);
   assert.doesNotMatch(s, /person not found/);
+  // its twin, a title, says it with the same word
+  assert.match(read('ItemDetail.tsx'), /title=\{NOT_IN_CATALOG\}/);
 });
 
-test('a retry of every failed step: none sent keeps the dialog, some sent is the page’s banner with the counts, all sent a toast', () => {
+test('a retry of every failed step goes through the dialog hook, its answer chosen by retryAllAnswer', () => {
   const body = bodyOf(read('ProcessingView.tsx'), /async function retryAll\(/);
-  assert.match(body, /how === 'none'[\s\S]*allOutcome\.show\(false, couldnt\('retry', 'the failed steps'\)[\s\S]*return;[\s\S]*setConfirmAll\(false\)/);
-  assert.match(body, /how === 'partly'\) outcome\.partly\(PARTLY_RETRIED, retryAllFacts\(/);
-  assert.match(body, /else outcome\.show\(true, TOASTS\.retried\)/);
+  assert.match(body, /all\.send\(\s*couldnt\('retry', 'the failed steps'\)/);
+  assert.match(body, /return retryAllAnswer\(d\.retryFailed\)/);
+  assert.match(body, /\(\) => setConfirmAll\(false\)/);
+  // a send of the view is its own: the busy flag and the open flag are the view's
+  assert.match(read('ProcessingView.tsx'), /useDialog\(confirmAll, outcome\.sink\)/);
 });
 
 test('the queue dialog stays open where nothing was queued, with the reason in it', () => {
-  const body = bodyOf(read('RulesView.tsx'), /async function submit\(\) \{\s*setBusy\(true\);\s*let sent/);
-  assert.match(body, /queueFailure\([\s\S]*outcome\.show\(false, refused\.text, refused\.details\);\s*return;[\s\S]*onQueued\(r, processing\)/);
+  const body = bodyOf(read('RulesView.tsx'), /function sendQueue\(/);
+  assert.match(body, /dialog\.send\(/);
+  assert.match(body, /queueFailure\([\s\S]*return \{ done: false, text: '', details: refused\.details \};[\s\S]*queued\(r, p\);/);
+  // the refused matches are a banner with a cause, not a sentence as the title
+  assert.match(read('RulesView.tsx'), /refusedMatching\(r\) \? refusedBanner\(r\) : null/);
 });
 
 test('a title’s dialog that is left while it sends gives its failure to the page', () => {
   const item = read('ItemDetail.tsx');
   assert.equal((item.match(/away\('(identify|edit)'\)/g) ?? []).length, 3);
-  assert.match(item, /\(openNow\.current\.reencode \? reencodeOut : outcome\)\.fail\(/);
-  assert.match(item, /\(openNow\.current\.delete \? deleteOut : outcome\)\.fail\(/);
+  assert.match(item, /sinkFor\(openNow\.current\.reencode, reencodeOut\.sink, outcome\.sink\)\.fail\(/);
+  assert.match(item, /sinkFor\(openNow\.current\.delete, deleteOut\.sink, outcome\.sink\)\.fail\(/);
 });
 
-test('every dialog’s outcome takes the focus to its failure, inside the dialog', () => {
-  const n = (f: string) => (read(f).match(/useOutcome\(true\)/g) ?? []).length;
-  assert.equal(n('ItemDetail.tsx'), 4);
-  assert.equal(n('ProcessingView.tsx'), 1);
-  assert.equal(n('RulesView.tsx'), 1);
-  assert.equal(n('TrackLanguages.tsx'), 1);
-  assert.equal(n('SettingsView.tsx'), 3);
-  assert.match(read('useOutcome.tsx'), /if \(inDialog && problem\) holder\.current\?\.focus\(\)/);
+test('every dialog sends through the hook of its view, which gives the failure to the page once the dialog was left', () => {
+  const n = (f: string, re: RegExp) => (read(f).match(re) ?? []).length;
+  assert.equal(n('ItemDetail.tsx', /useOutcome\(true\)/g), 4);
+  // the seven dialogs outside the title's page: retry all, queue, a track's language, a key, a setting, clear, delete
+  assert.equal(n('ProcessingView.tsx', /useDialog\(/g), 1);
+  assert.equal(n('RulesView.tsx', /useDialog\(/g), 1);
+  assert.equal(n('TrackLanguages.tsx', /useDialog\(/g), 1);
+  assert.equal(n('SettingsView.tsx', /useDialog\(/g), 3);
+  // no dialog keeps an outcome of its own any more: it would go with the dialog
+  for (const f of ['ProcessingView.tsx', 'RulesView.tsx', 'TrackLanguages.tsx', 'SettingsView.tsx']) {
+    assert.equal(n(f, /useOutcome\(true\)/g), 0, f);
+  }
+  const hook = read('useOutcome.tsx');
+  assert.match(hook, /if \(inDialog && problem\) holder\.current\?\.focus\(\)/);
+  // the hook owns the busy flag and refuses a second send
+  assert.match(hook, /if \(sending\.current\) return false/);
+});
+
+test('a dismissed banner of a dialog gives the focus to the dialog’s first field, else the dialog', () => {
+  const hook = read('useOutcome.tsx');
+  assert.match(hook, /closest<HTMLElement>\('\[role="dialog"\]'\)/);
+  assert.match(hook, /\(field \?\? dialog\)\.focus\(\)/);
+  assert.match(hook, /onDismiss=\{dismiss\}/);
 });

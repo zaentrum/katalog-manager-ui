@@ -7,14 +7,13 @@ import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { fmtCount } from './numbers';
 import { useRereadCounts } from './KatalogLayout';
-import { useOutcome } from './useOutcome';
+import { useDialog, useOutcome } from './useOutcome';
 import { ReadFailed } from './States';
 import { FailedStepsTable, type FailedStep } from './FailedSteps';
-import { EMPTY, PARTLY_RETRIED, RETRIES_UNAVAILABLE, TOASTS, couldnt, retryAnswer } from './words';
+import { EMPTY, RETRIES_UNAVAILABLE, couldnt, retryAnswer } from './words';
 import {
+  retryAllAnswer,
   retryAllDialogFacts,
-  retryAllFacts,
-  retryAllOutcome,
   retryFacts,
   STEPS_POPIN,
   stepLabel,
@@ -69,10 +68,10 @@ export function ProcessingView() {
     [step],
   );
   const outcome = useOutcome();
-  // the retry-all dialog's own, so its failure shows inside it
-  const allOutcome = useOutcome(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  // the retry-all dialog's send, owned by the view
+  const all = useDialog(confirmAll, outcome.sink);
   const [now, setNow] = useState(() => Date.now());
 
   const refresh = useMemo(() => debounced(refetch, 2000), [refetch]);
@@ -104,29 +103,20 @@ export function ProcessingView() {
     }
   }
 
+  // the one mechanism of every dialog: none sent is the failure (in the dialog
+  // while it is open, the page's banner once it was left), some sent the page's
+  // warning with the counts and the server's reason, all sent a toast
   async function retryAll() {
-    setBusy('all');
-    allOutcome.clear();
-    try {
-      const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
-      refetch();
-      const how = retryAllOutcome(d.retryFailed);
-      if (how === 'none') {
-        // none sent: the dialog stays open, with the failure in it
-        allOutcome.show(false, couldnt('retry', 'the failed steps'), d.retryFailed.message || null);
-        return;
-      }
-      setConfirmAll(false);
-      outcome.clear();
-      // some sent and others not: the page's banner has the counts under details
-      if (how === 'partly') outcome.partly(PARTLY_RETRIED, retryAllFacts(d.retryFailed));
-      else outcome.show(true, TOASTS.retried);
-    } catch (e) {
-      allOutcome.fail(e, couldnt('retry', 'the failed steps'));
-    } finally {
-      rereadCounts();
-      setBusy(null);
-    }
+    await all.send(
+      couldnt('retry', 'the failed steps'),
+      async () => {
+        const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
+        refetch();
+        return retryAllAnswer(d.retryFailed);
+      },
+      () => setConfirmAll(false),
+    );
+    rereadCounts();
   }
 
   const num = (n: number) => (n ? fmtCount(n) : <span className="kat__muted">0</span>);
@@ -171,9 +161,10 @@ export function ProcessingView() {
             icon: <RotateCcw size={15} />,
             emphasized: true,
             disabled: !canRetry || total === 0,
-            loading: busy === 'all',
+            loading: all.busy,
             onSelect: () => {
-              allOutcome.clear();
+              all.clear();
+              outcome.clear();
               setConfirmAll(true);
             },
           },
@@ -240,14 +231,14 @@ export function ProcessingView() {
               <Button variant="ghost" size="sm" onClick={() => setConfirmAll(false)}>
                 cancel
               </Button>
-              <Button size="sm" leading={<RotateCcw size={13} />} loading={busy === 'all'} onClick={() => void retryAll()}>
+              <Button size="sm" leading={<RotateCcw size={13} />} loading={all.busy} onClick={() => void retryAll()}>
                 retry {fmtCount(total)}
               </Button>
             </>
           }
         >
           <div className="kat__form">
-            {allOutcome.banner}
+            {all.banner}
             <Facts items={retryAllDialogFacts(total, step || null)} aria-label="retry failed steps" />
           </div>
         </Modal>

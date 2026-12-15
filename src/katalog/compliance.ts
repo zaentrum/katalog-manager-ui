@@ -7,6 +7,7 @@ import { failedTitle } from './processing.ts';
 import { FAILURE_FACTS, REASONS, couldnt } from './words.ts';
 import { fmtCount } from './numbers.ts';
 import { fmtTime } from './status.ts';
+import { notCheckedHere, reasonOf } from './outcome.ts';
 
 // ---- katalog-manager's libraryCompliance, as it answers it
 
@@ -935,6 +936,24 @@ export function queueFailure(
   return { text: couldnt('queue', titles === 1 ? 'the title' : 'the titles'), details: details || null };
 }
 
+/** The page's banner where the queue refused every match because the matching
+ *  titles changed since the confirm: "couldn’t queue the titles", the cause
+ *  "titles changed" and, under details, katalog-manager's own words. The
+ *  toolbar offers the matches again. */
+export function refusedBanner(
+  r: Pick<ComplianceQueued, 'skipped' | 'skippedTitles' | 'message' | 'notQueuedText'>,
+): { text: string; facts: { name: string; value: string }[] } {
+  const why = notQueuedBanner(r);
+  const details = why ? [why.text, why.detail].filter(Boolean).join('\n') : r.message.trim();
+  return {
+    text: couldnt('queue', 'the titles'),
+    facts: [
+      { name: FAILURE_FACTS.cause, value: REASONS.changed },
+      ...(details ? [{ name: FAILURE_FACTS.details, value: details }] : []),
+    ],
+  };
+}
+
 // ---- sizes
 
 const MB = 1e6;
@@ -1127,47 +1146,19 @@ export function checkFacts(
 
 // ---- the report's states
 
-/** True when katalog-manager does not know the report: an older one answers
- *  that the query (or its types) is no field (graph-gophers' validation
- *  errors). */
-export function notCheckedHere(error: string | null | undefined): boolean {
-  if (!error) return false;
-  return (
-    /Cannot query field "(libraryCompliance|pipelineRules|queueRework|queueReworkMatching|refreshCompliance)" on type "(Query|Mutation)"/.test(error) ||
-    /Unknown type "Compliance(Kind|Rule)"/.test(error)
-  );
-}
+// True when katalog-manager does not know the report (an older one): the
+// classifier of outcome.ts has it, the one place that decides "server too old".
+export { notCheckedHere };
 
 /** Why the list couldn't load, as the couldn't-load state says it: its title,
  *  the reason only (nothing the button says), whether trying again can help,
- *  and the technical detail for under "details". Told apart by the HTTP
- *  status gql reports ("katalog-manager 502"), a fetch that got no answer,
- *  and GraphQL's errors: a katalog-manager without the rules check, a query
- *  it doesn't take, or a problem it ran into. */
+ *  and the technical detail for under "details". The cause is reasonOf's, the
+ *  one classifier of every read and action; a server too old to know the
+ *  report cannot be tried again. */
 export function loadFailure(e: unknown): { title: string; reason: string; retry: boolean; detail: string } {
-  const message = e instanceof Error ? e.message : String(e);
-  const title = 'couldn’t load the rules';
-  const unreachable = { title, reason: REASONS.unreachable, retry: true, detail: message };
-  if (e instanceof TypeError) return unreachable;
-  const http = /^katalog-manager (\d{3})$/.exec(message);
-  if (http) {
-    const status = Number(http[1]);
-    const detail = `HTTP ${status}`;
-    if (status === 408) return { ...unreachable, detail };
-    if (status === 429) return { title, reason: REASONS.busy, retry: true, detail };
-    if (status >= 500) return { title, reason: REASONS.problem, retry: true, detail };
-    if (status === 403) return { title: 'you don’t have access to this', reason: '', retry: false, detail };
-    return { title, reason: REASONS.rejected, retry: true, detail };
-  }
-  if (e instanceof Error && e.name === 'GqlError') {
-    if (notCheckedHere(message)) {
-      return { title, reason: REASONS.tooOld, retry: false, detail: `katalog-manager: ${message}` };
-    }
-    if (/Cannot query field|Unknown (type|argument)/.test(message)) {
-      return { title, reason: REASONS.rejected, retry: true, detail: message };
-    }
-  }
-  return { title, reason: REASONS.problem, retry: true, detail: message };
+  const why = reasonOf(e);
+  if (!why.allowed) return { title: 'you don’t have access to this', reason: '', retry: false, detail: why.details };
+  return { title: 'couldn’t load the rules', reason: why.reason, retry: why.reason !== REASONS.tooOld, detail: why.details };
 }
 
 /** What stands under the banner while the list on the screen couldn't be

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Badge, Button, DataTable, Facts, Field, Input, Modal, Select, Text } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { Languages } from 'lucide-react';
@@ -6,7 +6,8 @@ import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { Loading, ReadFailed } from './States';
 import { EMPTY, TOASTS, TRACK_WORDS, couldnt } from './words';
-import { useOutcome } from './useOutcome';
+import { useDialog } from './useOutcome';
+import type { Sink } from './outcome';
 import {
   ANOTHER_CODE,
   choiceOf,
@@ -35,9 +36,27 @@ const SET_LANGUAGE = `mutation($i:ID!,$k:String!,$o:Int!,$l:String){ setTrackLan
 // TrackLanguages lists the audio and subtitle tracks of a title's source,
 // each with the language its source tags it with, the one an admin set and
 // the one it plays as, and sets or clears the one set.
-export function TrackLanguages({ itemId }: { itemId: string }) {
+export function TrackLanguages({ itemId, page }: { itemId: string; page: Sink }) {
   const { data, loading, error, refetch } = useQuery<{ item: { tracks: Track[] } | null }>(TRACKS_Q, { id: itemId }, [itemId]);
+  const gql = useGql();
   const [editing, setEditing] = useState<Track | null>(null);
+  // the dialog's send is the view's: a dialog left and opened again shows it
+  // under way; once left, a failure is the page's banner
+  const dialog = useDialog(!!editing, page);
+
+  async function save(track: Track, language: string | null) {
+    await dialog.send(
+      couldnt('set', `the language of ${trackName(track)}`),
+      async () => {
+        await gql<Record<string, unknown>>(SET_LANGUAGE, { i: itemId, k: track.kind, o: track.ordinal, l: language });
+        return { done: true, text: TOASTS.languageSet };
+      },
+      () => {
+        setEditing(null);
+        refetch();
+      },
+    );
+  }
 
   if (loading && !data) return <Loading what="loading tracks…" />;
   if (error && !data) return <ReadFailed what="the tracks" error={error} onRetry={refetch} />;
@@ -61,7 +80,11 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
       align: 'right',
       importance: 'high',
       cell: (t) => (
-        <Button variant="ghost" size="sm" leading={<Languages size={13} />} onClick={() => setEditing(t)}>
+        <Button variant="ghost" size="sm" leading={<Languages size={13} />} onClick={() => {
+            dialog.clear();
+            page.clear();
+            setEditing(t);
+          }}>
           set language
         </Button>
       ),
@@ -82,13 +105,11 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
       />
       {editing && (
         <TrackLanguageDialog
-          itemId={itemId}
           track={editing}
+          busy={dialog.busy}
+          banner={dialog.banner}
           onClose={() => setEditing(null)}
-          onDone={() => {
-            setEditing(null);
-            refetch();
-          }}
+          onSave={(language) => void save(editing, language)}
         />
       )}
     </div>
@@ -99,43 +120,30 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
 // ISO 639-2 code, or as the source says, which clears the one set. One that
 // failed keeps the dialog open, as typed, with the failure in it.
 function TrackLanguageDialog({
-  itemId,
   track,
+  busy,
+  banner,
   onClose,
-  onDone,
+  onSave,
 }: {
-  itemId: string;
   track: Track;
+  busy: boolean;
+  banner: ReactNode;
   onClose: () => void;
-  onDone: () => void;
+  onSave: (language: string | null) => void;
 }) {
-  const gql = useGql();
   const [choice, setChoice] = useState(() => choiceOf(track));
   const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const outcome = useOutcome(true);
 
-  async function submit() {
+  function submit() {
     const r = languageToSet(choice, typed);
     if ('error' in r) {
       setErr(r.error);
       return;
     }
-    setBusy(true);
     setErr(null);
-    try {
-      await outcome.submit(
-        couldnt('set', `the language of ${trackName(track)}`),
-        async () => {
-          await gql<Record<string, unknown>>(SET_LANGUAGE, { i: itemId, k: track.kind, o: track.ordinal, l: r.language });
-          return { done: true, text: TOASTS.languageSet };
-        },
-        onDone,
-      );
-    } finally {
-      setBusy(false);
-    }
+    onSave(r.language);
   }
 
   return (
@@ -148,14 +156,14 @@ function TrackLanguageDialog({
           <Button variant="ghost" size="sm" onClick={onClose}>
             cancel
           </Button>
-          <Button size="sm" loading={busy} onClick={() => void submit()}>
+          <Button size="sm" loading={busy} onClick={submit}>
             save
           </Button>
         </>
       }
     >
       <div className="kat__form">
-        {outcome.banner}
+        {banner}
         <Facts
           aria-label="languages"
           items={[

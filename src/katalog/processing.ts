@@ -4,6 +4,7 @@
 import { episodeLabel } from './people.ts';
 import { fmtCount } from './numbers.ts';
 import { fmtTime } from './status.ts';
+import { FAILURE_FACTS, PARTLY_RETRIED, RUNNING_STEPS, TOASTS, type Answer } from './words.ts';
 
 /** The steps in the order the pipeline runs them, as katalog-manager knows
  *  them. */
@@ -91,18 +92,38 @@ export function retryAllOutcome(r: { retried: number; notSent: number }): 'sent'
 }
 
 /** The counts of a retry of every failed step, each a name and its value, a
- *  zero as "0". */
-export function retryAllFacts(r: { retried: number; notSent: number }): FactItem[] {
+ *  zero as "0"; and, where the server said why some were not sent, its words
+ *  as "details". */
+export function retryAllFacts(r: { retried: number; notSent: number; message?: string | null }): { name: string; value: string }[] {
+  const said = r.message?.trim();
   return [
     { name: 'retried', value: fmtCount(r.retried) },
     { name: 'not sent', value: fmtCount(r.notSent) },
+    ...(said ? [{ name: FAILURE_FACTS.details, value: said }] : []),
   ];
 }
 
+/** What the answer of a retry of every failed step is, the one choice of the
+ *  view: none sent, a failure (the dialog's, or the page's once it was left),
+ *  its reason under details; some sent and others not, done in part (the
+ *  page's warning with the counts, the dialog closed); every one sent, done
+ *  (a toast). */
+export function retryAllAnswer(r: { retried: number; notSent: number; message?: string | null }): Answer {
+  const how = retryAllOutcome(r);
+  if (how === 'none') return { done: false, text: '', details: r.message?.trim() || null };
+  if (how === 'partly') return { done: true, text: '', partly: { text: PARTLY_RETRIED, facts: retryAllFacts(r) } };
+  return { done: true, text: TOASTS.retried };
+}
+
 /** What the retry-all dialog says, names and values: the failed steps it
- *  sends again, and the step they are of where the view is narrowed to one. */
+ *  sends again, and the step they are of where the view is narrowed to one; a
+ *  step a worker is still running is left alone. */
 export function retryAllDialogFacts(failed: number, step: string | null): FactItem[] {
-  return [...(step ? [{ name: 'step', value: stepLabel(step) }] : []), { name: 'failed steps', value: fmtCount(failed) }];
+  return [
+    ...(step ? [{ name: 'step', value: stepLabel(step) }] : []),
+    { name: 'failed steps', value: fmtCount(failed) },
+    { ...RUNNING_STEPS },
+  ];
 }
 
 /** A failed step's item, as the processing tab names it: an episode with its

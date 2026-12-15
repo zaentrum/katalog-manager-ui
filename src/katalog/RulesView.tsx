@@ -29,9 +29,9 @@ import { catalogItemHref } from './processing';
 import { checkFinished, handedRules } from './attention';
 import { useRereadCounts } from './KatalogLayout';
 import { EMPTY, STALE_LIST, couldnt } from './words';
-import { causeFacts, failureText } from './outcome';
+import { causeFacts, failedAs, failureText, type Sink } from './outcome';
 import { fmtCount } from './numbers';
-import { useOutcome } from './useOutcome';
+import { useDialog } from './useOutcome';
 import {
   CLEARED_FILTER,
   DEFAULT_FILTER,
@@ -88,6 +88,7 @@ import {
   savingBytes,
   select,
   selectedCount,
+  refusedBanner,
   refusedMatching,
   selectionText,
   showQueued,
@@ -331,6 +332,25 @@ export function RulesView() {
   const [sel, dispatch] = useReducer(select, NO_SELECTION);
   const [processing, setProcessing] = useState<Processing | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // where a send's answer goes once its dialog has been left: the page's banner
+  // for a failure, a toast for a success
+  const pageSink = useMemo<Sink>(
+    () => ({
+      show: (done, text, details) => {
+        if (done) toast(text, { state: 'success' });
+        else setProblem({ state: 'error', text, detail: details ?? '', retry: false });
+      },
+      fail: (e, asked) => {
+        const p = failedAs(asked ?? null, e);
+        setProblem({ state: 'error', text: p.text, detail: '', facts: p.facts, retry: false });
+      },
+      clear: () => setProblem(null),
+    }),
+    [],
+  );
+  // the queue dialog's send: its busy flag and failure are the page's, so a
+  // dialog left and opened again shows the send under way
+  const dialog = useDialog(!!processing, pageSink);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
   // every match refused, as it changed since the confirm: once the list is
@@ -410,8 +430,17 @@ export function RulesView() {
       setProcessing(null);
       // titles the queue didn't take, or nothing queued at all, are a
       // failure: a warning banner
+      // every match refused, as they changed: the cause is a term, the server's
+      // words under details
+      const refused = p.matching && refusedMatching(r) ? refusedBanner(r) : null;
       const notQueued = notQueuedBanner(r);
-      setProblem(notQueued ? { state: 'warning', text: notQueued.text, detail: notQueued.detail, retry: false } : null);
+      setProblem(
+        refused
+          ? { state: 'warning', text: refused.text, detail: '', facts: refused.facts, retry: false }
+          : notQueued
+            ? { state: 'warning', text: notQueued.text, detail: notQueued.detail, retry: false }
+            : null,
+      );
       showQueued(r, toast);
       if (p.bulk) dispatch({ type: 'clear' });
       if (p.matching && refusedMatching(r)) reoffer.current = true;
@@ -424,6 +453,30 @@ export function RulesView() {
     },
     [refresh, refetchAll],
   );
+  // a dialog's send, the one mechanism: the answer is the dialog's while it is
+  // open, the page's once it has been left
+  function sendQueue(p: Processing) {
+    void dialog.send(
+      couldnt('queue', p.scope.titles === 1 ? 'the title' : 'the titles'),
+      async () => {
+        const r = p.matching
+          ? (
+              await gql<{ queueReworkMatching: ComplianceQueued }>(QUEUE_MATCHING, {
+                ...filterVariables(p.matching),
+                expected: p.scope.titles,
+                fingerprint: p.fingerprint,
+              })
+            ).queueReworkMatching
+          : (await gql<{ queueRework: ComplianceQueued }>(QUEUE_ITEMS, { items: p.items })).queueRework;
+        // nothing queued: the failure, the reason under details
+        const refused = queueFailure(r, p.scope.titles, !!p.matching);
+        if (refused) return { done: false, text: '', details: refused.details };
+        queued(r, p);
+        return { done: true, text: '' };
+      },
+      close,
+    );
+  }
   async function checkAgain() {
     setChecking(true);
     setProblem(null);
@@ -520,7 +573,10 @@ export function RulesView() {
 
   const settings = report.processing;
   const fingerprint = report.queueable.fingerprint ?? '';
-  const open = (p: Omit<Processing, 'settings' | 'fingerprint'>) => setProcessing({ ...p, settings, fingerprint });
+  const open = (p: Omit<Processing, 'settings' | 'fingerprint'>) => {
+    dialog.clear();
+    setProcessing({ ...p, settings, fingerprint });
+  };
   function processSelection() {
     if (!report) return;
     if (sel.mode === 'matching') {
@@ -807,7 +863,9 @@ export function RulesView() {
         )}
       </div>
 
-      {processing && <ProcessDialog processing={processing} onClose={close} onQueued={queued} />}
+      {processing && (
+        <ProcessDialog processing={processing} onClose={close} busy={dialog.busy} banner={dialog.banner} onSend={() => sendQueue(processing)} />
+      )}
     </section>
   );
 }
@@ -1002,47 +1060,20 @@ function Details({ detail, of }: { detail: string; of?: string }) {
 function ProcessDialog({
   processing,
   onClose,
-  onQueued,
+  busy,
+  banner,
+  onSend,
 }: {
   processing: Processing;
   onClose: () => void;
-  onQueued: (r: ComplianceQueued, p: Processing) => void;
+  // the send is the view's (a dialog left and opened again shows it under
+  // way): its busy flag, the failure in the dialog and the button's action
+  busy: boolean;
+  banner: ReactNode;
+  onSend: () => void;
 }) {
-  const gql = useGql();
-  const [busy, setBusy] = useState(false);
-  // a failed send leaves the dialog open, its failure in it
-  const outcome = useOutcome(true);
   const label = processLabel(processing.scope.titles);
   const facts = confirmFacts(processing.scope);
-
-  async function submit() {
-    setBusy(true);
-    let sent = false;
-    try {
-      const r = processing.matching
-        ? (
-            await gql<{ queueReworkMatching: ComplianceQueued }>(QUEUE_MATCHING, {
-              ...filterVariables(processing.matching),
-              expected: processing.scope.titles,
-              fingerprint: processing.fingerprint,
-            })
-          ).queueReworkMatching
-        : (await gql<{ queueRework: ComplianceQueued }>(QUEUE_ITEMS, { items: processing.items })).queueRework;
-      // nothing queued: the dialog stays open, the reason in it
-      const refused = queueFailure(r, processing.scope.titles, !!processing.matching);
-      if (refused) {
-        outcome.show(false, refused.text, refused.details);
-        return;
-      }
-      sent = true;
-      onQueued(r, processing);
-    } catch (e) {
-      outcome.fail(e, couldnt('queue', processing.scope.titles === 1 ? 'the title' : 'the titles'));
-    } finally {
-      // a sent dialog closes with its view: nothing to set
-      if (!sent) setBusy(false);
-    }
-  }
 
   return (
     <Modal
@@ -1059,7 +1090,7 @@ function ProcessDialog({
             size="sm"
             leading={<FileVideo size={13} />}
             loading={busy}
-            onClick={() => void submit()}
+            onClick={onSend}
           >
             {label}
           </Button>
@@ -1067,7 +1098,7 @@ function ProcessDialog({
       }
     >
       <div className="kat__form">
-        {outcome.banner}
+        {banner}
         <p className="kat__confirm-body">{confirmBody(processing.scope.titles, processing.settings)}</p>
         {facts.length > 0 && (
           <dl className="kat__kv kat__confirm-facts">

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attempt, causeFacts, couldntLoad, failedAs, reasonOf, shownOf, submit, type Sink } from './outcome.ts';
+import { attempt, causeFacts, couldntLoad, failedAs, reasonOf, shownOf, sinkFor, submit, type Sink } from './outcome.ts';
+import { REASONS } from './words.ts';
 
 test('what an action did is a toast; what it couldn’t do a banner', () => {
   assert.deepEqual(shownOf(true, 'Scan started'), { toast: 'Scan started', banner: null });
@@ -65,8 +66,73 @@ function sink(): Sink & { log: string[] } {
     clear: () => log.push('clear'),
     show: (done, text, details) => log.push(`show ${done} ${text} ${details ?? '-'}`),
     fail: (e, asked) => log.push(`fail ${e instanceof Error ? e.message : String(e)} ${asked ?? '-'}`),
+    partly: (text, facts) => log.push(`partly ${text} ${facts.map((f) => `${f.name}=${f.value}`).join(',')}`),
   };
 }
+
+test('the one classifier: a status or an error kind is one term, for every term of the fixed list and one unknown', () => {
+  const gqlOld = new Error('Cannot query field "libraryCompliance" on type "Query".');
+  const table: [string, unknown, string][] = [
+    ['502', 'katalog-manager 502', REASONS.problem],
+    ['500', new Error('katalog-manager 500'), REASONS.problem],
+    ['429', 'katalog-manager 429', REASONS.busy],
+    ['408', 'katalog-manager 408', REASONS.unreachable],
+    ['a fetch with no answer (TypeError)', new TypeError('Failed to fetch'), REASONS.unreachable],
+    ['a network error as text', 'NetworkError when attempting to fetch resource.', REASONS.unreachable],
+    ['400', 'katalog-manager 400', REASONS.rejected],
+    ['a query the server does not take', new Error('Cannot query field "x" on type "Y".'), REASONS.rejected],
+    ['403', 'katalog-manager 403', REASONS.notAllowed],
+    ['404', new Error('katalog-manager 404'), REASONS.notFound],
+    ['a schema the server does not know', gqlOld, REASONS.tooOld],
+    ['a type it does not know', 'Unknown type "ComplianceKind".', REASONS.tooOld],
+    ['unknown: any other words', 'pq: connection refused', REASONS.problem],
+    ['unknown: an empty message', '', REASONS.problem],
+  ];
+  for (const [what, input, term] of table) assert.equal(reasonOf(input).reason, term, what);
+  // every term of the list but one is reached from a status or an error kind;
+  // "titles changed" is the queue's own answer (refusedBanner)
+  const reached = new Set(table.map((r) => r[2]));
+  for (const t of Object.values(REASONS)) if (t !== REASONS.changed) assert.ok(reached.has(t), t);
+  // the server's words stay for details; a too-old server's say whose they are
+  assert.equal(reasonOf(gqlOld).details, `katalog-manager: ${gqlOld.message}`);
+  assert.equal(reasonOf('katalog-manager 404').details, 'HTTP 404');
+  assert.equal(reasonOf('katalog-manager 403').allowed, false);
+  assert.equal(reasonOf(new TypeError('x')).allowed, true);
+});
+
+test('where a dialog’s failure is shown: in the dialog while it is open, on the page once it has been left', () => {
+  const dialog = sink();
+  const page = sink();
+  assert.equal(sinkFor(true, dialog, page), dialog);
+  assert.equal(sinkFor(false, dialog, page), page);
+});
+
+test('a send done in part is the page’s warning with its counts, the dialog closed, whether the dialog is open or left', async () => {
+  for (const isOpen of [true, false]) {
+    const dialog = sink();
+    const page = sink();
+    let closed = 0;
+    const answer = { done: true, text: '', partly: { text: 'retry partly sent', facts: [{ name: 'retried', value: '7' }, { name: 'not sent', value: '2' }] } };
+    assert.equal(await submit(dialog, 'couldn’t retry the failed steps', async () => answer, () => closed++, { open: () => isOpen, page }), true);
+    assert.equal(closed, 1);
+    assert.deepEqual(page.log, ['partly retry partly sent retried=7,not sent=2']);
+    assert.deepEqual(dialog.log, ['clear', 'clear']);
+  }
+});
+
+test('a done answer with no words is no toast', async () => {
+  const s = sink();
+  assert.equal(await attempt(s, 'couldn’t queue the title', async () => ({ done: true, text: '' })), true);
+  assert.deepEqual(s.log, ['clear']);
+});
+
+test('a send done after the dialog was left is a toast, and the page’s older banner is cleared', async () => {
+  const dialog = sink();
+  const page = sink();
+  await submit(dialog, 'couldn’t save', async () => ({ done: true, text: 'saved' }), () => {}, { open: () => false, page });
+  assert.deepEqual(dialog.log, ['clear', 'show true saved -']);
+  assert.deepEqual(page.log, ['clear']);
+});
 
 test('an action that was done is a toast with its words', async () => {
   const s = sink();

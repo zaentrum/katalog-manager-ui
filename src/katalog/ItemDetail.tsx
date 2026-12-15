@@ -33,9 +33,9 @@ import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } fro
 import { canReencode, reencodeExplainer, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
 import { TrackLanguages } from './TrackLanguages';
 import { useOutcome } from './useOutcome';
-import type { Away } from './outcome';
+import { sinkFor, type Away } from './outcome';
 import { CouldntLoad, Loading } from './States';
-import { PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { NOT_IN_CATALOG, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 
 interface Step {
@@ -283,7 +283,7 @@ function ItemPage({ id }: { id: string }) {
       setDelOpen(false);
       nav('/', { replace: true, state: { deleted: deletionNotice(item.title, asked, d.deleteItem) } });
     } catch (e) {
-      (openNow.current.delete ? deleteOut : outcome).fail(e, couldnt('delete', THE_TITLE));
+      sinkFor(openNow.current.delete, deleteOut.sink, outcome.sink).fail(e, couldnt('delete', THE_TITLE));
       setBusy(null);
     }
   }
@@ -301,7 +301,7 @@ function ItemPage({ id }: { id: string }) {
       const how = reencodeOutcome(d.reencodeItem);
       if (how === 'none') {
         // the dialog left meanwhile: the failure is the page's
-        (openNow.current.reencode ? reencodeOut : outcome).show(false, couldnt('re-encode', THE_TITLE), d.reencodeItem.message || null);
+        sinkFor(openNow.current.reencode, reencodeOut.sink, outcome.sink).show(false, couldnt('re-encode', THE_TITLE), d.reencodeItem.message || null);
         return;
       }
       setReOpen(false);
@@ -309,7 +309,7 @@ function ItemPage({ id }: { id: string }) {
       else outcome.show(true, TOASTS.reencoding);
       refetch();
     } catch (e) {
-      (openNow.current.reencode ? reencodeOut : outcome).fail(e, couldnt('re-encode', THE_TITLE));
+      sinkFor(openNow.current.reencode, reencodeOut.sink, outcome.sink).fail(e, couldnt('re-encode', THE_TITLE));
     } finally {
       setBusy(null);
     }
@@ -322,7 +322,7 @@ function ItemPage({ id }: { id: string }) {
       <EmptyState
         illustration="unknown"
         size="lg"
-        title="this title isn’t in the catalog anymore"
+        title={NOT_IN_CATALOG}
         actions={
           <Button size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(backToList(loc.state))}>
             back
@@ -663,7 +663,7 @@ function ItemPage({ id }: { id: string }) {
         {tab === 'episodes' && item.type === 'series' && <SeriesStructure seriesId={item.id} from={{ id: item.id, title: item.title }} />}
         {tab === 'steps' && <StepTimeline itemId={item.id} />}
         {tab === 'assets' && <AssetsTab assets={item.assets} />}
-        {tab === 'tracks' && hasTracks(item.type) && <TrackLanguages itemId={item.id} />}
+        {tab === 'tracks' && hasTracks(item.type) && <TrackLanguages itemId={item.id} page={outcome.sink} />}
         {tab === 'media' && <SegmentsTab segments={item.segments} />}
         {tab === 'chapters' && <ChaptersTab chapters={item.chapters} />}
         {tab === 'trailers' && <TrailersTab trailers={item.trailerLinks} />}

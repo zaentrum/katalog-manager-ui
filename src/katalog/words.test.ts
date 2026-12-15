@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, PERSON_GONE, REASONS, RETRIES_UNAVAILABLE, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
+import { FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, NOT_IN_CATALOG, RUNNING_STEPS, REASONS, RETRIES_UNAVAILABLE, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
 
 test('a toast is one or two words, lower case, no dash and no sentence', () => {
   for (const w of Object.values(TOASTS)) {
@@ -12,16 +12,18 @@ test('a toast is one or two words, lower case, no dash and no sentence', () => {
 
 test('a reason is one term of a fixed list: lower case, no sentence, each different', () => {
   const terms = Object.values(REASONS);
-  assert.deepEqual(terms, ['server not reachable', 'server busy', 'server problem', 'rejected', 'not allowed', 'not found', 'server too old']);
+  assert.deepEqual(terms, ['server not reachable', 'server busy', 'server problem', 'rejected', 'not allowed', 'not found', 'server too old', 'titles changed']);
   for (const t of terms) assert.match(t, /^[a-z]+( [a-z]+){0,2}$/, t);
   assert.equal(terms.length, new Set(terms).size);
 });
 
 test('the words of a banner that is not an action’s own are short, lower case and without a full stop', () => {
-  for (const w of [PARTLY_REENCODED, PARTLY_RETRIED, STALE_LIST, PERSON_GONE, NOT_A_CODE, RETRIES_UNAVAILABLE]) {
+  for (const w of [PARTLY_REENCODED, PARTLY_RETRIED, STALE_LIST, NOT_IN_CATALOG, NOT_A_CODE, RETRIES_UNAVAILABLE, RUNNING_STEPS.name, RUNNING_STEPS.value]) {
     assert.match(w, /^[a-z’ -]+$/, w);
     assert.doesNotMatch(w, /[.;:]| · /, w);
   }
+  // a title and a person gone from the catalog are one short term, not a sentence
+  assert.equal(NOT_IN_CATALOG, 'not in catalog');
   assert.deepEqual(Object.values(FAILURE_FACTS), ['cause', 'details', 'loaded']);
 });
 

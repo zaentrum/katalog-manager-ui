@@ -49,15 +49,28 @@ test('a re-encode is started, partly started or not started; the counts are name
   assert.equal(reencodeOutcome(result({ titles: 4, reencoded: 3, notSent: 1 })), 'partly');
   assert.equal(reencodeOutcome(result({ titles: 4, busy: 4 })), 'none');
   assert.equal(reencodeOutcome(result({ titles: 0 })), 'none');
-  assert.deepEqual(reencodeFacts(result({ titles: 4, reencoded: 3, busy: 1 })), [
+  assert.deepEqual(reencodeFacts(result({ titles: 4, reencoded: 3, busy: 1, message: '' })), [
     { name: 'started', value: '3' },
     { name: 'busy', value: '1' },
     { name: 'not sent', value: '0' },
   ]);
   // a series re-encode counts its episodes: each as the page's language writes it
-  assert.deepEqual(reencodeFacts(result({ titles: 2500, reencoded: 1200, busy: 1000, notSent: 300 }), 'de'), [
+  assert.deepEqual(reencodeFacts(result({ titles: 2500, reencoded: 1200, busy: 1000, notSent: 300, message: '' }), 'de'), [
     { name: 'started', value: '1.200' },
     { name: 'busy', value: '1.000' },
     { name: 'not sent', value: '300' },
   ]);
+});
+
+test('a re-encode started in part carries the server’s words as the fact details, only where there are some', () => {
+  const partly = result({ titles: 4, reencoded: 3, notSent: 1, message: 'one event could not be sent' });
+  assert.deepEqual(reencodeFacts(partly), [
+    { name: 'started', value: '3' },
+    { name: 'busy', value: '0' },
+    { name: 'not sent', value: '1' },
+    { name: 'details', value: 'one event could not be sent' },
+  ]);
+  for (const message of ['', '   ']) {
+    assert.deepEqual(reencodeFacts({ ...partly, message }).map((f) => f.name), ['started', 'busy', 'not sent'], JSON.stringify(message));
+  }
 });

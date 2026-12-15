@@ -5,7 +5,7 @@
 // dismissed; a view that couldn't load says so in the design system's empty
 // state, with the reason by its cause. Pure, so npm test runs it under node.
 
-import { FAILURE_FACTS, REASONS, couldnt, type Reason } from './words.ts';
+import { FAILURE_FACTS, REASONS, couldnt, type Answer, type Reason } from './words.ts';
 
 export interface Problem {
   // a few fixed words: what could not be done
@@ -36,18 +36,25 @@ export interface Sink {
   show: (done: boolean, text: string, details?: string | null) => void;
   fail: (e: unknown, asked?: string | null) => void;
   clear: () => void;
+  // an action done in part: the warning banner, its counts under details
+  partly?: (text: string, facts: readonly { name: string; value: string }[]) => void;
 }
 
 // attempt runs an action and says where it stands, the one way for every
-// view: a done answer is a toast; an answer that isn't done, or an action
-// that threw, is the banner with the sentence asked ("couldn’t retry
+// view: a done answer is a toast (none where its text is empty, and a
+// warning banner where it was done in part); an answer that isn't done, or an
+// action that threw, is the banner with the sentence asked ("couldn’t retry
 // Transcode") and the server's words under details. True where it was done.
-export async function attempt(sink: Sink, asked: string, run: () => Promise<{ done: boolean; text: string; details?: string | null }>): Promise<boolean> {
+export async function attempt(sink: Sink, asked: string, run: () => Promise<Answer>): Promise<boolean> {
   sink.clear();
   try {
     const a = await run();
-    if (a.done) sink.show(true, a.text);
-    else sink.show(false, asked, a.details ?? null);
+    if (a.done) {
+      if (a.partly) {
+        if (sink.partly) sink.partly(a.partly.text, a.partly.facts);
+        else sink.show(false, a.partly.text);
+      } else if (a.text) sink.show(true, a.text);
+    } else sink.show(false, asked, a.details ?? null);
     return a.done;
   } catch (e) {
     sink.fail(e, asked);
@@ -63,20 +70,41 @@ export interface Away {
   page: Sink;
 }
 
+// sinkFor is where a dialog's failure is shown: in the dialog while it is
+// open, on the page once it has been left. The one choice, for every dialog.
+export function sinkFor(open: boolean, dialog: Sink, page: Sink): Sink {
+  return open ? dialog : page;
+}
+
 // submit runs a dialog's send with attempt, and calls close only where it was
 // done: a failed send leaves the dialog open, every field as typed, and its
 // banner is the dialog's own (or the page's, where the dialog was left
-// meanwhile: away). True where it was done.
+// meanwhile: away). A send done in part is the page's warning, the dialog
+// closed. True where it was done.
 export async function submit(
   sink: Sink,
   asked: string,
-  run: () => Promise<{ done: boolean; text: string; details?: string | null }>,
+  run: () => Promise<Answer>,
   close: () => void,
   away?: Away,
 ): Promise<boolean> {
-  const where = (): Sink => (away && !away.open() ? away.page : sink);
+  const where = (): Sink => (away ? sinkFor(away.open(), sink, away.page) : sink);
   const routed: Sink = away
-    ? { clear: () => sink.clear(), show: (d, t, x) => (d ? sink : where()).show(d, t, x), fail: (e, a) => where().fail(e, a) }
+    ? {
+        clear: () => sink.clear(),
+        show: (d, t, x) => {
+          if (d) {
+            sink.show(d, t, x);
+            away.page.clear();
+          } else where().show(d, t, x);
+        },
+        fail: (e, a) => where().fail(e, a),
+        partly: (t, f) => {
+          sink.clear();
+          if (away.page.partly) away.page.partly(t, f);
+          else away.page.show(false, t);
+        },
+      }
     : sink;
   const done = await attempt(routed, asked, run);
   if (done) close();
@@ -98,11 +126,27 @@ export function failedAs(asked: string | null, e: unknown): Problem {
   return asked ? { text: asked, details: null, facts: causeFacts(said) } : { text: said, details: null };
 }
 
+/** True when katalog-manager does not know the report: an older one answers
+ *  that the query (or its types) is no field (graph-gophers' validation
+ *  errors). */
+export function notCheckedHere(error: string | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    /Cannot query field "(libraryCompliance|pipelineRules|queueRework|queueReworkMatching|refreshCompliance)" on type "(Query|Mutation)"/.test(error) ||
+    /Unknown type "Compliance(Kind|Rule)"/.test(error)
+  );
+}
+
 // reasonOf is why a read or an action failed, by its cause: one term of
 // REASONS (no answer, the server's problem, a busy server, a request it
-// didn't take, not allowed, not found), and the server's own words for
-// details.
-export function reasonOf(message: string): { reason: Reason; details: string; allowed: boolean } {
+// didn't take, not allowed, not found, a server that doesn't know the
+// schema), and the server's own words for details. It is the one
+// classifier of every read and action; it takes the error or its message.
+export function reasonOf(from: unknown): { reason: Reason; details: string; allowed: boolean } {
+  const message = typeof from === 'string' ? from : failureText(from);
+  // a fetch that got no answer is a TypeError
+  if (from instanceof TypeError) return { reason: REASONS.unreachable, details: message, allowed: true };
+  if (notCheckedHere(message)) return { reason: REASONS.tooOld, details: `katalog-manager: ${message}`, allowed: true };
   const http = /^katalog-manager (\d{3})$/.exec(message.trim());
   if (http) {
     const status = Number(http[1]);

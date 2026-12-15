@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fmtTime } from './status.ts';
+import { reasonOf } from './outcome.ts';
 import {
   CLEARED_FILTER,
   DEFAULT_FILTER,
@@ -80,6 +81,7 @@ import {
   PROCESS_WORDS,
   sizeText,
   queueFailure,
+  refusedBanner,
   staleFacts,
   summaryNote,
   tableSort,
@@ -945,8 +947,8 @@ test('a list that couldn’t load says why, by the HTTP status, the reason only'
   assert.equal(why(new Error('katalog-manager 429')), 'server busy');
   assert.equal(why(new Error('katalog-manager 500')), 'server problem');
   assert.equal(why(new Error('katalog-manager 502')), 'server problem');
-  // a 404 on a list: the app and the server don't match
-  assert.equal(why(new Error('katalog-manager 404')), 'rejected');
+  // a 404 is "not found" here as everywhere: one classifier
+  assert.equal(why(new Error('katalog-manager 404')), 'not found');
   assert.equal(why(new Error('katalog-manager 400')), 'rejected');
   assert.deepEqual(loadFailure(new Error('katalog-manager 403')), { title: 'you don’t have access to this', reason: '', retry: false, detail: 'HTTP 403' });
   assert.equal(loadFailure(new Error('katalog-manager 502')).detail, 'HTTP 502');
@@ -956,6 +958,29 @@ test('a list that couldn’t load says why, by the HTTP status, the reason only'
   assert.equal(why(gqlError('pq: connection refused')), 'server problem');
   assert.equal(loadFailure(gqlError('pq: connection refused')).detail, 'pq: connection refused');
   assert.equal(why('something else'), 'server problem');
+});
+
+test('a list that couldn’t load has the cause reasonOf gives every other failure, and a server too old cannot be tried again', () => {
+  const inputs: unknown[] = [
+    new Error('katalog-manager 502'),
+    new Error('katalog-manager 429'),
+    new Error('katalog-manager 408'),
+    new TypeError('Failed to fetch'),
+    new Error('katalog-manager 400'),
+    new Error('katalog-manager 404'),
+    gqlError('Cannot query field "matching" on type "ComplianceReport".'),
+    gqlError('Cannot query field "libraryCompliance" on type "Query".'),
+    gqlError('pq: connection refused'),
+    'something else',
+  ];
+  for (const e of inputs) {
+    const why = loadFailure(e);
+    assert.equal(why.reason, reasonOf(e).reason, String(e));
+    assert.equal(why.detail, reasonOf(e).details, String(e));
+    assert.equal(why.retry, reasonOf(e).reason !== 'server too old', String(e));
+  }
+  // an older server's schema: also where the error is no GqlError
+  assert.equal(loadFailure(new Error('Unknown type "ComplianceRule".')).reason, 'server too old');
 });
 
 test('a refresh that failed says when the list on the screen was loaded, as a date, with the cause as a term', () => {
@@ -970,6 +995,23 @@ test('a refresh that failed says when the list on the screen was loaded, as a da
   // no time known: no fact of it
   assert.deepEqual(staleFacts(null, new TypeError('Failed to fetch')).map((f) => f.name), ['cause', 'details']);
   assert.equal(staleFacts(null, new TypeError('Failed to fetch'))[0].value, 'server not reachable');
+  // the server refused the admin: the cause is "not allowed", never empty
+  assert.deepEqual(staleFacts(null, new Error('katalog-manager 403')), [
+    { name: 'cause', value: 'not allowed' },
+    { name: 'details', value: 'HTTP 403' },
+  ]);
+});
+
+test('a request for every match refused, as the matches changed, is a banner with a cause and the server’s words under details', () => {
+  assert.deepEqual(refusedBanner(result({ notQueuedText: 'Nothing was queued: the matching titles changed, from 20 to 19.' })), {
+    text: 'couldn’t queue the titles',
+    facts: [
+      { name: 'cause', value: 'titles changed' },
+      { name: 'details', value: 'Nothing was queued: the matching titles changed, from 20 to 19.' },
+    ],
+  });
+  // no words from the server: the cause alone
+  assert.deepEqual(refusedBanner(result({})).facts, [{ name: 'cause', value: 'titles changed' }]);
 });
 
 test('nothing queued is the dialog’s failure, with katalog-manager’s reason under details; a toast or a banner of the page otherwise', () => {
