@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   STEP_ORDER,
-  ago,
   attemptsText,
+  retryAllDialogFacts,
+  retryAllFacts,
+  retryAllOutcome,
   canRetry,
   adminViewHref,
   catalogItemHref,
@@ -25,8 +27,6 @@ import {
   type EpisodeRow,
 } from './processing.ts';
 
-const NOW = Date.parse('2026-10-04T12:00:00Z');
-const at = (sec: number) => new Date(NOW + sec * 1000).toISOString();
 
 test('every step has a short label, and an unknown one keeps its name', () => {
   assert.deepEqual(
@@ -53,14 +53,7 @@ test('only a failed step is offered a retry', () => {
   assert.equal(canRetry({ status: 'failed' }), true);
 });
 
-test('times read short, before and after now', () => {
-  assert.equal(ago(at(-2), NOW), 'just now');
-  assert.equal(ago(at(-45), NOW), '45s ago');
-  assert.equal(ago(at(-180), NOW), '3m ago');
-  assert.equal(ago(at(-(2 * 3600 + 5 * 60)), NOW), '2h 5m ago');
-  assert.equal(ago(at(-3 * 86400 - 3600), NOW), '3d 1h ago');
-  assert.equal(ago(null, NOW), '');
-  assert.equal(ago('not a time', NOW), '');
+test('a timeout reads in its largest unit', () => {
   assert.equal(timeoutText(900), '15 min');
   assert.equal(timeoutText(7200), '2 h');
   assert.equal(timeoutText(5400), '90 min');
@@ -70,6 +63,9 @@ test('attempts read of the policy’s when it is known', () => {
   assert.equal(attemptsText(2, 3), '2 of 3');
   assert.equal(attemptsText(2, null), '2');
   assert.equal(attemptsText(0), '0');
+  // each count as the page's language writes it
+  assert.equal(attemptsText(1200, 1500, 'de'), '1.200 of 1.500');
+  assert.equal(attemptsText(1200, null, 'de'), '1.200');
 });
 
 test('a failed step’s item reads with its series and place', () => {
@@ -175,13 +171,15 @@ test('a series’ episodes come in seasons, numbered first, then specials, then 
     { name: 'done', value: '1' },
     { name: 'failed', value: '1' },
     { name: 'in progress', value: '2' },
+    { name: 'other', value: '0' },
   ]);
-  // none failed, none done: "0", not left out
+  // none failed, none done, one unknown: "0", not left out
   assert.deepEqual(seasonFacts(seasons[3]), [
     { name: 'episodes', value: '1' },
     { name: 'done', value: '0' },
     { name: 'failed', value: '0' },
-    { name: 'in progress', value: '1' },
+    { name: 'in progress', value: '0' },
+    { name: 'other', value: '1' },
   ]);
   assert.equal(episodeState(ep('a', 1, 1, null)), 'unknown');
   // a failure in part is a failure
@@ -189,24 +187,51 @@ test('a series’ episodes come in seasons, numbered first, then specials, then 
   assert.deepEqual(seasonsOf([]), []);
 });
 
-test('a season’s done, failed and in progress add up to its episodes, each episode in exactly one', () => {
-  const states = ['complete', 'failed', 'partial_failure', 'processing', 'queued', 'pending', 'not_applicable', null, 'complete', 'complete'];
-  // every prefix of the mix, so no state can fall out of the three or be counted twice
+test('a season’s done, failed, in progress and other add up to its episodes, each episode in exactly one', () => {
+  const states = ['complete', 'failed', 'partial_failure', 'processing', 'queued', 'pending', 'not_applicable', null, 'complete', 'complete', 'half_done'];
+  // every prefix of the mix, so no state can fall out of the four or be counted twice
   for (let n = 1; n <= states.length; n++) {
     const season = seasonsOf(states.slice(0, n).map((st, i) => ep(`e${i}`, 1, i + 1, st)))[0];
-    const [episodes, done, failed, running] = seasonFacts(season).map((f) => Number(f.value));
+    const [episodes, done, failed, running, other] = seasonFacts(season).map((f) => Number(f.value));
     assert.equal(episodes, n);
-    assert.equal(done + failed + running, episodes, states.slice(0, n).join());
+    assert.equal(done + failed + running + other, episodes, states.slice(0, n).join());
   }
   const all = seasonsOf(states.map((st, i) => ep(`e${i}`, 1, i + 1, st)))[0];
-  // done is complete alone: a not applicable one is not done, it is in progress
-  assert.deepEqual(seasonFacts(all).map((f) => f.name), ['episodes', 'done', 'failed', 'in progress']);
-  assert.deepEqual(seasonFacts(all).map((f) => f.value), ['10', '3', '2', '5']);
+  assert.deepEqual(seasonFacts(all).map((f) => f.name), ['episodes', 'done', 'failed', 'in progress', 'other']);
+  // done: 3 complete; failed: failed and partial failure; in progress: processing, queued, pending;
+  // other: not applicable, unknown and a state the console doesn't name
+  assert.deepEqual(seasonFacts(all).map((f) => f.value), ['11', '3', '2', '3', '3']);
+  // a not applicable episode is not in progress: nothing is under way for it
   const na = seasonsOf([ep('a', 1, 1, 'not_applicable'), ep('b', 1, 2, 'not_applicable')])[0];
-  assert.deepEqual(seasonFacts(na).map((f) => f.value), ['2', '0', '0', '2']);
+  assert.deepEqual(seasonFacts(na).map((f) => f.value), ['2', '0', '0', '0', '2']);
+  const waiting = seasonsOf([ep('a', 1, 1, 'pending'), ep('b', 1, 2, 'queued'), ep('c', 1, 3, 'processing')])[0];
+  assert.deepEqual(seasonFacts(waiting).map((f) => f.value), ['3', '0', '0', '3', '0']);
   // a season of a thousand and more writes its counts as the language does
   const big = seasonsOf(Array.from({ length: 1200 }, (_, i) => ep(`e${i}`, 1, i + 1, 'complete')))[0];
-  assert.deepEqual(seasonFacts(big).map((f) => f.value), ['1,200', '1,200', '0', '0']);
+  assert.deepEqual(seasonFacts(big).map((f) => f.value), ['1,200', '1,200', '0', '0', '0']);
+});
+
+test('a retry of every failed step: sent, sent in part, or none; the counts as facts, a zero as 0', () => {
+  assert.equal(retryAllOutcome({ retried: 9, notSent: 0 }), 'sent');
+  assert.equal(retryAllOutcome({ retried: 7, notSent: 2 }), 'partly');
+  assert.equal(retryAllOutcome({ retried: 0, notSent: 9 }), 'none');
+  assert.equal(retryAllOutcome({ retried: 0, notSent: 0 }), 'none');
+  assert.deepEqual(retryAllFacts({ retried: 7, notSent: 2 }), [
+    { name: 'retried', value: '7' },
+    { name: 'not sent', value: '2' },
+  ]);
+  assert.deepEqual(retryAllFacts({ retried: 1200, notSent: 0 }), [
+    { name: 'retried', value: '1,200' },
+    { name: 'not sent', value: '0' },
+  ]);
+});
+
+test('the retry-all dialog says its facts, the step only where the view is narrowed to one', () => {
+  assert.deepEqual(retryAllDialogFacts(9, null), [{ name: 'failed steps', value: '9' }]);
+  assert.deepEqual(retryAllDialogFacts(1234, 'transcode'), [
+    { name: 'step', value: 'transcode' },
+    { name: 'failed steps', value: '1,234' },
+  ]);
 });
 
 test('a series’ facts: its episodes and its seasons', () => {

@@ -1,36 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, EmptyState, Facts, Heading, Status, Table, Text } from '@nalet/design-system';
+import { Button, EmptyState, Facts, Heading, Table, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
-import { RotateCcw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGql } from '../lib/gql';
-import { BASE_NOSLASH } from '../lib/basepath';
-import { fmtTime } from './status';
-import { attemptsText, catalogItemHref, failedTitle, stepLabel } from './processing';
+import { stepLabel } from './processing';
 import { checkFacts, type ComplianceSummary } from './compliance';
 import { fmtCount } from './numbers';
-import { latestFailed, nothingToFix, retryLabel, retryTerm, ruleRows, rulesHandOver, type RuleRow } from './attention';
+import { latestFailed, nothingToFix, ruleRows, rulesHandOver, type RuleRow } from './attention';
 import { useRereadCounts } from './KatalogLayout';
 import { CouldntLoad, Loading, ReadFailed } from './States';
+import { FailedStepsTable, type FailedStep } from './FailedSteps';
 import { failureText } from './outcome';
 import { useOutcome } from './useOutcome';
 import { couldnt, retryAnswer } from './words';
-
-interface FailedStep {
-  itemId: string;
-  itemTitle: string;
-  itemType: string;
-  seriesTitle: string | null;
-  seasonNumber: number | null;
-  episodeNumber: number | null;
-  step: string;
-  failures: number;
-  lastError: string | null;
-  failedAt: string | null;
-  nextRetryAt: string | null;
-  // a column's key only: the retry term is drawn from failures and nextRetryAt
-  retry?: undefined;
-}
 
 interface Failed {
   failed: FailedStep[];
@@ -157,54 +139,6 @@ export function NeedsAttention() {
     }
   }
 
-  const max = failed.data?.retry.maxAttempts;
-  const failedCols: TableColumn<FailedStep>[] = [
-    {
-      key: 'itemTitle',
-      header: 'title',
-      render: (r) => (
-        <a className="kat__rowlink" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
-          {failedTitle(r)}
-        </a>
-      ),
-    },
-    { key: 'step', header: 'step', render: (r) => stepLabel(r.step) },
-    { key: 'failures', header: 'attempts', align: 'right', render: (r) => <span className="kat__mono">{attemptsText(r.failures, max)}</span> },
-    {
-      key: 'lastError',
-      header: 'last error',
-      render: (r) =>
-        r.lastError ? (
-          <span className="kat__err kat__clip" title={r.lastError}>
-            {r.lastError}
-          </span>
-        ) : (
-          <span className="kat__muted">—</span>
-        ),
-    },
-    { key: 'failedAt', header: 'failed', render: (r) => <span className="kat__nowrap">{fmtTime(r.failedAt)}</span> },
-    { key: 'retry', header: 'retry', render: (r) => <Status {...retryTerm(r, max, now)} /> },
-    { key: 'nextRetryAt', header: 'next try', render: (r) => <span className="kat__nowrap">{fmtTime(r.nextRetryAt)}</span> },
-    {
-      key: 'itemId',
-      header: '',
-      align: 'right',
-      render: (r) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={retryLabel(r)}
-          leading={<RotateCcw size={13} />}
-          disabled={!failed.data?.retry.available}
-          loading={busy === `${r.itemId}/${r.step}`}
-          onClick={() => void retry(r)}
-        >
-          retry
-        </Button>
-      ),
-    },
-  ];
-
   const rows = rules.data ? ruleRows(rules.data.summary) : [];
   const ruleCols: TableColumn<RuleRow>[] = [
     {
@@ -228,12 +162,19 @@ export function NeedsAttention() {
         <h3 className="kat__h3">
           failed steps{failed.data && <span className="kat__count"> {fmtCount(failed.data.failedTotal)}</span>}
         </h3>
-        {failed.error && failed.data && <ReadFailed error={failureText(failed.error)} onRetry={failed.reload} />}
+        {failed.error && failed.data && <ReadFailed what="the failed steps" error={failureText(failed.error)} onRetry={failed.reload} />}
         {failed.error && !failed.data ? (
           <CouldntLoad what="the failed steps" error={failureText(failed.error)} onRetry={failed.reload} size="sm" headingLevel={4} />
         ) : failed.data && failed.data.failedTotal > 0 ? (
           <>
-            <Table columns={failedCols} rows={latestFailed(failed.data.failed)} rowKey={(r) => `${r.itemId}/${r.step}`} dense aria-label="failed steps" />
+            <FailedStepsTable
+              rows={latestFailed(failed.data.failed)}
+              maxAttempts={failed.data.retry.maxAttempts}
+              now={now}
+              canRetry={failed.data.retry.available}
+              busyKey={busy}
+              onRetry={(f) => void retry(f)}
+            />
             <Link className="kat__more-link" to="/processing">
               all in processing
             </Link>
@@ -247,7 +188,7 @@ export function NeedsAttention() {
         <h3 className="kat__h3">
           titles that break a rule{rules.data && <span className="kat__count"> {fmtCount(rules.data.matching.titles)}</span>}
         </h3>
-        {rules.error && rules.data && <ReadFailed error={failureText(rules.error)} onRetry={rules.reload} />}
+        {rules.error && rules.data && <ReadFailed what="the rules’ report" error={failureText(rules.error)} onRetry={rules.reload} />}
         {rules.error && !rules.data ? (
           <CouldntLoad what="the rules’ report" error={failureText(rules.error)} onRetry={rules.reload} size="sm" headingLevel={4} />
         ) : rules.data ? (

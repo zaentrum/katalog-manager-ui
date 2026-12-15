@@ -76,32 +76,33 @@ export function canRetry(s: { status: string }): boolean {
   return s.status === 'failed';
 }
 
-function span(ms: number): string {
-  const sec = Math.round(ms / 1000);
-  if (sec < 60) return `${sec}s`;
-  const min = Math.round(sec / 60);
-  if (min < 60) return `${min}m`;
-  const hr = Math.floor(min / 60);
-  const rest = min % 60;
-  if (hr < 24) return rest ? `${hr}h ${rest}m` : `${hr}h`;
-  const days = Math.floor(hr / 24);
-  return hr % 24 ? `${days}d ${hr % 24}h` : `${days}d`;
-}
-
-/** How long ago iso was, short: "just now", "3m ago", "2h 5m ago"; '' for
- *  none or a time that cannot be read. */
-export function ago(iso: string | null | undefined, now: number): string {
-  if (!iso) return '';
-  const t = Date.parse(iso);
-  if (isNaN(t)) return '';
-  const ms = now - t;
-  return ms < 5000 ? 'just now' : `${span(ms)} ago`;
-}
-
 /** A step's failures in a row, of the attempts the policy gives when known:
- *  "2 of 3", or "2". */
-export function attemptsText(failures: number, maxAttempts?: number | null): string {
-  return maxAttempts ? `${failures} of ${maxAttempts}` : String(failures);
+ *  "2 of 3", or "2"; each count as the page's language writes it. */
+export function attemptsText(failures: number, maxAttempts?: number | null, lang?: string): string {
+  return maxAttempts ? `${fmtCount(failures, lang)} of ${fmtCount(maxAttempts, lang)}` : fmtCount(failures, lang);
+}
+
+/** How a retry of every failed step went, by katalog-manager's counts: "sent"
+ *  where every step was, "partly" where some were and others not, "none"
+ *  where it sent none. */
+export function retryAllOutcome(r: { retried: number; notSent: number }): 'sent' | 'partly' | 'none' {
+  if (r.retried <= 0) return 'none';
+  return r.notSent > 0 ? 'partly' : 'sent';
+}
+
+/** The counts of a retry of every failed step, each a name and its value, a
+ *  zero as "0". */
+export function retryAllFacts(r: { retried: number; notSent: number }): FactItem[] {
+  return [
+    { name: 'retried', value: fmtCount(r.retried) },
+    { name: 'not sent', value: fmtCount(r.notSent) },
+  ];
+}
+
+/** What the retry-all dialog says, names and values: the failed steps it
+ *  sends again, and the step they are of where the view is narrowed to one. */
+export function retryAllDialogFacts(failed: number, step: string | null): FactItem[] {
+  return [...(step ? [{ name: 'step', value: stepLabel(step) }] : []), { name: 'failed steps', value: fmtCount(failed) }];
 }
 
 /** A failed step's item, as the processing tab names it: an episode with its
@@ -316,18 +317,25 @@ export function seasonsOf(episodes: readonly EpisodeRow[]): Season[] {
   return seasons;
 }
 
-/** A season's facts: its episodes, and in which of three groups each one
- *  is, every episode in exactly one: done (complete), failed (a failed one,
- *  or one failed in part), in progress (all the others: processing, queued,
- *  pending, not applicable, unknown). A zero is "0". */
+/** The episode states that are work under way or waiting: the season's
+ *  fact "in progress". */
+const IN_PROGRESS = ['pending', 'queued', 'processing'] as const;
+
+/** A season's facts: its episodes, and in which of four groups each one is,
+ *  every episode in exactly one: done (complete), failed (a failed one, or
+ *  one failed in part), in progress (pending, queued, processing) and other
+ *  (not applicable, unknown, and any state not named here), so the four add
+ *  up to the episodes. A zero is "0". */
 export function seasonFacts(s: Season): FactItem[] {
   const done = s.states.complete ?? 0;
   const failed = (s.states.failed ?? 0) + (s.states.partial_failure ?? 0);
+  const running = IN_PROGRESS.reduce((n, st) => n + (s.states[st] ?? 0), 0);
   return [
     { name: 'episodes', value: fmtCount(s.episodes.length) },
     { name: 'done', value: fmtCount(done) },
     { name: 'failed', value: fmtCount(failed) },
-    { name: 'in progress', value: fmtCount(s.episodes.length - done - failed) },
+    { name: 'in progress', value: fmtCount(running) },
+    { name: 'other', value: fmtCount(s.episodes.length - done - failed - running) },
   ];
 }
 

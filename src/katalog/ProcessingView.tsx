@@ -1,24 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banner, Button, DataTable, Facts, Field, Modal, Select, Spinner, Status, Text, Toolbar } from '@nalet/design-system';
+import { Banner, Button, DataTable, Facts, Field, Modal, Select, Spinner, Text, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
-import { BASE_NOSLASH } from '../lib/basepath';
-import { Time } from './Time';
 import { fmtCount } from './numbers';
 import { useRereadCounts } from './KatalogLayout';
 import { useOutcome } from './useOutcome';
 import { ReadFailed } from './States';
-import { EMPTY, RETRIES_UNAVAILABLE, couldnt, retryAnswer } from './words';
-import { retryLabel, retryTerm } from './attention';
+import { FailedStepsTable, type FailedStep } from './FailedSteps';
+import { EMPTY, PARTLY_RETRIED, RETRIES_UNAVAILABLE, TOASTS, couldnt, retryAnswer } from './words';
 import {
-  attemptsText,
-  catalogItemHref,
-  failedTitle,
+  retryAllDialogFacts,
+  retryAllFacts,
+  retryAllOutcome,
   retryFacts,
-  FAILED_POPIN,
   STEPS_POPIN,
   stepLabel,
   stepOptions,
@@ -27,21 +24,6 @@ import {
   type StepCounts,
 } from './processing';
 
-interface FailedStep {
-  itemId: string;
-  itemTitle: string;
-  itemType: string;
-  seriesTitle: string | null;
-  seasonNumber: number | null;
-  episodeNumber: number | null;
-  step: string;
-  failures: number;
-  lastError: string | null;
-  failedAt: string | null;
-  nextRetryAt: string | null;
-  // a column's key only: the retry term is drawn from failures and nextRetryAt
-  retry?: undefined;
-}
 interface RetryPolicy {
   available: boolean;
   automatic: boolean;
@@ -88,7 +70,7 @@ export function ProcessingView() {
   );
   const outcome = useOutcome();
   // the retry-all dialog's own, so its failure shows inside it
-  const allOutcome = useOutcome();
+  const allOutcome = useOutcome(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -124,19 +106,25 @@ export function ProcessingView() {
 
   async function retryAll() {
     setBusy('all');
+    allOutcome.clear();
     try {
-      // the dialog closes only where every step was sent; else it stays, with the failure in it
-      await allOutcome.submit(
-        couldnt('retry', 'the failed steps'),
-        async () => {
-          const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
-          refetch();
-          return retryAnswer(d.retryFailed.notSent === 0, d.retryFailed.message);
-        },
-        () => setConfirmAll(false),
-      );
-      rereadCounts();
+      const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
+      refetch();
+      const how = retryAllOutcome(d.retryFailed);
+      if (how === 'none') {
+        // none sent: the dialog stays open, with the failure in it
+        allOutcome.show(false, couldnt('retry', 'the failed steps'), d.retryFailed.message || null);
+        return;
+      }
+      setConfirmAll(false);
+      outcome.clear();
+      // some sent and others not: the page's banner has the counts under details
+      if (how === 'partly') outcome.partly(PARTLY_RETRIED, retryAllFacts(d.retryFailed));
+      else outcome.show(true, TOASTS.retried);
+    } catch (e) {
+      allOutcome.fail(e, couldnt('retry', 'the failed steps'));
     } finally {
+      rereadCounts();
       setBusy(null);
     }
   }
@@ -170,55 +158,7 @@ export function ProcessingView() {
     { id: 'timeoutSeconds', header: 'timeout', align: 'right', importance: 'low', cell: (r) => <span className="kat__mono">{timeoutText(r.timeoutSeconds)}</span> },
   ];
 
-  const maxAttempts = o?.retry.maxAttempts;
-  // the columns that drop under the row's title as the table narrows: the
-  // least needed first (see FAILED_POPIN); the error is in the row's details
-  const failedCols: DataTableColumn<FailedStep>[] = [
-    {
-      id: 'itemTitle',
-      header: 'title',
-      importance: 'high',
-      cell: (r) => (
-        <a className="kat__rowlink kat__break" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
-          {failedTitle(r)}
-        </a>
-      ),
-    },
-    { id: 'step', header: 'step', importance: 'high', cell: (r) => stepLabel(r.step) },
-    {
-      id: 'failures',
-      header: 'attempts',
-      align: 'right',
-      importance: 'medium',
-      cell: (r) => <span className="kat__mono">{attemptsText(r.failures, maxAttempts)}</span>,
-    },
-    { id: 'failedAt', header: 'failed', importance: 'medium', cell: (r) => <Time iso={r.failedAt} /> },
-    // a column of its own, drawn from the step's failures and next try: no field of the row
-    { id: 'retry', header: 'retry', importance: 'low', cell: (r) => <Status {...retryTerm(r, maxAttempts, now)} /> },
-    { id: 'nextRetryAt', header: 'next try', importance: 'low', cell: (r) => <Time iso={r.nextRetryAt} /> },
-    {
-      id: 'action',
-      header: '',
-      align: 'right',
-      importance: 'high',
-      cell: (r) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={retryLabel(r)}
-          leading={<RotateCcw size={13} />}
-          disabled={!canRetry}
-          loading={busy === `${r.itemId}/${r.step}`}
-          onClick={() => void retryOne(r)}
-        >
-          retry
-        </Button>
-      ),
-    },
-  ];
-
   const total = o?.failedTotal ?? 0;
-  const of = step ? ` ${stepLabel(step)}` : '';
 
   return (
     <div className="kat__view">
@@ -253,7 +193,7 @@ export function ProcessingView() {
           </Banner>
         ))}
       {outcome.banner}
-      {error && <ReadFailed error={error} onRetry={refetch} />}
+      {error && <ReadFailed what="the steps" error={error} onRetry={refetch} />}
 
       {loading && !o ? (
         <div className="kat__state">
@@ -279,19 +219,13 @@ export function ProcessingView() {
               <Facts items={[{ name: 'shown', value: `${fmtCount(o.failed.length)} of ${fmtCount(total)}` }]} aria-label="shown" />
             )}
           </div>
-          <DataTable
-            columns={failedCols}
+          <FailedStepsTable
             rows={o.failed}
-            rowKey={(r) => `${r.itemId}/${r.step}`}
-            aria-label="failed steps"
-            popinBelow={FAILED_POPIN}
-            rowDetails={
-              o.failed.length > 0
-                ? (r) => <Facts items={[{ name: 'last error', value: r.lastError ? <span className="kat__err kat__break">{r.lastError}</span> : null }]} aria-label="details" />
-                : undefined
-            }
-            dense
-            empty={<Text variant="muted">{EMPTY.failed}</Text>}
+            maxAttempts={o.retry.maxAttempts}
+            now={now}
+            canRetry={canRetry}
+            busyKey={busy}
+            onRetry={(f) => void retryOne(f)}
           />
         </>
       ) : null}
@@ -300,7 +234,7 @@ export function ProcessingView() {
         <Modal
           open
           onClose={() => setConfirmAll(false)}
-          title="retry all failed"
+          title="retry failed steps"
           footer={
             <>
               <Button variant="ghost" size="sm" onClick={() => setConfirmAll(false)}>
@@ -314,10 +248,7 @@ export function ProcessingView() {
         >
           <div className="kat__form">
             {allOutcome.banner}
-            <Text variant="muted">
-              sends the {fmtCount(total)} failed{of.toLowerCase()} {total === 1 ? 'step' : 'steps'} to their workers again. each
-              starts a fresh run of attempts; a step a worker is still running is left alone.
-            </Text>
+            <Facts items={retryAllDialogFacts(total, step || null)} aria-label="retry failed steps" />
           </div>
         </Modal>
       )}
