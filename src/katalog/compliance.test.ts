@@ -30,7 +30,6 @@ import {
   findingText,
   fmtBitrate,
   fmtBytes,
-  fmtCount,
   hiddenCount,
   inQueue,
   inRuleOrder,
@@ -52,7 +51,7 @@ import {
   pickRule,
   pollMs,
   processLabel,
-  queueParts,
+  queueFacts,
   queuedToasts,
   RESULT_COLUMNS,
   resultsTable,
@@ -127,9 +126,7 @@ const row = (r: Partial<ComplianceRow>): ComplianceRow => ({
 });
 const breaking = (...rules: ComplianceFinding['rule'][]) => rules.map((rule) => ({ rule, text: 'x', measured: null, limit: null, detail: null }));
 
-test('counts carry thousands separators, and the titles of a kind are counted in their own words', () => {
-  assert.equal(fmtCount(2500), '2,500');
-  assert.equal(fmtCount(7), '7');
+test('the titles of a kind are counted in their own words', () => {
   assert.equal(titlesOf('MOVIE', 230), '230 movies');
   assert.equal(titlesOf('MOVIE', 1), '1 movie');
   assert.equal(titlesOf('EPISODE', 2), '2 episodes');
@@ -286,7 +283,8 @@ test('a row’s details: each finding’s words and technical part by its tag, w
   assert.deepEqual(rowDetails(row({ findings: [h264, size], queue: 'failed', queueDetail: 'ffmpeg exited 1' })), [
     { label: 'size > cap', text: 'The original is larger than the 16.1 GB the transcoder allows for a movie.', detail: null },
     { label: 'not HEVC', text: 'The video is H.264, and the transcoder makes every video HEVC.', detail: 'avc1.640028' },
-    { label: 'status', text: 'Processing failed.', detail: 'ffmpeg exited 1' },
+    { label: 'status', text: 'Processing failed.', detail: null },
+    { label: 'status detail', text: '', detail: 'ffmpeg exited 1' },
     { label: 'original audio', text: '7.1 TrueHD', detail: null },
   ]);
   // the queue's reason, the sentence under the status, is the status line's words
@@ -376,11 +374,24 @@ test('a title is in the queue while it is queued or sent', () => {
   for (const q of ['done', 'failed', null, undefined]) assert.equal(inQueue(q), false, String(q));
 });
 
-test('the queue in numbers and words, the counts there are', () => {
-  const parts = queueParts({ queued: 6, processing: 2, processed: 1234, failed: 1 });
-  assert.deepEqual(parts.map((p) => `${p.count} ${p.word}`), ['6 queued', '2 processing', '1 needs attention', '1,234 processed again']);
-  assert.deepEqual(parts.map((p) => p.state), ['information', 'information', 'warning', null]);
-  assert.deepEqual(queueParts({ queued: 0, processing: 0, processed: 0, failed: 0 }), []);
+test('the queue is four facts, each a name and its count; a zero is "0"', () => {
+  const facts = queueFacts({ queued: 6, processing: 2, processed: 1234, failed: 1 });
+  assert.deepEqual(facts.map((f) => `${f.name} ${f.count}`), ['queued 6', 'processing 2', 'needs attention 1', 'processed again 1,234']);
+  assert.deepEqual(facts.map((f) => f.state), ['information', 'information', 'warning', null]);
+  const none = queueFacts({ queued: 0, processing: 0, processed: 0, failed: 0 });
+  assert.deepEqual(none.map((f) => f.count), ['0', '0', '0', '0']);
+  assert.deepEqual(none.map((f) => f.state), [null, null, null, null]);
+});
+
+test('a row’s status is two facts: the queue’s reason, and its technical part apart', () => {
+  const lines = rowDetails(row({ findings: [], queue: 'failed', queueReason: 'The transcoder failed.', queueDetail: 'exit 1', originalAudio: null }));
+  assert.deepEqual(lines, [
+    { label: 'status', text: 'The transcoder failed.', detail: null },
+    { label: 'status detail', text: '', detail: 'exit 1' },
+  ]);
+  // a status with no technical part is one fact; no status, none
+  assert.equal(rowDetails(row({ findings: [], queue: 'queued', queueReason: 'It is waiting.', queueDetail: '  ', originalAudio: null })).length, 1);
+  assert.equal(rowDetails(row({ findings: [], queue: null, queueReason: 'x', queueDetail: 'y', originalAudio: null })).length, 0);
 });
 
 // ---- the selection

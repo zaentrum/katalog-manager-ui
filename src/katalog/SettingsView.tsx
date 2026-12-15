@@ -287,7 +287,7 @@ function SetSecret({ settingKey, onClose, onDone }: { settingKey: string; onClos
     >
       <div className="kat__form">
         {outcome.banner}
-        <Field label="value" hint="write-only: it is never shown again">
+        <Field label="value">
           <Input type="password" value={value} autoComplete="new-password" onChange={(e) => setValue(e.target.value)} />
         </Field>
       </div>
@@ -371,7 +371,7 @@ function EditSetting({
           <Input value={key} disabled={!isNew} onChange={(e) => setKey(e.target.value)} />
         </Field>
         {secret ? (
-          <Field label="value" hint="a secret: write-only, it is never shown again">
+          <Field label="value">
             <Input
               type="password"
               value={valueText}

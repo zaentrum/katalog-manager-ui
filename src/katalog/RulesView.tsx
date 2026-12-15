@@ -28,7 +28,8 @@ import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
 import { checkFinished, handedRules } from './attention';
 import { useRereadCounts } from './KatalogLayout';
-import { couldnt } from './words';
+import { EMPTY, couldnt } from './words';
+import { fmtCount } from './numbers';
 import { useOutcome } from './useOutcome';
 import {
   CLEARED_FILTER,
@@ -58,7 +59,6 @@ import {
   filterKey,
   filterVariables,
   fmtBitrate,
-  fmtCount,
   hiddenCount,
   RULE_ORDER,
   inRuleOrder,
@@ -75,7 +75,7 @@ import {
   pickRule,
   pollMs,
   processLabel,
-  queueParts,
+  queueFacts,
   resultsTable,
   rowControlNames,
   rowDetails,
@@ -605,7 +605,7 @@ export function RulesView() {
   const cols: DataTableColumn<ComplianceRow>[] = RESULT_COLUMNS.map((c) => ({ ...c, header: headers[c.id] ?? c.header, cell: cells[c.id] }));
   const table = resultsTable(sel, rows, order);
 
-  const parts = queueParts(report.queue);
+  const queue = queueFacts(report.queue);
   const summary = checkedSummary(report.summary);
   const note = summaryNote(summary, unestimated);
   const banners = [
@@ -668,17 +668,14 @@ export function RulesView() {
               {note}
             </p>
           )}
-          {parts.length > 0 && (
-            <p className="kat__queue">
-              <span className="kat__queue-label">queue</span>
-              {parts.map((p, i) => (
-                <Fragment key={p.word}>
-                  {i > 0 && <span className="kat__muted"> · </span>}
-                  <span className={p.state ? `kat__count--${p.state}` : undefined}>{p.count}</span> {p.word}
-                </Fragment>
-              ))}
-            </p>
-          )}
+          <Facts
+            className="kat__facts-row"
+            aria-label="queue"
+            items={queue.map((f) => ({
+              name: f.name,
+              value: <span className={f.state ? `kat__count--${f.state}` : undefined}>{f.count}</span>,
+            }))}
+          />
         </div>
       )}
 
@@ -857,7 +854,7 @@ function WorkerBlock({ slot, w }: { slot: string; w: WorkerRules | null }) {
       <div className="kat__worker-head">
         <h3 className="kat__h3">{w ? workerName(slot, w) : slot}</h3>
         {w?.version && <span className="kat__mono kat__muted">{w.version}</span>}
-        {w ? <Text variant="dim">Reported {fmtTime(w.reportedAt)}</Text> : <Status state="warning" text="not reported" stateLabel={false} />}
+        {w ? <Facts aria-label={`${workerName(slot, w)}, reported`} items={[{ name: 'reported', value: fmtTime(w.reportedAt) }]} /> : <Status state="warning" text="not reported" stateLabel={false} />}
       </div>
       {w &&
         (w.rules.length ? (
@@ -876,7 +873,7 @@ function WorkerBlock({ slot, w }: { slot: string; w: WorkerRules | null }) {
             }))}
           />
         ) : (
-          <Text variant="muted">It reported no rules.</Text>
+          <Text variant="muted">{EMPTY.rules}</Text>
         ))}
     </div>
   );
