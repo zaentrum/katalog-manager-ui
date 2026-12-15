@@ -4,6 +4,7 @@
 // they are.
 import { episodeLabel } from './people.ts';
 import { ago, failedTitle } from './processing.ts';
+import { fmtCount } from './numbers.ts';
 import { fmtTime } from './status.ts';
 
 // ---- katalog-manager's libraryCompliance, as it answers it
@@ -152,11 +153,6 @@ export interface ComplianceQueued {
 }
 
 // ---- words and numbers
-
-/** A count with thousands separators: "2,500". */
-export function fmtCount(n: number): string {
-  return n.toLocaleString('en-US');
-}
 
 /** The titles of a kind, counted: "1 movie", "230 movies", "12 titles". */
 export function titlesOf(kind: ComplianceKind | '', n: number): string {
@@ -502,7 +498,7 @@ export interface DetailLine {
 /** A row's details, what the table's columns don't say: each finding in
  *  katalog-manager's words with its technical part (a tool's output, a
  *  codec's id), by its rule's tag; why processing it again can't help; the
- *  queue's reason and technical part, by the status they explain; and the
+ *  queue's reason and its technical part, each a fact of its own; and the
  *  original's audio. */
 export function rowDetails(
   r: Pick<ComplianceRow, 'findings' | 'queue' | 'queueReason' | 'queueDetail' | 'reworkBlocked' | 'outcome' | 'originalAudio'>,
@@ -516,22 +512,23 @@ export function rowDetails(
   if (reason || isBlocked(r)) lines.push({ label: 'blocked', text: reason ?? '', detail: null });
   const why = queueReason(r.queue, r.queueReason);
   const queued = rowStatus(r.queue) ? r.queueDetail?.trim() || null : null;
-  if (why || queued) lines.push({ label: 'status', text: why ?? '', detail: queued });
+  // the reason and the technical part are two facts, each a line of its own
+  if (why) lines.push({ label: 'status', text: why, detail: null });
+  if (queued) lines.push({ label: 'status detail', text: '', detail: queued });
   const audio = r.originalAudio?.trim();
   if (audio) lines.push({ label: 'original audio', text: audio, detail: null });
   return lines;
 }
 
-/** The queue in numbers and words, the counts there are, each in the state
- *  its status has: "6 queued · 2 processing · 1 needs attention · 34
- *  processed again". */
-export function queueParts(q: ComplianceQueueCounts): { count: string; word: string; state: 'information' | 'warning' | null }[] {
-  const parts: { count: string; word: string; state: 'information' | 'warning' | null }[] = [];
-  if (q.queued) parts.push({ count: fmtCount(q.queued), word: 'queued', state: 'information' });
-  if (q.processing) parts.push({ count: fmtCount(q.processing), word: 'processing', state: 'information' });
-  if (q.failed) parts.push({ count: fmtCount(q.failed), word: 'needs attention', state: 'warning' });
-  if (q.processed) parts.push({ count: fmtCount(q.processed), word: 'processed again', state: null });
-  return parts;
+/** The queue's counts as facts, each a name and its count in the state its
+ *  status has; a zero is "0", so all four always stand. */
+export function queueFacts(q: ComplianceQueueCounts): { name: string; count: string; state: 'information' | 'warning' | null }[] {
+  return [
+    { name: 'queued', count: fmtCount(q.queued), state: q.queued ? 'information' : null },
+    { name: 'processing', count: fmtCount(q.processing), state: q.processing ? 'information' : null },
+    { name: 'needs attention', count: fmtCount(q.failed), state: q.failed ? 'warning' : null },
+    { name: 'processed again', count: fmtCount(q.processed), state: null },
+  ];
 }
 
 // ---- the selection
