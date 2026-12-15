@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fmtTime } from './status.ts';
 import {
   CLEARED_FILTER,
   DEFAULT_FILTER,
@@ -78,7 +79,8 @@ import {
   originalsAre,
   PROCESS_WORDS,
   sizeText,
-  staleText,
+  queueFailure,
+  staleFacts,
   summaryNote,
   tableSort,
   summaryWithoutEstimate,
@@ -930,7 +932,7 @@ test('an older katalog-manager’s validation errors read as a catalog service w
   assert.equal(notCheckedHere(null), false);
   assert.deepEqual(loadFailure(gqlError('Cannot query field "libraryCompliance" on type "Query".')), {
     title: 'couldn’t load the rules',
-    reason: 'The catalog service on this server is older than this console and has no rules check.',
+    reason: 'server too old',
     retry: false,
     detail: 'katalog-manager: Cannot query field "libraryCompliance" on type "Query".',
   });
@@ -938,28 +940,58 @@ test('an older katalog-manager’s validation errors read as a catalog service w
 
 test('a list that couldn’t load says why, by the HTTP status, the reason only', () => {
   const why = (e: unknown) => loadFailure(e).reason;
-  assert.equal(why(new TypeError('Failed to fetch')), 'Can’t reach the server.');
-  assert.equal(why(new Error('katalog-manager 408')), 'Can’t reach the server.');
-  assert.equal(why(new Error('katalog-manager 429')), 'The server is busy.');
-  assert.equal(why(new Error('katalog-manager 500')), 'The server ran into a problem.');
-  assert.equal(why(new Error('katalog-manager 502')), 'The server ran into a problem.');
+  assert.equal(why(new TypeError('Failed to fetch')), 'server not reachable');
+  assert.equal(why(new Error('katalog-manager 408')), 'server not reachable');
+  assert.equal(why(new Error('katalog-manager 429')), 'server busy');
+  assert.equal(why(new Error('katalog-manager 500')), 'server problem');
+  assert.equal(why(new Error('katalog-manager 502')), 'server problem');
   // a 404 on a list: the app and the server don't match
-  assert.equal(why(new Error('katalog-manager 404')), 'The server didn’t accept the request. Check for an app update.');
-  assert.equal(why(new Error('katalog-manager 400')), 'The server didn’t accept the request. Check for an app update.');
+  assert.equal(why(new Error('katalog-manager 404')), 'rejected');
+  assert.equal(why(new Error('katalog-manager 400')), 'rejected');
   assert.deepEqual(loadFailure(new Error('katalog-manager 403')), { title: 'you don’t have access to this', reason: '', retry: false, detail: 'HTTP 403' });
   assert.equal(loadFailure(new Error('katalog-manager 502')).detail, 'HTTP 502');
   assert.equal(loadFailure(new Error('katalog-manager 502')).title, 'couldn’t load the rules');
   // a query this katalog-manager doesn't take, and a problem it ran into
-  assert.equal(why(gqlError('Cannot query field "matching" on type "ComplianceReport".')), 'The server didn’t accept the request.');
-  assert.equal(why(gqlError('pq: connection refused')), 'The server ran into a problem.');
+  assert.equal(why(gqlError('Cannot query field "matching" on type "ComplianceReport".')), 'rejected');
+  assert.equal(why(gqlError('pq: connection refused')), 'server problem');
   assert.equal(loadFailure(gqlError('pq: connection refused')).detail, 'pq: connection refused');
-  assert.equal(why('something else'), 'The server ran into a problem.');
+  assert.equal(why('something else'), 'server problem');
 });
 
-test('a refresh that failed says how old the list on the screen is', () => {
-  const now = Date.parse('2026-10-26T12:00:00Z');
-  assert.equal(staleText(now - 4 * 60_000, now), 'Couldn’t refresh the list; it shows what was loaded 4m ago.');
-  assert.equal(staleText(null, now), 'Couldn’t refresh the list.');
+test('a refresh that failed says when the list on the screen was loaded, as a date, with the cause as a term', () => {
+  const at = Date.parse('2026-10-26T12:00:00Z');
+  const loaded = fmtTime(new Date(at).toISOString());
+  assert.deepEqual(staleFacts(at, new Error('katalog-manager 502')), [
+    { name: 'loaded', value: loaded },
+    { name: 'cause', value: 'server problem' },
+    { name: 'details', value: 'HTTP 502' },
+  ]);
+  assert.match(loaded, /^26 oct 2026, \d\d:\d\d$/);
+  // no time known: no fact of it
+  assert.deepEqual(staleFacts(null, new TypeError('Failed to fetch')).map((f) => f.name), ['cause', 'details']);
+  assert.equal(staleFacts(null, new TypeError('Failed to fetch'))[0].value, 'server not reachable');
+});
+
+test('nothing queued is the dialog’s failure, with katalog-manager’s reason under details; a toast or a banner of the page otherwise', () => {
+  // every title skipped: the dialog stays, each title and why under details
+  assert.deepEqual(queueFailure(result({ skipped: 1, skippedTitles: [ruddlow], notQueuedText: '1 title wasn’t queued: its original was deleted after packaging.' }), 1, false), {
+    text: 'couldn’t queue the title',
+    details: '1 title wasn’t queued: its original was deleted after packaging.\nRuddlow Hill (1991): its original was deleted after packaging',
+  });
+  assert.equal(queueFailure(result({ skipped: 2, skippedTitles: [ruddlow, tarsby], notQueuedText: '2 titles weren’t queued.' }), 2, false)?.text, 'couldn’t queue the titles');
+  // nothing asked for: the server's reason, or its message
+  assert.deepEqual(queueFailure(result({ notQueuedText: 'Nothing was queued: no title was selected.' }), 3, false), {
+    text: 'couldn’t queue the titles',
+    details: 'Nothing was queued: no title was selected.',
+  });
+  assert.deepEqual(queueFailure(result({ message: 'busy' }), 3, false), { text: 'couldn’t queue the titles', details: 'busy' });
+  assert.deepEqual(queueFailure(result({}), 1, false), { text: 'couldn’t queue the title', details: null });
+  // something queued, or in the queue already: not a failure of the dialog
+  assert.equal(queueFailure(result({ queued: 3, skipped: 1, skippedTitles: [ruddlow], notQueuedText: '1 title wasn’t queued.' }), 4, false), null);
+  assert.equal(queueFailure(result({ alreadyQueued: 2, alreadyText: '2 titles already in the queue' }), 2, false), null);
+  // every match refused because the matches changed: the toolbar offers them again
+  assert.equal(queueFailure(result({ notQueuedText: 'Nothing was queued: the matching titles changed.' }), 40, true), null);
+  assert.equal(queueFailure(result({ notQueuedText: 'Nothing was queued: the matching titles changed.' }), 40, false)?.text, 'couldn’t queue the titles');
 });
 
 test('the check is running, done, or never ran', () => {

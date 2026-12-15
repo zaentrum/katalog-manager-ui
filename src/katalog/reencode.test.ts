@@ -54,4 +54,10 @@ test('a re-encode is started, partly started or not started; the counts are name
     { name: 'busy', value: '1' },
     { name: 'not sent', value: '0' },
   ]);
+  // a series re-encode counts its episodes: each as the page's language writes it
+  assert.deepEqual(reencodeFacts(result({ titles: 2500, reencoded: 1200, busy: 1000, notSent: 300 }), 'de'), [
+    { name: 'started', value: '1.200' },
+    { name: 'busy', value: '1.000' },
+    { name: 'not sent', value: '300' },
+  ]);
 });

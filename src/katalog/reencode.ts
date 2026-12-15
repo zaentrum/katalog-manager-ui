@@ -1,6 +1,8 @@
 // Pure helpers for encoding a title again: no React, no DOM, so `npm test`
 // runs them under node as they are.
 
+import { fmtCount } from './numbers.ts';
+
 /** What katalog-manager's reencodeItem answers. */
 export interface ReencodeResult {
   itemId: string;
@@ -64,10 +66,10 @@ export function reencodeOutcome(r: ReencodeResult): 'started' | 'partly' | 'none
 }
 
 /** The counts of a re-encode, each a name and its value, a zero as "0". */
-export function reencodeFacts(r: ReencodeResult): { name: string; value: string }[] {
+export function reencodeFacts(r: ReencodeResult, lang?: string): { name: string; value: string }[] {
   return [
-    { name: 'started', value: String(r.reencoded) },
-    { name: 'busy', value: String(r.busy) },
-    { name: 'not sent', value: String(r.notSent) },
+    { name: 'started', value: fmtCount(r.reencoded, lang) },
+    { name: 'busy', value: fmtCount(r.busy, lang) },
+    { name: 'not sent', value: fmtCount(r.notSent, lang) },
   ];
 }

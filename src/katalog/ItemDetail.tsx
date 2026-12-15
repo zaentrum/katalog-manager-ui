@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Table,
   Badge,
@@ -33,6 +33,7 @@ import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } fro
 import { canReencode, reencodeExplainer, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
 import { TrackLanguages } from './TrackLanguages';
 import { useOutcome } from './useOutcome';
+import type { Away } from './outcome';
 import { CouldntLoad, Loading } from './States';
 import { PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
@@ -157,10 +158,10 @@ function ItemPage({ id }: { id: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   // the page's own outcome; each dialog has its own, so a failure shows inside it
   const outcome = useOutcome();
-  const identifyOut = useOutcome();
-  const editOut = useOutcome();
-  const deleteOut = useOutcome();
-  const reencodeOut = useOutcome();
+  const identifyOut = useOutcome(true);
+  const editOut = useOutcome(true);
+  const deleteOut = useOutcome(true);
+  const reencodeOut = useOutcome(true);
   const [identifyOpen, setIdentifyOpen] = useState(false);
   const [idTitle, setIdTitle] = useState('');
   const [idTmdb, setIdTmdb] = useState('');
@@ -176,6 +177,12 @@ function ItemPage({ id }: { id: string }) {
   const [delPackages, setDelPackages] = useState(false);
   const [delTyped, setDelTyped] = useState('');
   const [reOpen, setReOpen] = useState(false);
+
+  // Which dialogs are open now, read where a send ends: a dialog can be left
+  // while its send runs, and then a failure is the page's banner.
+  const openNow = useRef({ identify: false, edit: false, reencode: false, delete: false });
+  openNow.current = { identify: identifyOpen, edit: editOpen, reencode: reOpen, delete: delOpen };
+  const away = (dialog: keyof typeof openNow.current): Away => ({ open: () => openNow.current[dialog], page: outcome.sink });
 
   const item = data?.item;
   useThingTitle(item?.title);
@@ -206,7 +213,7 @@ function ItemPage({ id }: { id: string }) {
           { id, title: idTitle.trim() || null, tmdbId: idTmdb.trim() ? parseInt(idTmdb.trim(), 10) : null },
         );
         return enrichAnswer(d.identify as { status: string; message?: string }, TOASTS.matched);
-      }, () => setIdentifyOpen(false));
+      }, () => setIdentifyOpen(false), away('identify'));
       if (ok) refetch();
     } finally {
       setBusy(null);
@@ -234,7 +241,7 @@ function ItemPage({ id }: { id: string }) {
           },
         );
         return { done: true, text: TOASTS.saved };
-      }, () => setEditOpen(false));
+      }, () => setEditOpen(false), away('edit'));
       if (ok) refetch();
     } finally {
       setBusy(null);
@@ -251,7 +258,7 @@ function ItemPage({ id }: { id: string }) {
           { id, input: { metadataLocked: false } },
         );
         return { done: true, text: TOASTS.unlocked };
-      }, () => setEditOpen(false));
+      }, () => setEditOpen(false), away('edit'));
       if (ok) refetch();
     } finally {
       setBusy(null);
@@ -276,7 +283,7 @@ function ItemPage({ id }: { id: string }) {
       setDelOpen(false);
       nav('/', { replace: true, state: { deleted: deletionNotice(item.title, asked, d.deleteItem) } });
     } catch (e) {
-      deleteOut.fail(e, couldnt('delete', THE_TITLE));
+      (openNow.current.delete ? deleteOut : outcome).fail(e, couldnt('delete', THE_TITLE));
       setBusy(null);
     }
   }
@@ -293,7 +300,8 @@ function ItemPage({ id }: { id: string }) {
       const d = await gql<{ reencodeItem: ReencodeResult }>(REENCODE, { id });
       const how = reencodeOutcome(d.reencodeItem);
       if (how === 'none') {
-        reencodeOut.show(false, couldnt('re-encode', THE_TITLE), d.reencodeItem.message || null);
+        // the dialog left meanwhile: the failure is the page's
+        (openNow.current.reencode ? reencodeOut : outcome).show(false, couldnt('re-encode', THE_TITLE), d.reencodeItem.message || null);
         return;
       }
       setReOpen(false);
@@ -301,7 +309,7 @@ function ItemPage({ id }: { id: string }) {
       else outcome.show(true, TOASTS.reencoding);
       refetch();
     } catch (e) {
-      reencodeOut.fail(e, couldnt('re-encode', THE_TITLE));
+      (openNow.current.reencode ? reencodeOut : outcome).fail(e, couldnt('re-encode', THE_TITLE));
     } finally {
       setBusy(null);
     }

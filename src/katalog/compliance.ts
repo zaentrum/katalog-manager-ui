@@ -3,7 +3,8 @@
 // re-encode queue. No React, no DOM, so `npm test` runs them under node as
 // they are.
 import { episodeLabel } from './people.ts';
-import { ago, failedTitle } from './processing.ts';
+import { failedTitle } from './processing.ts';
+import { FAILURE_FACTS, REASONS, couldnt } from './words.ts';
 import { fmtCount } from './numbers.ts';
 import { fmtTime } from './status.ts';
 
@@ -915,6 +916,25 @@ export function notQueuedBanner(
   return { text: `${fmtCount(n)} titles weren’t queued.`, detail };
 }
 
+/** What the queue dialog says where the answer queued nothing and held
+ *  nothing already (every title skipped, or none asked for): the banner's
+ *  words, "couldn’t queue the title", and under details katalog-manager's
+ *  reason, with each title it didn't take. null where something was queued or
+ *  was in the queue already (that is a toast, and a banner of the page for
+ *  the rest), and where every match was refused because the matches changed
+ *  (the toolbar offers them again: refusedMatching). */
+export function queueFailure(
+  r: Pick<ComplianceQueued, 'queued' | 'alreadyQueued' | 'skipped' | 'skippedTitles' | 'message' | 'notQueuedText'>,
+  titles: number,
+  matching: boolean,
+): { text: string; details: string | null } | null {
+  if (r.queued > 0 || r.alreadyQueued > 0) return null;
+  if (matching && refusedMatching(r)) return null;
+  const why = notQueuedBanner(r);
+  const details = why ? [why.text, why.detail].filter(Boolean).join('\n') : r.message.trim();
+  return { text: couldnt('queue', titles === 1 ? 'the title' : 'the titles'), details: details || null };
+}
+
 // ---- sizes
 
 const MB = 1e6;
@@ -1127,34 +1147,40 @@ export function notCheckedHere(error: string | null | undefined): boolean {
 export function loadFailure(e: unknown): { title: string; reason: string; retry: boolean; detail: string } {
   const message = e instanceof Error ? e.message : String(e);
   const title = 'couldn’t load the rules';
-  const unreachable = { title, reason: 'Can’t reach the server.', retry: true, detail: message };
+  const unreachable = { title, reason: REASONS.unreachable, retry: true, detail: message };
   if (e instanceof TypeError) return unreachable;
   const http = /^katalog-manager (\d{3})$/.exec(message);
   if (http) {
     const status = Number(http[1]);
     const detail = `HTTP ${status}`;
     if (status === 408) return { ...unreachable, detail };
-    if (status === 429) return { title, reason: 'The server is busy.', retry: true, detail };
-    if (status >= 500) return { title, reason: 'The server ran into a problem.', retry: true, detail };
+    if (status === 429) return { title, reason: REASONS.busy, retry: true, detail };
+    if (status >= 500) return { title, reason: REASONS.problem, retry: true, detail };
     if (status === 403) return { title: 'you don’t have access to this', reason: '', retry: false, detail };
-    return { title, reason: 'The server didn’t accept the request. Check for an app update.', retry: true, detail };
+    return { title, reason: REASONS.rejected, retry: true, detail };
   }
   if (e instanceof Error && e.name === 'GqlError') {
     if (notCheckedHere(message)) {
-      return { title, reason: 'The catalog service on this server is older than this console and has no rules check.', retry: false, detail: `katalog-manager: ${message}` };
+      return { title, reason: REASONS.tooOld, retry: false, detail: `katalog-manager: ${message}` };
     }
     if (/Cannot query field|Unknown (type|argument)/.test(message)) {
-      return { title, reason: 'The server didn’t accept the request.', retry: true, detail: message };
+      return { title, reason: REASONS.rejected, retry: true, detail: message };
     }
   }
-  return { title, reason: 'The server ran into a problem.', retry: true, detail: message };
+  return { title, reason: REASONS.problem, retry: true, detail: message };
 }
 
-/** The banner while the list on the screen couldn't be read again: how old
- *  what it shows is. */
-export function staleText(loadedAt: number | null, now: number): string {
-  const when = loadedAt ? ago(new Date(loadedAt).toISOString(), now) : '';
-  return when ? `Couldn’t refresh the list; it shows what was loaded ${when}.` : 'Couldn’t refresh the list.';
+/** What stands under the banner while the list on the screen couldn't be
+ *  read again, names and values: when the list shown was loaded (a date, as
+ *  every date; none where it isn't known), the cause as a term and the
+ *  server's own words. */
+export function staleFacts(loadedAt: number | null, e: unknown): { name: string; value: string }[] {
+  const why = loadFailure(e);
+  return [
+    ...(loadedAt ? [{ name: FAILURE_FACTS.loaded, value: fmtTime(new Date(loadedAt).toISOString()) }] : []),
+    { name: FAILURE_FACTS.cause, value: why.reason || REASONS.notAllowed },
+    ...(why.detail.trim() ? [{ name: FAILURE_FACTS.details, value: why.detail }] : []),
+  ];
 }
 
 /** True once the check has looked at a title. The report's evaluatedAt is

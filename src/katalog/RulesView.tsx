@@ -28,7 +28,8 @@ import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
 import { checkFinished, handedRules } from './attention';
 import { useRereadCounts } from './KatalogLayout';
-import { EMPTY, couldnt } from './words';
+import { EMPTY, STALE_LIST, couldnt } from './words';
+import { causeFacts, failureText } from './outcome';
 import { fmtCount } from './numbers';
 import { useOutcome } from './useOutcome';
 import {
@@ -92,7 +93,8 @@ import {
   showQueued,
   signedSizeText,
   sizeText,
-  staleText,
+  queueFailure,
+  staleFacts,
   summaryNote,
   summaryWithoutEstimate,
   titlesOf,
@@ -177,6 +179,8 @@ interface Problem {
   state: 'warning' | 'error';
   text: string;
   detail: string;
+  // names and their values under details, in place of detail
+  facts?: readonly { name: string; value: string }[];
   retry: boolean;
 }
 
@@ -384,7 +388,7 @@ export function RulesView() {
 
   // a read that failed with the list on the screen: a banner says how old it is
   const stale: Problem | null =
-    report && error ? { state: 'warning', text: staleText(loadedAt, Date.now()), detail: loadFailure(error).detail, retry: true } : null;
+    report && error ? { state: 'warning', text: STALE_LIST, detail: '', facts: staleFacts(loadedAt, error), retry: true } : null;
 
   // after the dialog has closed and given the focus back to its opener
   const [refocus, setRefocus] = useState<string | null>(null);
@@ -426,7 +430,7 @@ export function RulesView() {
     try {
       await gql<{ refreshCompliance: boolean }>(CHECK, { kind: filter.kind || null });
     } catch (e) {
-      setProblem({ state: 'error', text: 'Couldn’t start a check.', detail: loadFailure(e).detail, retry: false });
+      setProblem({ state: 'error', text: couldnt('start', 'a check'), detail: '', facts: causeFacts(failureText(e)), retry: false });
     } finally {
       setChecking(false);
       refresh();
@@ -439,7 +443,7 @@ export function RulesView() {
     try {
       await download(csvUrl(KATALOG_BASE, filter, order), csvFileName(filter.kind, report?.evaluatedAt ?? null));
     } catch (e) {
-      setProblem({ state: 'error', text: 'Couldn’t download the CSV.', detail: loadFailure(e).detail, retry: false });
+      setProblem({ state: 'error', text: couldnt('download', 'the CSV'), detail: '', facts: causeFacts(failureText(e)), retry: false });
     } finally {
       setSaving(false);
     }
@@ -622,7 +626,13 @@ export function RulesView() {
       <Banner
         key="problem"
         state={(problem ?? stale)!.state}
-        details={(problem ?? stale)!.detail || undefined}
+        details={
+          (problem ?? stale)!.facts ? (
+            <Facts items={(problem ?? stale)!.facts!} aria-label={`${(problem ?? stale)!.text}, details`} />
+          ) : (
+            (problem ?? stale)!.detail || undefined
+          )
+        }
         onDismiss={problem ? () => setProblem(null) : undefined}
         actions={
           problem ? undefined : (
@@ -1001,12 +1011,13 @@ function ProcessDialog({
   const gql = useGql();
   const [busy, setBusy] = useState(false);
   // a failed send leaves the dialog open, its failure in it
-  const outcome = useOutcome();
+  const outcome = useOutcome(true);
   const label = processLabel(processing.scope.titles);
   const facts = confirmFacts(processing.scope);
 
   async function submit() {
     setBusy(true);
+    let sent = false;
     try {
       const r = processing.matching
         ? (
@@ -1017,10 +1028,19 @@ function ProcessDialog({
             })
           ).queueReworkMatching
         : (await gql<{ queueRework: ComplianceQueued }>(QUEUE_ITEMS, { items: processing.items })).queueRework;
+      // nothing queued: the dialog stays open, the reason in it
+      const refused = queueFailure(r, processing.scope.titles, !!processing.matching);
+      if (refused) {
+        outcome.show(false, refused.text, refused.details);
+        return;
+      }
+      sent = true;
       onQueued(r, processing);
     } catch (e) {
-      outcome.fail(e, couldnt('queue', 'the titles'));
-      setBusy(false);
+      outcome.fail(e, couldnt('queue', processing.scope.titles === 1 ? 'the title' : 'the titles'));
+    } finally {
+      // a sent dialog closes with its view: nothing to set
+      if (!sent) setBusy(false);
     }
   }
 
