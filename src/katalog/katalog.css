@@ -102,6 +102,7 @@ a.kat__rowlink:focus-visible {
 .kat__poster {
   width: 2rem;
   height: 3rem;
+  flex: none;
   object-fit: cover;
   background: var(--surface);
   display: block;
@@ -589,6 +590,30 @@ a.kat__rowlink:focus-visible {
 .kat__seltool {
   position: sticky;
   z-index: 5;
+}
+/* a tab's count, beside its name */
+.kat__tablabel {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+.kat__tabcount {
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+/* a fact's name and value stay on one line: the name's column is as wide as
+   the name (the design system gives it 40% of the box at most, which wraps a
+   name of two words in a toolbar), the box no wider than the two need */
+.kat__nowrap {
+  contain-intrinsic-inline-size: 15rem; /* above 14rem the design system keeps a name beside its value */
+}
+.kat__nowrap .nc-facts__list {
+  grid-template-columns: max-content max-content;
+}
+.kat__nowrap .nc-facts__name,
+.kat__nowrap .nc-facts__value {
+  white-space: nowrap;
 }
 .kat__seltool + .kat__hscroll .nc-dt {
   border-top: 0;

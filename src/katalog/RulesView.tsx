@@ -19,7 +19,8 @@ import {
   toast,
 } from '@nalet/design-system';
 import type { DataTableColumn, Illustration } from '@nalet/design-system';
-import { BY_RULE_POPIN, RESULTS_POPIN } from './tables';
+import { BY_RULE_POPIN, RESULTS_WIDE_QUERY, resultsPopin } from './tables';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { Download, FileVideo, RefreshCw } from 'lucide-react';
 import { KATALOG_BASE, useGql } from '../lib/gql';
 import { useQuery } from '../lib/useQuery';
@@ -91,9 +92,8 @@ import {
   selectedCount,
   refusedBanner,
   refusedMatching,
-  SELECTION_FACTS,
   WITHOUT_ESTIMATE,
-  selectionFacts,
+  hiddenFacts,
   selectionText,
   showQueued,
   signedSizeText,
@@ -362,6 +362,8 @@ export function RulesView() {
   // every match as it is now
   const reoffer = useRef(false);
   const toolbar = useRef<HTMLDivElement>(null);
+  // the titles' columns follow the screen's width alone (resultsPopin)
+  const wide = useMediaQuery(RESULTS_WIDE_QUERY);
   const filters = useRef<HTMLDivElement>(null);
 
   // a change of the filter keeps the ticked rows; every match of another
@@ -827,7 +829,7 @@ export function RulesView() {
               primaryAction={(n) => (n ? { label: processLabel(n), icon: <FileVideo size={13} />, onSelect: processSelection } : null)}
             >
               {/* the selection's second fact, beside its count: the ticked titles the filters hide */}
-              <Facts items={selectionFacts(count, hidden).filter((f) => f.name === SELECTION_FACTS.hidden)} aria-label="selection" />
+              {count > 0 && <Facts className="kat__nowrap" items={hiddenFacts(count, hidden)} aria-label="selection" />}
               {/* the view's quiet action, in its toolbar */}
               <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={matching === 0} onClick={() => void saveCsv()}>
                 download <KeepCase>CSV</KeepCase>
@@ -842,7 +844,7 @@ export function RulesView() {
                   rows={rows}
                   rowKey={(r) => r.itemId}
                   dense
-                  popinBelow={RESULTS_POPIN}
+                  popinBelow={resultsPopin(wide)}
                   stickyHeader={false}
                   loading={loading === 'first'}
                   {...table}

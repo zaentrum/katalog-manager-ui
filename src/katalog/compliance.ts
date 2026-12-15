@@ -318,7 +318,7 @@ export function keepChecked(rules: ComplianceRule[], checked: readonly Complianc
 
 /** A row's title as the list names it: a movie with its year, "Vellmar
  *  Station (2019)"; an episode with its series and its place in it,
- *  "Pellam Bay · S01E02 · Chapter 2". */
+ *  "Pellam Bay, S01E02, Chapter 2". */
 export function rowTitle(r: Pick<ComplianceRow, 'title' | 'year' | 'kind' | 'seriesTitle' | 'season' | 'episode'>): string {
   if (r.kind === 'EPISODE') {
     return failedTitle({ itemTitle: r.title, seriesTitle: r.seriesTitle, seasonNumber: r.season, episodeNumber: r.episode });
@@ -676,6 +676,13 @@ export function selectionFacts(count: number, hidden: number): { name: string; v
     { name: SELECTION_FACTS.selected, value: fmtCount(count) },
     { name: SELECTION_FACTS.hidden, value: fmtCount(hidden) },
   ];
+}
+
+/** The fact the selection toolbar shows beside its count: the ticked titles
+ *  the filters hide. It is a fact about ticked rows, so with nothing ticked
+ *  there is none; with rows ticked a zero is "0". */
+export function hiddenFacts(count: number, hidden: number): { name: string; value: string }[] {
+  return count > 0 ? selectionFacts(count, hidden).filter((f) => f.name === SELECTION_FACTS.hidden) : [];
 }
 
 /** The rows shown that are ticked, by their ids: the data table's

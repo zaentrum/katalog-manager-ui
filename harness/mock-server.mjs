@@ -375,7 +375,7 @@ for (const r of library) {
 // has one; a series has no file of its own, and nothing said of one (null),
 // which the has-original filter, either way, leaves out.
 const statusOf = (r) =>
-  r.findings.some((f) => f.rule === 'PACKAGING_FAILED') ? 'failed' : r.packageBytes ? 'completed' : 'pending';
+  r.findings.some((f) => f.rule === 'PACKAGING_FAILED') ? 'failed' : r.packageBytes ? 'complete' : 'pending';
 const itemOf = (r) => {
   const retired = r.blocked === 'deleted';
   return { id: r.itemId, type: r.kind === 'MOVIE' ? 'movie' : 'episode', title: r.title, year: r.year,
@@ -384,13 +384,13 @@ const itemOf = (r) => {
 };
 const [holder, ...episodeItems] = library.filter((r) => r.kind === 'EPISODE').map(itemOf);
 const catalog = [
-  ...SERIES.map((s, i) => ({ id: s.id, type: 'series', title: s.title, year: 2014 + 3 * i, isPackaged: true, status: 'completed',
+  ...SERIES.map((s, i) => ({ id: s.id, type: 'series', title: s.title, year: 2014 + 3 * i, isPackaged: true, status: 'complete',
     hasOriginal: null, originalBytes: null, packageBytes: null })),
   // a title with one word of 52 characters, that cannot break at a space
-  { id: 'm900', type: 'movie', title: 'Unbroken'.padEnd(52, 'x'), year: 2011, isPackaged: true, status: 'completed',
+  { id: 'm900', type: 'movie', title: 'Unbroken'.padEnd(52, 'x'), year: 2011, isPackaged: true, status: 'complete',
     hasOriginal: true, originalBytes: 9 * GiB, packageBytes: 6 * GiB },
   holder,
-  { id: `${holder.id}x`, type: 'episode', title: `${holder.title}, Part Two`, year: null, isPackaged: false, status: 'completed',
+  { id: `${holder.id}x`, type: 'episode', title: `${holder.title}, Part Two`, year: null, isPackaged: false, status: 'complete',
     hasOriginal: holder.hasOriginal, originalBytes: null, packageBytes: null },
   ...episodeItems,
   ...library.filter((r) => r.kind === 'MOVIE').map(itemOf),
@@ -839,7 +839,7 @@ function answer(query, vars, scenario, mode = null) {
     data.item = r && {
       id: r.itemId, type: r.kind === 'MOVIE' ? 'movie' : 'episode', title: r.title, year: r.year, tagline: null, rating: null,
       description: 'A made-up title of the harness.', posterUrl: null, runtimeMin: 96, isPackaged: true, metadataLocked: false,
-      overallStatus: { overallStatus: 'done', doneCount: 5, totalSteps: 5 },
+      overallStatus: { overallStatus: 'complete', doneCount: 5, totalSteps: 5 },
       processingSteps: [
         { step: 'transcode', status: 'failed', attempts: 3, error: null, finishedAt: ago(40), updatedAt: ago(40), failures: 2, lastError: 'ffmpeg exited with status 1: invalid data found when processing input', nextRetryAt: new Date(Date.now() + 25 * 60_000).toISOString(), dispatchedAt: null, startedAt: ago(50) },
         { step: 'package', status: 'in_progress', attempts: 1, error: null, finishedAt: null, updatedAt: ago(5), failures: 0, lastError: null, nextRetryAt: null, dispatchedAt: ago(9), startedAt: ago(8) },
@@ -853,7 +853,11 @@ function answer(query, vars, scenario, mode = null) {
         { kind: 'subtitle', ordinal: 0, sourceLanguage: null, languageOverride: null, effectiveLanguage: 'und', title: null, format: 'srt', forced: false, reported: true },
         { kind: 'subtitle', ordinal: 1, sourceLanguage: null, languageOverride: 'ger', effectiveLanguage: 'ger', title: 'Director’s notes', format: 'ass', forced: true, reported: false },
       ],
-      assets: [{ path: `/library/${r.itemId}/original.mkv`, kind: 'original', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 }],
+      // the second is the widest a row gets: a long path, the widest codec, resolution and audio, a six-digit size
+      assets: [
+        { path: `/library/${r.itemId}/original.mkv`, kind: 'original', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 },
+        { path: `/library/packaged/${r.itemId}/season-01/episode-01-the-long-name-of-a-file.2160p.hevc.mkv`, kind: 'packaged', codec: 'hevc', resolution: '3840x2160', sizeMB: 123456, audioCodec: 'eac3', audioChannels: 8 },
+      ],
       segments: [], chapters: [{ ordinal: 1, title: 'Opening', startMs: 0, endMs: 300000 }], trailerLinks: [],
       genres: [{ name: 'drama' }],
       people: [{ id: 'pc1', role: 'cast', job: null, character: 'Dr. Vane', order: 1, episodeCount: null, person: { id: 'p1', name: 'Ilse Marwick' } }],
@@ -900,7 +904,16 @@ function answer(query, vars, scenario, mode = null) {
     data.processingOverview = { steps: scenario === 'empty' ? [] : STEP_COUNTS, failed: failed.slice(0, vars.limit ?? 100), failedTotal: failed.length, retry: POLICY, reencodeQueue: reencodeQueue() };
   }
   // the other tabs read, empty: enough for each to render beside this one
-  if (/\bscanJobs\b/.test(query)) data.scanJobs = [];
+  // the scans, as the scan sends them (completed, running, failed, pending): the last has the widest counts
+  if (/\bscanJobs\b/.test(query)) {
+    data.scanJobs = scenario === 'empty' ? [] : [
+      { id: 'sj1', source: 'nfs', status: 'completed', startedAt: ago(90), finishedAt: ago(80), filesSeen: 12345, itemsInserted: 1234, itemsUpdated: 567 },
+      { id: 'sj2', source: '/library/incoming/season-packs/archive-2026-12/long-directory-name', status: 'failed', startedAt: ago(300), finishedAt: ago(290), filesSeen: 98765, itemsInserted: 0, itemsUpdated: 0 },
+      { id: 'sj3', source: 'nfs', status: 'running', startedAt: ago(5), finishedAt: null, filesSeen: 3, itemsInserted: 1, itemsUpdated: 0 },
+      { id: 'sj4', source: 'nfs', status: 'pending', startedAt: null, finishedAt: null, filesSeen: null, itemsInserted: null, itemsUpdated: null },
+      { id: 'sj5', source: 'nfs', status: 'completed', startedAt: ago(1500), finishedAt: ago(1400), filesSeen: 1234567, itemsInserted: 123456, itemsUpdated: 654321 },
+    ];
+  }
   if (/\bactivity\b/.test(query)) data.activity = scenario === 'empty' ? [] : ACTIVITY;
   return { data };
 }

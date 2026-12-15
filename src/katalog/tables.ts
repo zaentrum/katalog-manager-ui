@@ -13,9 +13,12 @@ export interface Popin {
   readonly medium: number;
 }
 
-/** scans: source, status, started, files, inserted, updated need 371 px;
- *  without inserted and updated, 233 px (without files too, 182 px). */
-export const SCANS_POPIN: Popin = { low: 372, medium: 234 };
+/** scans: source, status, started, files, inserted, updated need 437 px with
+ *  the widest rows the mock holds (a long source, every status, 1,234,567
+ *  files, 123,456 inserted, 654,321 updated); without inserted and updated
+ *  (which then stand under the source), 310 px. Measured on a table with
+ *  rows, by fresh loads at every width: an empty one needs only its header. */
+export const SCANS_POPIN: Popin = { low: 438, medium: 311 };
 
 /** settings: key, value, type, description need 322 px; without the
  *  description, 229 px (without the type too, 154 px). */
@@ -26,9 +29,11 @@ export const SETTINGS_POPIN: Popin = { low: 323, medium: 230 };
  *  original, 401 px (without type, year and packaged too, 199 px). */
 export const TITLES_POPIN: Popin = { low: 641, medium: 422 };
 
-/** a title's assets: kind, path, codec, res, mb, audio need 358 px; without
- *  codec and res, 223 px (without mb and audio too, 123 px). */
-export const ASSETS_POPIN: Popin = { low: 359, medium: 224 };
+/** a title's assets: kind, path, codec, res, mb, audio need 373 px with the
+ *  widest row the mock holds (packaged, hevc, 3840x2160, eac3 8ch, 123456
+ *  MB, a long path); without codec and res, under 236 px (without mb and
+ *  audio too, 123 px). */
+export const ASSETS_POPIN: Popin = { low: 374, medium: 237 };
 
 /** the rules' summary by rule: rule, titles, now, after need 346 px; without
  *  after, 271 px (without now too, 196 px). */
@@ -45,6 +50,20 @@ export const TRACKS_POPIN: Popin = { low: 749, medium: 419 };
  *  too 242 px. Above 720 the box scrolls by design, its table as wide as its
  *  columns, so the widths do not apply there. */
 export const RESULTS_POPIN: Popin = { low: 720, medium: 720 };
+
+/** The screen width (CSS) from which the rules' titles box scrolls sideways:
+ *  45.0625 rem at 16 px, 721 px. Below it the table is the box's width. */
+export const RESULTS_WIDE_QUERY = '(min-width: 45.0625rem)';
+
+/** The pop-in of the rules' titles for a screen that is wide (the box
+ *  scrolls, the table as wide as its columns: nothing drops) or narrow
+ *  (RESULTS_POPIN, the table is the box's width and always below it). The
+ *  layout then follows the screen's width alone, never how the table got
+ *  its width (the design system pops in by the table's own width, which the
+ *  scrolling box lets grow wider than the width it was narrowed to). */
+export function resultsPopin(wide: boolean): Popin {
+  return wide ? { low: 0, medium: 0 } : RESULTS_POPIN;
+}
 
 /** a person's credits: title, series, episode, year, role, job, character,
  *  episodes need 483 px; without year, job, character and episodes, 222 px
