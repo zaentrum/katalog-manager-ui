@@ -144,7 +144,7 @@ test('a dialog that sends closes only where it was done: through submit, never a
     const body = bodyOf(item, new RegExp(`async function ${fn}\\(`));
     assert.match(body, /Out\.submit\(/, fn);
     assert.equal(body.split(close).length - 1, 1, `${fn}: ${close} once, as submit's close`);
-    assert.match(body, new RegExp(`\\(\\) => ${close.replace(/[()]/g, '\\$&')}\\);`), fn);
+    assert.ok(body.includes(`() => ${close});`), fn);
   }
   // the unlock button no longer closes the edit dialog before it has sent
   assert.doesNotMatch(item, /setEditOpen\(false\);\s*void unlockMetadata/);
