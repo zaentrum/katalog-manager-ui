@@ -386,6 +386,9 @@ const [holder, ...episodeItems] = library.filter((r) => r.kind === 'EPISODE').ma
 const catalog = [
   ...SERIES.map((s, i) => ({ id: s.id, type: 'series', title: s.title, year: 2014 + 3 * i, isPackaged: true, status: 'completed',
     hasOriginal: null, originalBytes: null, packageBytes: null })),
+  // a title with one word of 52 characters, that cannot break at a space
+  { id: 'm900', type: 'movie', title: 'Unbroken'.padEnd(52, 'x'), year: 2011, isPackaged: true, status: 'completed',
+    hasOriginal: true, originalBytes: 9 * GiB, packageBytes: 6 * GiB },
   holder,
   { id: `${holder.id}x`, type: 'episode', title: `${holder.title}, Part Two`, year: null, isPackaged: false, status: 'completed',
     hasOriginal: holder.hasOriginal, originalBytes: null, packageBytes: null },
