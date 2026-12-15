@@ -198,6 +198,7 @@ export function ProcessingView() {
             rowKey={(r) => r.step}
             aria-label="steps"
             popinBelow={STEPS_POPIN}
+            className="kat__fit"
             stickyHeader={false}
             dense
             empty={<Text variant="muted">{EMPTY.steps}</Text>}

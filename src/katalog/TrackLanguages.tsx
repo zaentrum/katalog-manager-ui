@@ -80,7 +80,7 @@ export function TrackLanguages({ itemId, page }: { itemId: string; page: Sink })
       align: 'right',
       importance: 'high',
       cell: (t) => (
-        <Button variant="ghost" size="sm" leading={<Languages size={13} />} onClick={() => {
+        <Button variant="ghost" size="sm" aria-label="set language" leading={<Languages size={13} />} onClick={() => {
             dialog.clear();
             page.clear();
             setEditing(t);
@@ -97,6 +97,7 @@ export function TrackLanguages({ itemId, page }: { itemId: string; page: Sink })
         columns={cols}
         aria-label="tracks"
         popinBelow={TRACKS_POPIN}
+        className="kat__fit"
         stickyHeader={false}
         rows={tracks}
         rowKey={(t) => `${t.kind}/${t.ordinal}`}

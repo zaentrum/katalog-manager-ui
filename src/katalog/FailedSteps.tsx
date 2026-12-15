@@ -100,6 +100,7 @@ export function FailedStepsTable({
       rowKey={(r) => `${r.itemId}/${r.step}`}
       aria-label="failed steps"
       popinBelow={FAILED_POPIN}
+      className="kat__fit"
       rowDetails={
         rows.length > 0
           ? (r) => <Facts items={[{ name: 'last error', value: r.lastError ? <span className="kat__err kat__break">{r.lastError}</span> : null }]} aria-label="details" />

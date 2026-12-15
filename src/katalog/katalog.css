@@ -870,3 +870,17 @@ a.kat__rowlink:focus-visible {
 .kat__more-link:focus-visible {
   text-decoration: underline;
 }
+
+/* the tracks, the failed steps and the processing steps keep their high
+   columns at every width; below 390 px the box is too narrow for them at the
+   design system's padding, so their cells take half of it and the row's
+   action shows its icon alone (its aria-label names it) */
+@media (max-width: 389px) {
+  .kat__fit .nc-dt__th,
+  .kat__fit .nc-dt__cell {
+    padding-inline: 4px;
+  }
+  .kat__fit .nc-dt__cell:last-child .nc-btn__label {
+    display: none;
+  }
+}
