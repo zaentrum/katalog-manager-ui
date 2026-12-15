@@ -55,7 +55,8 @@ test('the side navigation’s count comes from attentionNav (its screen reader l
   // the layout reads again when a view says so; needs attention and processing do after a retry
   assert.match(layout, /rereadCounts: reread/);
   assert.match(attention, /finally \{[^}]*rereadCounts\(\);/);
-  assert.equal((processing.match(/rereadCounts\(\);/g) ?? []).length, 2);
+  // after a retry of one step, of every one, and where the retry of every one was done in a view entered again
+  assert.equal((processing.match(/rereadCounts\(\);/g) ?? []).length, 3);
 });
 
 test('needs attention: a retry is named after its row, the rules are a table, a failed read says so', () => {

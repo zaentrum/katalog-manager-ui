@@ -71,6 +71,18 @@ export const RETRIES_UNAVAILABLE = 'retries unavailable';
 export const PARTLY_REENCODED = 're-encode partly started';
 export const PARTLY_RETRIED = 'retry partly sent';
 
+// The names of what a delete that ended away from the list says, as facts:
+// the title is data, the counts are what the list's own outcome counts.
+export const DELETED_FACTS = {
+  title: 'title',
+  items: 'items removed',
+  files: 'media files removed',
+  packages: 'packages removed',
+  left: 'files',
+  leftValue: 'left on disk',
+  error: 'error',
+} as const;
+
 // The banner of a list that could not be read again, with what it shows.
 export const STALE_LIST = 'couldn’t refresh the list';
 

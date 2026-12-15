@@ -6,7 +6,7 @@
 // state, with the reason by its cause. Pure, so npm test runs it under node.
 
 import { NO_ANSWER } from '../lib/errors.ts';
-import { deletionNotice, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion.ts';
+import { deletionFacts, deletionNotice, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion.ts';
 import { FAILURE_FACTS, REASONS, TOASTS, couldnt, type Answer, type Reason } from './words.ts';
 
 export interface Problem {
@@ -16,8 +16,8 @@ export interface Problem {
   details: string | null;
   // or names and their values, under details (a partly done action's counts)
   facts?: readonly { name: string; value: string }[];
-  // error, unless the action was done in part
-  state?: 'error' | 'warning';
+  // error, unless the action was done in part (warning) or done with facts to say (success)
+  state?: 'error' | 'warning' | 'success';
 }
 
 export interface Shown {
@@ -39,7 +39,8 @@ export interface Sink {
   fail: (e: unknown, asked?: string | null) => void;
   clear: () => void;
   // an action done in part: the warning banner, its counts under details
-  partly?: (text: string, facts: readonly { name: string; value: string }[]) => void;
+  // (state success: an action done, with facts to say, in the same form)
+  partly?: (text: string, facts: readonly { name: string; value: string }[], state?: 'warning' | 'success') => void;
 }
 
 // attempt runs an action and says where it stands, the one way for every
@@ -70,6 +71,18 @@ export async function attempt(sink: Sink, asked: string, run: () => Promise<Answ
 export interface Away {
   open: () => boolean;
   page: Sink;
+  // the dialog of the same send in a view entered again, where it is open
+  // now: it gets what this dialog would have shown, and closes where the
+  // send was done
+  follower?: () => Follower | null;
+}
+
+// A dialog open in a view that was entered again while its send ran: where
+// the send's answer is shown, and what it does once the send was done (close,
+// and read again what the first visit would have).
+export interface Follower {
+  sink: Sink;
+  landed: () => void;
 }
 
 // sinkFor is where a dialog's failure is shown: in the dialog while it is
@@ -85,24 +98,12 @@ export function pageFor(mounted: boolean, page: Sink, above: Sink | null): Sink 
   return mounted || !above ? page : above;
 }
 
-// A Gate lets one send through at a time. A dialog owns its gate for as long
-// as its view lives, so a send under way is refused, however often its dialog
-// was left and opened again and whatever else ran meanwhile.
-export class Gate {
-  private on = false;
-  get busy(): boolean {
-    return this.on;
-  }
-  // run through the gate: sent is false, and run never called, where one is under way
-  async through<T>(run: () => Promise<T>): Promise<{ sent: false } | { sent: true; value: T }> {
-    if (this.on) return { sent: false };
-    this.on = true;
-    try {
-      return { sent: true, value: await run() };
-    } finally {
-      this.on = false;
-    }
-  }
+// A dialog as the gates see it: what it sends, whether it is open in a view
+// that is there, and where an answer of that send goes in it.
+export interface Peer {
+  sendKey(): string;
+  here(): boolean;
+  receiver(): Follower | null;
 }
 
 // SendGates holds the sends under way, by what is sent (the action and its
@@ -112,9 +113,26 @@ export class Gate {
 export class SendGates {
   private readonly held = new Set<string>();
   private readonly listeners = new Set<() => void>();
+  private readonly peers = new Set<Peer>();
 
   busy(key: string): boolean {
     return this.held.has(key);
+  }
+
+  // the dialogs of the views that are there (DialogSend joins and leaves)
+  join(peer: Peer): void {
+    this.peers.add(peer);
+  }
+  leave(peer: Peer): void {
+    this.peers.delete(peer);
+  }
+
+  // the dialog of another visit to the view of key, where it is open now
+  follower(key: string, except: Peer): Follower | null {
+    for (const p of this.peers) {
+      if (p !== except && p.sendKey() === key && p.here()) return p.receiver();
+    }
+    return null;
   }
 
   // for useSyncExternalStore: called when any key is taken or freed
@@ -149,6 +167,18 @@ export function goesToList(startedOn: string, now: string): boolean {
   return startedOn === now;
 }
 
+// afterDelete is what a delete of the title's page does once it was done:
+// close the dialog, and take the admin to the list only where the admin is
+// still on the page the delete was sent from (startedOn), read when the
+// answer comes (here).
+export function afterDelete(
+  startedOn: string,
+  here: () => string,
+  act: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void },
+): { close: () => void; toList: (state: { deleted: DeletionNotice }) => void; stillHere: () => boolean } {
+  return { close: act.close, toList: act.toList, stillHere: () => goesToList(startedOn, here()) };
+}
+
 // submit runs a dialog's send with attempt, and calls close only where it was
 // done: a failed send leaves the dialog open, every field as typed, and its
 // banner is the dialog's own (or the page's, where the dialog was left
@@ -161,7 +191,9 @@ export async function submit(
   close: () => void,
   away?: Away,
 ): Promise<boolean> {
-  const where = (): Sink => (away ? sinkFor(away.open(), sink, away.page) : sink);
+  // the dialog's own while it is open; else the one of a view entered again
+  // that is open; else the page's
+  const where = (): Sink => (away ? (away.open() ? sink : (away.follower?.()?.sink ?? away.page)) : sink);
   const routed: Sink = away
     ? {
         clear: () => sink.clear(),
@@ -180,7 +212,10 @@ export async function submit(
       }
     : sink;
   const done = await attempt(routed, asked, run);
-  if (done) close();
+  if (done) {
+    close();
+    away?.follower?.()?.landed();
+  }
   return done;
 }
 
@@ -188,12 +223,13 @@ export async function submit(
 // that opens the dialog (its gate, whether it is sending, whether it is open,
 // whether the view is still there) and where an outcome goes. The hook
 // (useDialog) holds one and mirrors its busy flag.
-export class DialogSend {
+export class DialogSend implements Peer {
   private static made = 0;
   private isOpen: boolean;
   private isMounted = true;
   private key: string;
   private readonly gates: SendGates;
+  private to: Follower | null = null;
 
   // key: what this dialog sends (its action and target), the gate's name in
   // gates; none: a key of its own
@@ -201,6 +237,23 @@ export class DialogSend {
     this.isOpen = open;
     this.key = key;
     this.gates = gates;
+    gates.join(this);
+  }
+
+  sendKey(): string {
+    return this.key;
+  }
+  here(): boolean {
+    return this.isOpen && this.isMounted;
+  }
+  receiver(): Follower | null {
+    return this.to;
+  }
+
+  // where a send of this key that another visit started shows its answer in
+  // this dialog, and what this view does once it was done (close, read again)
+  receives(sink: Sink, landed: () => void): void {
+    this.to = { sink, landed };
   }
 
   // true while a send of this key is under way, from this view or an earlier visit
@@ -220,9 +273,11 @@ export class DialogSend {
   // the view is there / the view was left (and the dialog with it)
   enter(): void {
     this.isMounted = true;
+    this.gates.join(this);
   }
   leave(): void {
     this.isMounted = false;
+    this.gates.leave(this);
   }
 
   // for useSyncExternalStore: called when busy changes
@@ -234,6 +289,7 @@ export class DialogSend {
     const mounted = () => this.isMounted;
     return {
       open: () => this.isOpen && this.isMounted,
+      follower: () => this.gates.follower(this.key, this),
       get page() {
         return pageFor(mounted(), page, above);
       },
@@ -293,9 +349,12 @@ export class DialogSend {
         }
         // the admin is elsewhere: the outcome shows there, not the list
         const where = pageFor(this.isMounted, page, above);
-        const text = `${TOASTS.deleted} “${notice.title}”`;
-        if (notice.errors.length && where.partly) where.partly(text, notice.errors.map((e) => ({ name: 'error', value: e })));
-        else where.show(!notice.errors.length, text, notice.errors.join('; ') || null);
+        // in the form of the console's other outcomes with facts (the banner
+        // with its facts): the status term, the title as data and the
+        // counts the list says; a warning where the delete met errors
+        const facts = deletionFacts(title, what, result);
+        if (where.partly) where.partly(TOASTS.deleted, facts, notice.errors.length ? 'warning' : 'success');
+        else where.show(!notice.errors.length, TOASTS.deleted, notice.errors.join('; ') || null);
       },
     );
   }

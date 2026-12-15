@@ -48,9 +48,18 @@ export function SettingsView() {
   // every dialog's send is the view's (one mechanism): its busy flag, so a
   // dialog left and opened again shows the send under way, and its failure,
   // the dialog's while it is open and the page's once it was left
-  const askDialog = useDialog(!!asking, page.sink, `${asking?.action ?? 'ask'} ${asking?.setting.id ?? ''}`);
-  const editDialog = useDialog(!!editing, page.sink, `edit setting ${editing === 'new' ? 'new' : (editing?.id ?? '')}`);
-  const secretDialog = useDialog(!!settingSecret, page.sink, `set key ${settingSecret ?? ''}`);
+  const askDialog = useDialog(!!asking, page.sink, `${asking?.action ?? 'ask'} ${asking?.setting.id ?? ''}`, () => {
+    setAsking(null);
+    refetch();
+  });
+  const editDialog = useDialog(!!editing, page.sink, `edit setting ${editing === 'new' ? 'new' : (editing?.id ?? '')}`, () => {
+    setEditing(null);
+    refetch();
+  });
+  const secretDialog = useDialog(!!settingSecret, page.sink, `set key ${settingSecret ?? ''}`, () => {
+    setSettingSecret(null);
+    refetch();
+  });
 
   // a delete or a clear: a toast where it was done, else the banner asked,
   // in the dialog

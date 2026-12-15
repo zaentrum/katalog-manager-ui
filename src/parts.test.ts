@@ -207,7 +207,7 @@ test('a retry of every failed step goes through the dialog hook, its answer chos
   assert.match(body, /return retryAllAnswer\(d\.retryFailed\)/);
   assert.match(body, /\(\) => setConfirmAll\(false\)/);
   // a send of the view is its own: the busy flag and the open flag are the view's
-  assert.match(read('ProcessingView.tsx'), /useDialog\(confirmAll, outcome\.sink, 'retry all'\)/);
+  assert.match(read('ProcessingView.tsx'), /useDialog\(confirmAll, outcome\.sink, 'retry all', \(\) => \{/);
 });
 
 test('the queue dialog stays open where nothing was queued, with the reason in it', () => {

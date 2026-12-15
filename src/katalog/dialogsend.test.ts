@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DialogSend, Gate, SendGates, aboveFollows, goesToList, type Sink } from './outcome.ts';
+import { DialogSend, SendGates, aboveFollows, goesToList, type Sink } from './outcome.ts';
 import type { DeleteResult } from './deletion.ts';
 
 // DialogSend is what useDialog holds: these tests drive it as the hook does.
@@ -12,7 +12,7 @@ function sink(): Sink & { log: string[] } {
     clear: () => log.push('clear'),
     show: (done, text, details) => log.push(`show ${done} ${text} ${details ?? '-'}`),
     fail: (e, asked) => log.push(`fail ${e instanceof Error ? e.message : String(e)} ${asked ?? '-'}`),
-    partly: (text) => log.push(`partly ${text}`),
+    partly: (text, facts, state) => log.push(`partly ${state ?? 'warning'} ${text} ${facts.map((f) => `${f.name}=${f.value}`).join(',')}`),
   };
 }
 const fails = (log: string[]) => log.filter((l) => l.startsWith('fail'));
@@ -41,7 +41,7 @@ test('a dialog sends once: send, cancel, another action, open again, send is one
   assert.equal(box.busy, true);
   // cancelled, another action runs and ends on its own gate
   box.setOpen(false);
-  assert.deepEqual(await new Gate().through(async () => 'validated'), { sent: true, value: 'validated' });
+  assert.deepEqual(await new SendGates().through('validate', async () => 'validated'), { sent: true, value: 'validated' });
   assert.equal(box.busy, true);
   // opened again and sent: refused, its run is never called
   box.setOpen(true);
@@ -253,7 +253,9 @@ test('a delete takes the admin to the list only where the admin is still on that
   box.leave();
   assert.equal(await box.sendDelete(dialog, page, above, 'x', 'Sample title', { files: false, packages: false }, async () => ({ ...result, errors: [] }), mk(false)), true);
   assert.deepEqual(calls, ['close']);
-  assert.deepEqual(above.log, ['show true deleted “Sample title” -']);
+  assert.deepEqual(above.log, [
+    'partly success deleted title=Sample title,items removed=2,files=left on disk',
+  ]);
   assert.deepEqual(page.log, []);
   // the view is still there (a dialog left only): the page shows it; errors make it a warning
   calls.length = 0;
@@ -261,7 +263,7 @@ test('a delete takes the admin to the list only where the admin is still on that
   const [dialog2, page2, above2] = [sink(), sink(), sink()];
   await box.sendDelete(dialog2, page2, above2, 'x', 'Sample title', { files: false, packages: false }, async () => result, mk(false));
   assert.deepEqual(calls, ['close']);
-  assert.deepEqual(page2.log, ['partly deleted “Sample title”']);
+  assert.deepEqual(page2.log, ['partly warning deleted title=Sample title,items removed=2,files=left on disk,error=one']);
   assert.deepEqual(above2.log, []);
   // still on the page: it navigates and shows nothing of its own
   calls.length = 0;

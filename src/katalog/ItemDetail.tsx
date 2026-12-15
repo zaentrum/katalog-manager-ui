@@ -35,7 +35,7 @@ import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, type DeleteResult } from './deletion';
 import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
-import { goesToList } from './outcome';
+import { afterDelete } from './outcome';
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading } from './States';
@@ -187,10 +187,22 @@ function ItemPage({ id }: { id: string }) {
   // each blocks the other.
   // The gate of each is named by its action and this title, and outlives the
   // view: leaving the page and coming back meets the send still under way.
-  const identifyDialog = useDialog(identifyOpen, outcome.sink, `identify ${id}`);
-  const editDialog = useDialog(editOpen, outcome.sink, `edit ${id}`);
-  const deleteDialog = useDialog(delOpen, outcome.sink, `delete ${id}`);
-  const reencodeDialog = useDialog(reOpen, outcome.sink, `re-encode ${id}`);
+  // A visit entered again while its first one's send runs: where that send
+  // is done, the dialog open here closes and the page reads again, as the
+  // first visit's would have.
+  const identifyDialog = useDialog(identifyOpen, outcome.sink, `identify ${id}`, () => {
+    setIdentifyOpen(false);
+    refetch();
+  });
+  const editDialog = useDialog(editOpen, outcome.sink, `edit ${id}`, () => {
+    setEditOpen(false);
+    refetch();
+  });
+  const deleteDialog = useDialog(delOpen, outcome.sink, `delete ${id}`, () => setDelOpen(false));
+  const reencodeDialog = useDialog(reOpen, outcome.sink, `re-encode ${id}`, () => {
+    setReOpen(false);
+    refetch();
+  });
   // which of the edit dialog's two buttons is sending (its loading state)
   const [editing, setEditing] = useState<'save' | 'unlock' | null>(null);
 
@@ -299,11 +311,10 @@ function ItemPage({ id }: { id: string }) {
         );
         return d.deleteItem;
       },
-      {
+      afterDelete(startedOn, () => window.location.pathname, {
         close: () => setDelOpen(false),
         toList: (state) => nav('/', { replace: true, state }),
-        stillHere: () => goesToList(startedOn, window.location.pathname),
-      },
+      }),
     );
   }
 

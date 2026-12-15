@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Gate, attempt, causeFacts, couldntLoad, failedAs, failureText, pageFor, reasonOf, shownOf, sinkFor, submit, type Sink } from './outcome.ts';
+import { SendGates, attempt, causeFacts, couldntLoad, failedAs, failureText, pageFor, reasonOf, shownOf, sinkFor, submit, type Sink } from './outcome.ts';
 import { loadFailure, staleFacts } from './compliance.ts';
 import { reaching } from '../lib/errors.ts';
 import { REASONS } from './words.ts';
@@ -116,10 +116,21 @@ function slowSend(counter: { n: number }) {
   };
 }
 
+// one key of a set of gates, as a gate of its own
+function lane(gates: SendGates, key: string) {
+  return {
+    through: <T>(run: () => Promise<T>) => gates.through(key, run),
+    get busy() {
+      return gates.busy(key);
+    },
+  };
+}
+
 test('one dialog, one send at a time: send, cancel, another action, open again, send is one request', async () => {
   const requests = { n: 0 };
-  const identify = new Gate();
-  const validate = new Gate();
+  const gates = new SendGates();
+  const identify = lane(gates, 'identify');
+  const validate = lane(gates, 'validate');
   const page = sink();
   const dialog = sink();
   const slow = slowSend(requests);
@@ -148,7 +159,7 @@ test('one dialog, one send at a time: send, cancel, another action, open again, 
 
 test('save and unlock are one dialog’s sends: one gate, each blocks the other, a failed send frees it', async () => {
   const requests = { n: 0 };
-  const edit = new Gate();
+  const edit = lane(new SendGates(), 'edit');
   const save = slowSend(requests);
   const saving = edit.through(save.run);
   assert.deepEqual(await edit.through(slowSend(requests).run), { sent: false }, 'unlock while save sends');

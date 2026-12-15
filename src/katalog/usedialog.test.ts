@@ -14,10 +14,10 @@ const entry = `
   import { createElement as h } from 'react';
   import { renderToString } from 'react-dom/server';
   import { useDialog } from './src/katalog/useOutcome';
-  export function visit(key, page) {
+  export function visit(key, page, open, landed) {
     let hook;
     function View() {
-      hook = useDialog(false, page, key);
+      hook = useDialog(!!open, page, key, landed);
       return h('span', null, hook.busy ? 'sending' : 'idle');
     }
     return { hook, markup: renderToString(h(View)), get dialog() { return hook; } };
@@ -33,13 +33,13 @@ interface Visit {
   markup: string;
 }
 
-async function load(): Promise<(key: string, page: Sink) => Visit> {
+async function load(): Promise<(key: string, page: Sink, open?: boolean, landed?: () => void) => Visit> {
   const built = await build({
     stdin: { contents: entry, resolveDir: root, loader: 'ts' },
     bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', logLevel: 'silent',
     loader: { '.css': 'empty', '.svg': 'dataurl', '.woff2': 'empty', '.woff': 'empty', '.png': 'dataurl' },
   });
-  const mod = { exports: {} as { visit: (key: string, page: Sink) => Visit } };
+  const mod = { exports: {} as { visit: (key: string, page: Sink, open?: boolean, landed?: () => void) => Visit } };
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, createRequire(root + 'x.js'));
   return mod.exports.visit;
 }
@@ -90,4 +90,20 @@ test('the hook’s gate outlives its view: a view entered again meets the send i
   next.end();
   assert.equal(await nextSend, true);
   assert.equal(requests.n, 4);
+});
+
+test('a view entered again with its dialog open lands when the send its first visit started was done: once, with one request', async () => {
+  const visit = await load();
+  const requests = { n: 0 };
+  const slow = pending(requests);
+  const sending = visit('identify m9', page).dialog.send('couldn’t match the title', slow.run, () => {});
+  const landed: string[] = [];
+  const again = visit('identify m9', page, true, () => landed.push('landed'));
+  assert.match(again.markup, /sending/);
+  assert.equal(await again.dialog.send('couldn’t match the title', pending(requests).run, () => {}), false);
+  slow.end();
+  assert.equal(await sending, true);
+  assert.deepEqual(landed, ['landed']);
+  assert.equal(requests.n, 1);
+  assert.match(visit('identify m9', page, true).markup, /idle/);
 });

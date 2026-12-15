@@ -35,7 +35,7 @@ export function useOutcome(inDialog = false, focusMain = false): {
   // an action that failed on its way: the banner, asked's sentence first
   fail: (e: unknown, asked?: string | null) => void;
   // an action done in part: the warning banner, its counts under details
-  partly: (text: string, facts: readonly { name: string; value: string }[]) => void;
+  partly: (text: string, facts: readonly { name: string; value: string }[], state?: 'warning' | 'success') => void;
   clear: () => void;
   // run an action: its answer is a toast, or the banner asked (words of
   // couldn't) with details; true where it was done
@@ -60,7 +60,8 @@ export function useOutcome(inDialog = false, focusMain = false): {
   }, []);
   const fail = useCallback((e: unknown, asked: string | null = null) => setProblem(failedAs(asked, e)), []);
   const partly = useCallback(
-    (text: string, facts: readonly { name: string; value: string }[]) => setProblem({ text, details: null, facts, state: 'warning' }),
+    (text: string, facts: readonly { name: string; value: string }[], state: 'warning' | 'success' = 'warning') =>
+      setProblem({ text, details: null, facts, state }),
     [],
   );
   const clear = useCallback(() => setProblem(null), []);
@@ -95,13 +96,18 @@ export function useOutcome(inDialog = false, focusMain = false): {
   return { show, fail, partly, clear, attempt: run, submit: send, sink, banner };
 }
 
+function noop() {}
+
 // useDialog is a dialog's send, for every dialog of the console, owned by the
 // view that opens it and not by the dialog (which unmounts when it is left):
 // its busy flag, so a dialog left and opened again shows the send under way
 // and cannot send a second time; and its outcome, which is the dialog's
 // while it is open (open: the view's own flag) and the page's (page: a
 // failure is its banner, a success a toast) once it has been left.
-export function useDialog(open: boolean, page: Sink, key: string): {
+// landed: what the view does where a send of this key, started by an earlier
+// visit of the view, was done while this dialog is open (close it, read again
+// what the first visit would have); a failure of it shows in this dialog.
+export function useDialog(open: boolean, page: Sink, key: string, landed: () => void = noop): {
   busy: boolean;
   banner: ReactNode;
   clear: () => void;
@@ -127,6 +133,7 @@ export function useDialog(open: boolean, page: Sink, key: string): {
   const [box] = useState(() => new DialogSend(open, key));
   box.setOpen(open);
   box.setKey(key);
+  box.receives(out.sink, landed);
   // a view that is gone (a tab left) has no dialog open either
   useEffect(() => {
     box.enter();

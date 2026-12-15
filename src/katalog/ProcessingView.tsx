@@ -71,7 +71,11 @@ export function ProcessingView() {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   // the retry-all dialog's send, owned by the view
-  const all = useDialog(confirmAll, outcome.sink, 'retry all');
+  const all = useDialog(confirmAll, outcome.sink, 'retry all', () => {
+    setConfirmAll(false);
+    refetch();
+    rereadCounts();
+  });
   const [now, setNow] = useState(() => Date.now());
 
   const refresh = useMemo(() => debounced(refetch, 2000), [refetch]);

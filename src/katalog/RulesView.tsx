@@ -355,7 +355,11 @@ export function RulesView() {
   );
   // the queue dialog's send: its busy flag and failure are the page's, so a
   // dialog left and opened again shows the send under way
-  const dialog = useDialog(!!processing, pageSink, `queue ${processing?.fingerprint ?? ''}`);
+  const dialog = useDialog(!!processing, pageSink, `queue ${processing?.fingerprint ?? ''}`, () => {
+    setProcessing(null);
+    refresh();
+    all.refetch();
+  });
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
   // every match refused, as it changed since the confirm: once the list is
