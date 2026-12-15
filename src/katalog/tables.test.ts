@@ -34,7 +34,7 @@ test('the tables wider than a phone’s 350 px box drop their low columns there'
 // at its number and is wider below it keeps these; a change of one needs a
 // new measurement, so it is a change of this test too.
 test('every table’s popin widths are the measured need plus one', () => {
-  assert.deepEqual(SCANS_POPIN, { low: 438, medium: 311 });
+  assert.deepEqual(SCANS_POPIN, { low: 449, medium: 314 });
   assert.deepEqual(SETTINGS_POPIN, { low: 323, medium: 230 });
   assert.deepEqual(TITLES_POPIN, { low: 585, medium: 422 });
   assert.deepEqual(ASSETS_POPIN, { low: 374, medium: 237 });
@@ -42,7 +42,7 @@ test('every table’s popin widths are the measured need plus one', () => {
   assert.deepEqual(TRACKS_POPIN, { low: 720, medium: 419 });
   assert.deepEqual(CREDITS_POPIN, { low: 484, medium: 223 });
   assert.deepEqual(FAILED_POPIN, { low: 700, medium: 500 });
-  assert.deepEqual(STEPS_POPIN, { low: 622, medium: 455 });
+  assert.deepEqual(STEPS_POPIN, { low: 626, medium: 455 });
 });
 
 test('the rules’ titles drop their columns under the row at the data table’s own widths', () => {

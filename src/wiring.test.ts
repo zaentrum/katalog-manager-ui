@@ -252,20 +252,31 @@ test('a link in a data table’s cell takes the system’s link rule: no class o
     assert.match(src, re, file);
     for (const m of src.matchAll(/className="kat__rowlink[^"]*"/g)) assert.fail(`${file}: ${m[0]} is in a data table's cell`);
   }
-  // the class stays only for the links the system's rule does not reach: a cell of the older table and the episode tree
-  assert.match(read('src/katalog/NeedsAttention.tsx'), /className="kat__rowlink"/);
-  assert.match(read('src/katalog/ItemDetail.tsx'), /className="kat__rowlink"/);
-  assert.match(read('src/katalog/SeriesStructure.tsx'), /className="kat__rowlink"/);
+  // nor does a link in a cell of the older table: the same rule of the system reaches it
+  for (const file of ['NeedsAttention.tsx', 'ItemDetail.tsx']) {
+    assert.doesNotMatch(read(`src/katalog/${file}`), /className="kat__rowlink/, file);
+  }
+  assert.match(read('src/katalog/NeedsAttention.tsx'), /<Link to="\/rules" state=\{rulesHandOver\(r\.rule\)\}>/);
+  assert.match(read('src/katalog/ItemDetail.tsx'), /<Link to=\{`\/person\/\$\{r\.person\.id\}`\} state=\{\{ from \}\}>/);
 });
 
-test('a link in the older table and in the episode tree looks as a link in a data table’s cell: underlined, a 2 px focus ring', () => {
-  const css = read('src/katalog/katalog.css');
-  const rule = css.match(/\n\.kat__rowlink \{[^}]*\}/);
-  assert.ok(rule, 'the .kat__rowlink rule');
-  assert.match(rule[0], /text-decoration: underline;/);
-  assert.doesNotMatch(rule[0], /text-decoration: none/);
-  assert.match(css, /a\.kat__rowlink:focus-visible \{\s*outline: 2px solid var\(--focus-ring\);/);
-  assert.match(css, /a\.kat__rowlink:hover \{\s*color: var\(--fg\);/);
+test('a link outside a table’s cell takes the system’s look: the class nc-link or TextLink, and no colour, underline or focus ring of ours', () => {
+  const links: [string, RegExp][] = [
+    ['src/katalog/SeriesStructure.tsx', /<Link className="nc-link" to=\{`\/item\/\$\{e\.id\}`\}/],
+    ['src/katalog/NeedsAttention.tsx', /<Link className="nc-link kat__more-link" to="\/processing">/],
+    ['src/katalog/NeedsAttention.tsx', /<Link className="nc-link kat__more-link" to="\/rules">/],
+    ['src/katalog/CatalogList.tsx', /<TextLink className="kat__more-link" href=\{adminViewHref\(BASE_NOSLASH, 'scans'\)\}>/],
+    ['src/App.tsx', /<TextLink className="sh__denied-link" href=\{PORTAL_HOME\}>/],
+  ];
+  for (const [file, re] of links) assert.match(read(file), re, file);
+  // the stylesheets keep a link's place and type, never its look
+  for (const file of ['src/katalog/katalog.css', 'src/shell.css']) {
+    const css = read(file);
+    assert.doesNotMatch(css, /kat__rowlink/, file);
+    for (const m of css.matchAll(/(?:\.kat__more-link|\.sh__denied-link)[^{]*\{([^}]*)\}/g)) {
+      assert.doesNotMatch(m[1], /\b(color|text-decoration|outline)\b/, `${file}: ${m[0]}`);
+    }
+  }
 });
 
 test('a header of two words that sets its column’s width may wrap: the titles list’s has original and the tracks’ title tag', () => {

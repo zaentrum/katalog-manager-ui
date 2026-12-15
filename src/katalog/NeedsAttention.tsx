@@ -145,7 +145,7 @@ export function NeedsAttention() {
       key: 'name',
       header: 'rule',
       render: (r) => (
-        <Link className="kat__rowlink" to="/rules" state={rulesHandOver(r.rule)}>
+        <Link to="/rules" state={rulesHandOver(r.rule)}>
           {r.name}
         </Link>
       ),
@@ -175,7 +175,7 @@ export function NeedsAttention() {
               busyKey={busy}
               onRetry={(f) => void retry(f)}
             />
-            <Link className="kat__more-link" to="/processing">
+            <Link className="nc-link kat__more-link" to="/processing">
               all in processing
             </Link>
           </>
@@ -195,7 +195,7 @@ export function NeedsAttention() {
           <>
             <CheckFacts items={checkFactsNow(rules.data.evaluating, rules.data.evaluatedAt, rules.data.checkedTitles, rules.data.matching.titles)} />
             {rows.length > 0 && <Table columns={ruleCols} rows={rows} rowKey={(r) => r.rule} dense aria-label="titles that break a rule, per rule" />}
-            <Link className="kat__more-link" to="/rules">
+            <Link className="nc-link kat__more-link" to="/rules">
               all in rules
             </Link>
           </>

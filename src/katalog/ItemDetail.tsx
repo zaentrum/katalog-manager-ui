@@ -772,7 +772,7 @@ function TrailersTab({ trailers }: { trailers: Trailer[] }) {
       key: 'url',
       header: 'url',
       render: (r) => (
-        <a className="kat__rowlink kat__mono" href={r.url} target="_blank" rel="noreferrer">
+        <a href={r.url} target="_blank" rel="noreferrer">
           open
         </a>
       ),
@@ -798,7 +798,7 @@ function CastTab({ people, from }: { people: Credit[]; from: { id: string; title
       key: 'person',
       header: 'name',
       render: (r) => (
-        <Link className="kat__rowlink" to={`/person/${r.person.id}`} state={{ from }}>
+        <Link to={`/person/${r.person.id}`} state={{ from }}>
           {r.person.name}
         </Link>
       ),

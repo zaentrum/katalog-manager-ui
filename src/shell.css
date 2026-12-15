@@ -36,13 +36,8 @@
   padding: 0 var(--s-4);
   overflow-y: auto;
 }
+/* the link's look is the system's `TextLink`; this is its type */
 .sh__denied-link {
-  color: var(--cloud-blue);
   font-family: var(--ff-mono);
   font-size: 0.8125rem;
-  text-decoration: none;
-}
-.sh__denied-link:hover,
-.sh__denied-link:focus-visible {
-  text-decoration: underline;
 }

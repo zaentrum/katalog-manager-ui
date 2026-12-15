@@ -218,8 +218,10 @@ export const FAILED_POPIN = { low: 700, medium: 500 } as const;
 
 /** The same for the table of the steps' counts: skipped, n/a and timeout drop
  *  first (low), then retrying and stalled (medium). Measured as FAILED_POPIN is:
- *  every column drawn needs 621 px, without the low ones 454 px. */
-export const STEPS_POPIN = { low: 622, medium: 455 } as const;
+ *  every column drawn needs 625 px, without the low ones 454 px. The counts
+ *  take the cell's own type since the design system's 0.11.0, so the table is
+ *  wider than it was. */
+export const STEPS_POPIN = { low: 626, medium: 455 } as const;
 
 /** A name and its value, as the design system's Facts takes them; null is no
  *  value (a dash). */

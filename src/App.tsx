@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Facts, Heading, Toaster, TopBar, UserMenu } from '@nalet/design-system';
+import { Facts, Heading, TextLink, Toaster, TopBar, UserMenu } from '@nalet/design-system';
 import { REASONS } from './katalog/words';
 import type { TopBarResultGroup, TopBarSearch } from '@nalet/design-system';
 import { ADMIN_ROLE, isAdmin } from './auth/admin';
@@ -120,9 +120,9 @@ function ForAdministrators({ name }: { name: string }) {
         {REASONS.notAllowed}
       </Heading>
       <Facts items={deniedFacts(name, ADMIN_ROLE)} aria-label="access" />
-      <a className="sh__denied-link" href={PORTAL_HOME}>
+      <TextLink className="sh__denied-link" href={PORTAL_HOME}>
         back to the launchpad
-      </a>
+      </TextLink>
     </main>
   );
 }

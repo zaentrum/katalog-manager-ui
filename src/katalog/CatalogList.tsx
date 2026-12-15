@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DataTable, Badge, Banner, Button, EmptyState, Facts, Input, Select, Field, Status } from '@nalet/design-system';
+import { DataTable, Badge, Banner, Button, EmptyState, Facts, Input, Select, Field, Status, TextLink } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { TITLES_POPIN } from './tables';
 import { Search } from 'lucide-react';
@@ -250,9 +250,9 @@ export function CatalogList() {
                 headingLevel={3}
                 title="no titles yet"
                 actions={
-                  <a className="kat__more-link" href={adminViewHref(BASE_NOSLASH, 'scans')}>
+                  <TextLink className="kat__more-link" href={adminViewHref(BASE_NOSLASH, 'scans')}>
                     open scans
-                  </a>
+                  </TextLink>
                 }
               />
             )

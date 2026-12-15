@@ -13,12 +13,14 @@ export interface Popin {
   readonly medium: number;
 }
 
-/** scans: source, status, started, files, inserted, updated need 437 px with
+/** scans: source, status, started, files, inserted, updated need 448 px with
  *  the widest rows the mock holds (a long source, every status, 1,234,567
  *  files, 123,456 inserted, 654,321 updated); without inserted and updated
- *  (which then stand under the source), 310 px. Measured on a table with
- *  rows, by fresh loads at every width: an empty one needs only its header. */
-export const SCANS_POPIN: Popin = { low: 438, medium: 311 };
+ *  (which then stand under the source), 313 px. Measured on a table with
+ *  rows, by fresh loads at every width: an empty one needs only its header.
+ *  The counts take the cell's own type since the design system's 0.11.0, so
+ *  they are wider than they were. */
+export const SCANS_POPIN: Popin = { low: 449, medium: 314 };
 
 /** settings: key, value, type, description need 322 px; without the
  *  description, 229 px (without the type too, 154 px). */
@@ -27,8 +29,9 @@ export const SETTINGS_POPIN: Popin = { low: 323, medium: 230 };
 /** a title's list: poster, title, type, year, has original, original,
  *  package, packaged, status need 584 px, the header of has original on two
  *  lines (wrapHeader; on one line, 612 px); without the three sizes and has
- *  original, 401 px (without type, year and packaged too, 199 px). The medium
- *  edge is from before the design system's 0.10.0 and not measured again. */
+ *  original, 401 px (without type, year and packaged too, 199 px). Both edges
+ *  measured again with the design system's 0.11.0, by fresh loads at every
+ *  width: the same. */
 export const TITLES_POPIN: Popin = { low: 585, medium: 422 };
 
 /** a title's assets: kind, path, codec, res, mb, audio need 373 px with the
@@ -44,8 +47,8 @@ export const BY_RULE_POPIN: Popin = { low: 347, medium: 272 };
 /** a title's tracks: track, title tag, format, forced, package, source, set,
  *  plays as need 719 px, the header of title tag on two lines (wrapHeader; on
  *  one line, 747 px); without the first five low ones, 418 px (without set
- *  too, 302 px). The medium edge is from before the design system's 0.10.0 and
- *  not measured again. */
+ *  too, 302 px). Both edges measured again with the design system's 0.11.0,
+ *  by fresh loads at every width: the same. */
 export const TRACKS_POPIN: Popin = { low: 720, medium: 419 };
 
 /** the rules' titles, in the screen widths where the box does not scroll

@@ -87,23 +87,8 @@
 }
 
 /* generic row helpers */
-/* a link in a cell of the older table (`Table`) and in the episode tree, which
-   the system's rule for a link in a data table's cell does not reach; it draws
-   the system's look there (blue, underlined, the text colour on hover, a 2 px
-   focus ring); a link in a data table's cell has no class of ours for this */
-.kat__rowlink {
-  color: var(--cloud-blue);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-a.kat__rowlink:hover {
-  color: var(--fg);
-}
-a.kat__rowlink:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
+/* a link has no colour, underline or focus ring of ours: in a cell of either
+   table it takes the system's rule, outside a table the class `nc-link` */
 /* a poster is a square frame, as every frame of the design system */
 .kat__poster {
   width: 2rem;
@@ -887,16 +872,11 @@ a.kat__rowlink:focus-visible {
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
 }
+/* the link's look is the class `nc-link`'s; this is its place and its type */
 .kat__more-link {
   align-self: flex-start;
-  color: var(--cloud-blue);
   font-family: var(--ff-mono);
   font-size: 0.8125rem;
-  text-decoration: none;
-}
-.kat__more-link:hover,
-.kat__more-link:focus-visible {
-  text-decoration: underline;
 }
 
 /* the tracks, the failed steps and the processing steps keep their high

@@ -107,7 +107,7 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
                         <span className="kat__mono kat__muted kat__tree-code">
                           {episodeLabel(e.seasonNumber, e.episodeNumber) || '—'}
                         </span>
-                        <Link className="kat__rowlink" to={`/item/${e.id}`} state={{ from }}>
+                        <Link className="nc-link" to={`/item/${e.id}`} state={{ from }}>
                           {e.title || '(untitled)'}
                         </Link>
                         <span className="kat__spacer" />
