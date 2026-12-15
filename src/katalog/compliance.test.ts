@@ -391,6 +391,10 @@ test('a row’s status is two facts: the queue’s reason, and its technical par
   ]);
   // a status with no technical part is one fact; no status, none
   assert.equal(rowDetails(row({ findings: [], queue: 'queued', queueReason: 'It is waiting.', queueDetail: '  ', originalAudio: null })).length, 1);
+  // a technical part with no reason is still its own fact
+  assert.deepEqual(rowDetails(row({ findings: [], queue: 'queued', queueReason: null, queueDetail: 'x', originalAudio: null })), [
+    { label: 'status detail', text: '', detail: 'x' },
+  ]);
   assert.equal(rowDetails(row({ findings: [], queue: null, queueReason: 'x', queueDetail: 'y', originalAudio: null })).length, 0);
 });
 
