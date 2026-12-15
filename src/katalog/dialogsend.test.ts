@@ -254,6 +254,7 @@ test('a delete takes the admin to the list only where the admin is still on that
   assert.equal(await box.sendDelete(dialog, page, above, 'x', 'Sample title', { files: false, packages: false }, async () => ({ ...result, errors: [] }), mk(false)), true);
   assert.deepEqual(calls, ['close']);
   assert.deepEqual(above.log, [
+    'clear',
     'partly success deleted title=Sample title,items removed=2,files=left on disk',
   ]);
   assert.deepEqual(page.log, []);
@@ -263,12 +264,12 @@ test('a delete takes the admin to the list only where the admin is still on that
   const [dialog2, page2, above2] = [sink(), sink(), sink()];
   await box.sendDelete(dialog2, page2, above2, 'x', 'Sample title', { files: false, packages: false }, async () => result, mk(false));
   assert.deepEqual(calls, ['close']);
-  assert.deepEqual(page2.log, ['partly warning deleted title=Sample title,items removed=2,files=left on disk,error=one']);
+  assert.deepEqual(page2.log, ['clear', 'partly warning deleted title=Sample title,items removed=2,files=left on disk,error=one']);
   assert.deepEqual(above2.log, []);
   // still on the page: it navigates and shows nothing of its own
   calls.length = 0;
   const [dialog3, page3, above3] = [sink(), sink(), sink()];
   await box.sendDelete(dialog3, page3, above3, 'x', 'Sample title', { files: false, packages: false }, async () => result, mk(true));
   assert.deepEqual(calls, ['close', 'list']);
-  assert.deepEqual(page3.log, []);
+  assert.deepEqual(page3.log, ['clear'], 'it only takes away an older banner');
 });

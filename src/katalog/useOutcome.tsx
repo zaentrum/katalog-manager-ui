@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Banner, Facts, toast } from '@nalet/design-system';
-import { DialogSend, attempt, failedAs, shownOf, submit, type Away, type Problem, type Sink } from './outcome';
-import type { DeleteFiles, DeleteResult, DeletionNotice } from './deletion';
+import { DialogSend, attempt, failedAs, shownOf, submit, type Away, type Fact, type Problem, type Sink } from './outcome';
+import type { DeleteFiles, DeleteResult } from './deletion';
 import type { Answer } from './words';
 
 // The sink that lives above the views (the layout's): where a dialog's
@@ -33,7 +33,7 @@ export function useOutcome(inDialog = false, focusMain = false): {
   // done: the toast with text; not done: the banner with text
   show: (done: boolean, text: string, details?: string | null) => void;
   // an action that failed on its way: the banner, asked's sentence first
-  fail: (e: unknown, asked?: string | null) => void;
+  fail: (e: unknown, asked?: string | null, also?: readonly Fact[]) => void;
   // an action done in part: the warning banner, its counts under details
   partly: (text: string, facts: readonly { name: string; value: string }[], state?: 'warning' | 'success') => void;
   clear: () => void;
@@ -58,7 +58,7 @@ export function useOutcome(inDialog = false, focusMain = false): {
     if (s.toast) toast(s.toast, { state: 'success' });
     setProblem(s.banner);
   }, []);
-  const fail = useCallback((e: unknown, asked: string | null = null) => setProblem(failedAs(asked, e)), []);
+  const fail = useCallback((e: unknown, asked: string | null = null, also: readonly Fact[] = []) => setProblem(failedAs(asked, e, also)), []);
   const partly = useCallback(
     (text: string, facts: readonly { name: string; value: string }[], state: 'warning' | 'success' = 'warning') =>
       setProblem({ text, details: null, facts, state }),
@@ -121,7 +121,7 @@ export function useDialog(open: boolean, page: Sink, key: string, landed: () => 
     title: string,
     what: DeleteFiles,
     run: () => Promise<DeleteResult>,
-    after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void; stillHere: () => boolean },
+    after: Parameters<DialogSend['sendDelete']>[7],
   ) => Promise<boolean>;
 } {
   const out = useOutcome(true);
@@ -151,7 +151,7 @@ export function useDialog(open: boolean, page: Sink, key: string, landed: () => 
       title: string,
       what: DeleteFiles,
       run: () => Promise<DeleteResult>,
-      after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void; stillHere: () => boolean },
+      after: Parameters<DialogSend['sendDelete']>[7],
     ) => box.sendDelete(dialog, page, above, asked, title, what, run, after),
     [box, dialog, page, above],
   );

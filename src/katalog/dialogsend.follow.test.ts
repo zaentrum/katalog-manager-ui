@@ -122,12 +122,12 @@ test('a delete that ended elsewhere says what the list says: the status term, th
     stillHere: () => false,
     toList: () => {},
   });
-  assert.deepEqual(above.log, ['partly success deleted title=Sample title,items removed=3,media files removed=2,packages removed=1']);
+  assert.deepEqual(above.log, ['clear', 'partly success deleted title=Sample title,items removed=3,media files removed=2,packages removed=1']);
   const [dialog2, page2, above2] = [sink(), sink(), sink()];
   await box.sendDelete(dialog2, page2, above2, 'x', 'Sample title', { files: true, packages: false }, async () => ({ ...r, errors: ['a: busy'] }), {
     close: () => {},
     stillHere: () => false,
     toList: () => {},
   });
-  assert.deepEqual(above2.log, ['partly warning deleted title=Sample title,items removed=3,media files removed=2,error=a: busy']);
+  assert.deepEqual(above2.log, ['clear', 'partly warning deleted title=Sample title,items removed=3,media files removed=2,error=a: busy']);
 });

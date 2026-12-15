@@ -11,6 +11,7 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, listVariables, withoutSizes } from './catalog';
 import { sizeText } from './compliance';
 import { noticeFrom, type DeletionNotice } from './deletion';
+import { titleDeleted } from './outcome';
 import { statusState } from './status';
 import { tabCount } from './tabs';
 import { adminViewHref, episodeStateText } from './processing';
@@ -112,6 +113,8 @@ export function CatalogList() {
   // one refetch per pipeline burst).
   const refresh = useMemo(() => debounced(refetch, 1200), [refetch]);
   useCatalogStream(refresh);
+  // a title deleted from its page while the admin was already here
+  useEffect(() => titleDeleted.subscribe(refetch), [refetch]);
   const genresData = useQuery<{ genres: { name: string }[] }>(GENRES_Q);
 
   // the sizes and the year drop under the title as the table narrows (TITLES_POPIN)

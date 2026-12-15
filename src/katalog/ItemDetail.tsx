@@ -35,7 +35,7 @@ import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, type DeleteResult } from './deletion';
 import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
-import { afterDelete } from './outcome';
+import { afterDelete, titleDeleted } from './outcome';
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading } from './States';
@@ -314,6 +314,7 @@ function ItemPage({ id }: { id: string }) {
       afterDelete(startedOn, () => window.location.pathname, {
         close: () => setDelOpen(false),
         toList: (state) => nav('/', { replace: true, state }),
+        listChanged: () => titleDeleted.fire(),
       }),
     );
   }
