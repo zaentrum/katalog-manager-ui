@@ -10,8 +10,13 @@ import {
   episodeState,
   failedTitle,
   inPipelineOrder,
-  policyText,
-  seasonSummary,
+  durationText,
+  retryFacts,
+  seasonFacts,
+  seriesFacts,
+  stepFacts,
+  stepStatusText,
+  STEP_STATUSES,
   seasonsOf,
   stepLabel,
   stepOptions,
@@ -26,13 +31,13 @@ const at = (sec: number) => new Date(NOW + sec * 1000).toISOString();
 test('every step has a short label, and an unknown one keeps its name', () => {
   assert.deepEqual(
     STEP_ORDER.map(stepLabel),
-    ['Scan', 'Metadata', 'Intro Lookup', 'Chapters', 'Fingerprints', 'Black Frames', 'Silence', 'Subtitles', 'Transcode', 'Package'],
+    ['scan', 'metadata', 'intro lookup', 'chapters', 'fingerprints', 'black frames', 'silence', 'subtitles', 'transcode', 'package'],
   );
   assert.equal(stepLabel('rescan'), 'rescan');
   const opts = stepOptions();
-  assert.deepEqual(opts[0], { label: 'All Steps', value: '' });
+  assert.deepEqual(opts[0], { label: 'all steps', value: '' });
   assert.equal(opts.length, STEP_ORDER.length + 1);
-  assert.deepEqual(opts[9], { label: 'Transcode', value: 'transcode' });
+  assert.deepEqual(opts[9], { label: 'transcode', value: 'transcode' });
 });
 
 test('steps come in pipeline order, an unknown one after, by name', () => {
@@ -53,9 +58,9 @@ test('times read short, before and after now', () => {
   assert.equal(ago(at(-3 * 86400 - 3600), NOW), '3d 1h ago');
   assert.equal(ago(null, NOW), '');
   assert.equal(ago('not a time', NOW), '');
-  assert.equal(timeoutText(900), '15m');
-  assert.equal(timeoutText(7200), '2h');
-  assert.equal(timeoutText(5400), '1h 30m');
+  assert.equal(timeoutText(900), '15 min');
+  assert.equal(timeoutText(7200), '2 h');
+  assert.equal(timeoutText(5400), '90 min');
 });
 
 test('attempts read of the policy’s when it is known', () => {
@@ -85,14 +90,56 @@ test('a step’s total counts every state', () => {
   );
 });
 
-test('the policy line says how the service retries, or why it cannot', () => {
-  const r = { available: true, automatic: true, reason: null, maxAttempts: 3, backoffSeconds: 60, backoffMaxSeconds: 3600, intervalSeconds: 30 };
-  assert.equal(policyText(r), 'automatic retries: 3 attempts in a row, waiting 1m doubling to 1h, checked every 30s');
-  assert.equal(policyText({ ...r, automatic: false }), 'no automatic retries: a failed step is retried by hand');
-  assert.equal(
-    policyText({ ...r, available: false, automatic: false, reason: 'no event bus: KAFKA_BROKERS is not set' }),
-    'retries unavailable: no event bus: KAFKA_BROKERS is not set',
+test('a duration is written in the largest unit that holds it whole', () => {
+  assert.equal(durationText(30), '30 s');
+  assert.equal(durationText(60), '1 min');
+  assert.equal(durationText(3600), '1 h');
+  assert.equal(durationText(5400), '90 min');
+  assert.equal(durationText(90), '90 s');
+  assert.equal(durationText(86400), '1 d');
+  assert.equal(durationText(0), '0 s');
+});
+
+const policy = { automatic: true, maxAttempts: 3, backoffSeconds: 60, backoffMaxSeconds: 3600, intervalSeconds: 30 };
+
+test('the retry policy is facts: on with its attempts, wait and interval, or off', () => {
+  assert.deepEqual(retryFacts(policy), [
+    { name: 'automatic retries', value: 'on' },
+    { name: 'attempts', value: '3' },
+    { name: 'wait', value: '1 min to 1 h' },
+    { name: 'checked every', value: '30 s' },
+  ]);
+  assert.deepEqual(retryFacts({ ...policy, automatic: false }), [{ name: 'automatic retries', value: 'off' }]);
+  assert.equal(retryFacts({ ...policy, maxAttempts: 1200 })[1].value, '1,200');
+});
+
+test('a step’s status is a term of the fixed list', () => {
+  assert.deepEqual(
+    ['done', 'in_progress', 'pending', 'failed', 'skipped', 'not_applicable'].map(stepStatusText),
+    ['done', 'running', 'waiting', 'failed', 'skipped', 'not applicable'],
   );
+  for (const t of ['done', 'in_progress', 'pending', 'failed', 'skipped', 'not_applicable']) assert.ok((STEP_STATUSES as readonly string[]).includes(stepStatusText(t)), t);
+  assert.equal(stepStatusText('half_done'), 'half done');
+});
+
+const run = { status: 'done', failures: 0, updatedAt: null, dispatchedAt: null, finishedAt: null };
+const stamp = '2026-12-15T00:12:00';
+
+test('a step’s facts: its failed attempts, and the one time of its status', () => {
+  // each time reads as the console's date form
+  assert.deepEqual(stepFacts({ ...run, status: 'failed', failures: 2, finishedAt: stamp }, 3), [
+    { name: 'attempts', value: '2 of 3' },
+    { name: 'failed', value: '15 dec 2026, 00:12' },
+  ]);
+  assert.deepEqual(stepFacts({ ...run, status: 'failed', failures: 2, finishedAt: stamp }, null)[0], { name: 'attempts', value: '2' });
+  assert.deepEqual(stepFacts({ ...run, status: 'in_progress', updatedAt: stamp }, 3), [{ name: 'reported', value: '15 dec 2026, 00:12' }]);
+  assert.deepEqual(stepFacts({ ...run, status: 'in_progress' }, 3), [{ name: 'reported', value: null }]);
+  assert.deepEqual(stepFacts({ ...run, status: 'pending', dispatchedAt: stamp }, 3), [{ name: 'sent', value: '15 dec 2026, 00:12' }]);
+  assert.deepEqual(stepFacts({ ...run, status: 'pending' }, 3), []);
+  assert.deepEqual(stepFacts({ ...run, finishedAt: stamp }, 3), [{ name: 'finished', value: '15 dec 2026, 00:12' }]);
+  assert.deepEqual(stepFacts(run, 3), []);
+  // no sentence, no joined phrase, no relative time
+  for (const f of stepFacts({ ...run, status: 'failed', failures: 1, finishedAt: stamp }, 3)) assert.doesNotMatch(f.value ?? '', / · |ago|\bin \d/);
 });
 
 const ep = (id: string, s: number | null, e: number | null, status: string | null, title = id): EpisodeRow => ({
@@ -114,15 +161,32 @@ test('a series’ episodes come in seasons, numbered first, then specials, then 
     ep('s1b', 1, null, 'processing', 'Bonus'),
     ep('s1a', 1, null, 'processing', 'Aside'),
   ]);
-  assert.deepEqual(seasons.map((s) => s.label), ['Season 1', 'Season 2', 'Specials', 'No Season']);
+  assert.deepEqual(seasons.map((s) => s.label), ['season 1', 'season 2', 'specials', 'no season']);
   assert.deepEqual(seasons[0].episodes.map((e) => e.id), ['s1e1', 's1e2', 's1a', 's1b']);
   assert.deepEqual(seasons[0].states, { failed: 1, complete: 1, processing: 2 });
-  assert.equal(seasonSummary(seasons[0]), '4 episodes · 1 failed · 2 processing · 1 complete');
-  assert.equal(seasonSummary(seasons[3]), '1 episode · 1 unknown');
+  assert.deepEqual(seasonFacts(seasons[0]), [
+    { name: 'episodes', value: '4' },
+    { name: 'failed', value: '1' },
+    { name: 'done', value: '1' },
+  ]);
+  // none failed, none done: "0", not left out
+  assert.deepEqual(seasonFacts(seasons[3]), [
+    { name: 'episodes', value: '1' },
+    { name: 'failed', value: '0' },
+    { name: 'done', value: '0' },
+  ]);
   assert.equal(episodeState(ep('a', 1, 1, null)), 'unknown');
-  assert.equal(seasonSummary(seasonsOf([ep('a', 1, 1, 'partial_failure'), ep('b', 1, 2, 'not_applicable')])[0]),
-    '2 episodes · 1 partial failure · 1 not applicable');
+  // a failure in part is a failure
+  assert.equal(seasonFacts(seasonsOf([ep('a', 1, 1, 'partial_failure'), ep('b', 1, 2, 'not_applicable')])[0])[1].value, '1');
   assert.deepEqual(seasonsOf([]), []);
+});
+
+test('a series’ facts: its episodes and its seasons', () => {
+  assert.deepEqual(seriesFacts(8, 2), [
+    { name: 'episodes', value: '8' },
+    { name: 'seasons', value: '2' },
+  ]);
+  assert.deepEqual(seriesFacts(0, 0).map((f) => f.value), ['0', '0']);
 });
 
 test('a view of catalog admin, linked from either app', () => {

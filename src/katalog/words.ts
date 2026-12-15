@@ -24,6 +24,19 @@ export const TOASTS = {
   languageSet: 'language set',
 } as const;
 
+// The empty states, one short term each, the same wherever a view shows it.
+export const EMPTY = {
+  activity: 'no activity yet',
+  steps: 'no steps',
+  failed: 'no failed steps',
+  episodes: 'no episodes',
+  tracks: 'no tracks',
+  rules: 'no rules',
+} as const;
+
+// The banner where the service cannot retry; its reason is under details.
+export const RETRIES_UNAVAILABLE = 'retries unavailable';
+
 // The banner of an action done in part, its counts under details.
 export const PARTLY_REENCODED = 're-encode partly started';
 

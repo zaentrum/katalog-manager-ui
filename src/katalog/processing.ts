@@ -2,6 +2,8 @@
 // timeline, a series' structure): no React, no DOM, so `npm test` runs them
 // under node as they are.
 import { episodeLabel } from './people.ts';
+import { fmtCount } from './numbers.ts';
+import { fmtTime } from './status.ts';
 
 /** The steps in the order the pipeline runs them, as katalog-manager knows
  *  them. */
@@ -19,16 +21,17 @@ export const STEP_ORDER = [
 ] as const;
 
 const STEP_LABELS: Record<string, string> = {
-  scan: 'Scan',
-  tmdb: 'Metadata',
-  tidb: 'Intro Lookup',
-  chapter: 'Chapters',
-  chromaprint: 'Fingerprints',
-  blackframe: 'Black Frames',
-  silence: 'Silence',
-  subtitle: 'Subtitles',
-  transcode: 'Transcode',
-  package: 'Package',
+  scan: 'scan',
+  tmdb: 'metadata',
+  enrich: 'metadata',
+  tidb: 'intro lookup',
+  chapter: 'chapters',
+  chromaprint: 'fingerprints',
+  blackframe: 'black frames',
+  silence: 'silence',
+  subtitle: 'subtitles',
+  transcode: 'transcode',
+  package: 'package',
 };
 
 /** A step's short label; a step the console does not know keeps its name. */
@@ -38,7 +41,7 @@ export function stepLabel(step: string): string {
 
 /** The choices of a step filter: every step, then each in pipeline order. */
 export function stepOptions(): { label: string; value: string }[] {
-  return [{ label: 'All Steps', value: '' }, ...STEP_ORDER.map((s) => ({ label: stepLabel(s), value: s }))];
+  return [{ label: 'all steps', value: '' }, ...STEP_ORDER.map((s) => ({ label: stepLabel(s), value: s }))];
 }
 
 /** steps in pipeline order; a step the console does not know comes after,
@@ -152,28 +155,101 @@ export function stepTotal(c: StepCounts): number {
   return c.pending + c.inProgress + c.done + c.failed + c.skipped + c.notApplicable;
 }
 
-/** A timeout in seconds, short: "15m", "2h", "1h 30m". */
-export function timeoutText(seconds: number): string {
-  return span(seconds * 1000);
+/** A length of time in seconds, in the largest unit that holds it whole:
+ *  "30 s", "5 min", "2 h", "90 min". The one form of a duration on a screen. */
+export function durationText(seconds: number): string {
+  const s = Math.round(seconds);
+  if (s > 0 && s % 86400 === 0) return `${s / 86400} d`;
+  if (s > 0 && s % 3600 === 0) return `${s / 3600} h`;
+  if (s > 0 && s % 60 === 0) return `${s / 60} min`;
+  return `${s} s`;
 }
 
-/** The retry policy's line: how the service retries by itself, or why it
- *  cannot retry at all. */
-export function policyText(r: {
-  available: boolean;
+/** A step's timeout in seconds, as a duration: "15 min", "2 h". */
+export function timeoutText(seconds: number): string {
+  return durationText(seconds);
+}
+
+/** The widths (px) of the failed-steps table at and below which its low
+ *  columns (retry, next try) and then its medium ones (attempts, failed) drop
+ *  under the row's title. Measured in the harness with the widest title the
+ *  mock holds: every column drawn needs 699 px, title, step, attempts and
+ *  failed need 499 px (the table's own width, not the screen's). */
+export const FAILED_POPIN = { low: 700, medium: 500 } as const;
+
+/** The same for the table of the steps' counts: skipped, n/a and timeout drop
+ *  first (low), then retrying and stalled (medium). Measured as FAILED_POPIN is:
+ *  every column drawn needs 621 px, without the low ones 454 px. */
+export const STEPS_POPIN = { low: 622, medium: 455 } as const;
+
+/** A name and its value, as the design system's Facts takes them; null is no
+ *  value (a dash). */
+export interface FactItem {
+  name: string;
+  value: string | null;
+}
+
+/** What the retry policy is, as facts: automatic retries on or off, and when
+ *  on, the attempts in a row, the wait (from the first to the longest) and
+ *  how often the service looks. A policy that cannot retry at all is no
+ *  facts: the view says "retries unavailable", the reason under details. */
+export function retryFacts(r: {
   automatic: boolean;
-  reason?: string | null;
   maxAttempts: number;
   backoffSeconds: number;
   backoffMaxSeconds: number;
   intervalSeconds: number;
-}): string {
-  if (!r.available) return `retries unavailable: ${r.reason ?? 'the service cannot retry'}`;
-  if (!r.automatic) return 'no automatic retries: a failed step is retried by hand';
-  return (
-    `automatic retries: ${r.maxAttempts} attempts in a row, waiting ${timeoutText(r.backoffSeconds)} ` +
-    `doubling to ${timeoutText(r.backoffMaxSeconds)}, checked every ${timeoutText(r.intervalSeconds)}`
-  );
+}): FactItem[] {
+  if (!r.automatic) return [{ name: 'automatic retries', value: 'off' }];
+  return [
+    { name: 'automatic retries', value: 'on' },
+    { name: 'attempts', value: fmtCount(r.maxAttempts) },
+    { name: 'wait', value: `${durationText(r.backoffSeconds)} to ${durationText(r.backoffMaxSeconds)}` },
+    { name: 'checked every', value: durationText(r.intervalSeconds) },
+  ];
+}
+
+/** The terms of a step's status, from katalog-manager's (in_progress,
+ *  pending, ...): one word or short term each. */
+export const STEP_STATUSES = ['done', 'running', 'waiting', 'failed', 'skipped', 'not applicable'] as const;
+
+const STEP_STATUS: Record<string, (typeof STEP_STATUSES)[number]> = {
+  done: 'done',
+  in_progress: 'running',
+  pending: 'waiting',
+  failed: 'failed',
+  skipped: 'skipped',
+  not_applicable: 'not applicable',
+};
+
+/** A step's status as the screen says it; a status the console does not know
+ *  keeps its name, without underscores. */
+export function stepStatusText(status: string): string {
+  return STEP_STATUS[status] ?? status.replace(/_/g, ' ');
+}
+
+/** What a step's facts say of it, each a name and a value: the attempts
+ *  that failed (of the policy's, when known), and the one time that belongs
+ *  to its status: when its worker last reported (running), when it was sent
+ *  (waiting), when it failed, when it finished. The retry and its next try
+ *  of a failed step are the view's, as a status and a date. */
+export function stepFacts(
+  s: { status: string; failures: number; updatedAt: string | null; dispatchedAt: string | null; finishedAt: string | null },
+  maxAttempts: number | null,
+): FactItem[] {
+  const facts: FactItem[] = [];
+  if (s.failures > 0) facts.push({ name: 'attempts', value: attemptsText(s.failures, maxAttempts) });
+  switch (s.status) {
+    case 'in_progress':
+      facts.push({ name: 'reported', value: s.updatedAt ? fmtTime(s.updatedAt) : null });
+      break;
+    case 'pending':
+      if (s.dispatchedAt) facts.push({ name: 'sent', value: fmtTime(s.dispatchedAt) });
+      break;
+    default:
+      if (s.finishedAt) facts.push({ name: s.status === 'failed' ? 'failed' : 'finished', value: fmtTime(s.finishedAt) });
+  }
+  return facts;
 }
 
 // ---- a series' structure
@@ -218,7 +294,7 @@ export function seasonsOf(episodes: readonly EpisodeRow[]): Season[] {
       s = {
         key,
         number: n,
-        label: n == null ? 'No Season' : n === 0 ? 'Specials' : `Season ${n}`,
+        label: n == null ? 'no season' : n === 0 ? 'specials' : `season ${n}`,
         episodes: [],
         states: {},
       };
@@ -240,16 +316,20 @@ export function seasonsOf(episodes: readonly EpisodeRow[]): Season[] {
   return seasons;
 }
 
-const STATE_ORDER = ['failed', 'partial_failure', 'processing', 'queued', 'pending', 'complete', 'not_applicable', 'unknown'];
+/** A season's facts: its episodes, how many of them failed (a failed one, or
+ *  one failed in part) and how many are done (complete). A zero is "0". */
+export function seasonFacts(s: Season): FactItem[] {
+  return [
+    { name: 'episodes', value: fmtCount(s.episodes.length) },
+    { name: 'failed', value: fmtCount((s.states.failed ?? 0) + (s.states.partial_failure ?? 0)) },
+    { name: 'done', value: fmtCount(s.states.complete ?? 0) },
+  ];
+}
 
-/** A season's summary: its episodes, then how many are in each state, the
- *  ones that need attention first: "10 episodes · 1 failed · 8 complete". */
-export function seasonSummary(s: Season): string {
-  const n = s.episodes.length;
-  const parts = [`${n} ${n === 1 ? 'episode' : 'episodes'}`];
-  const states = Object.keys(s.states).sort(
-    (a, b) => (STATE_ORDER.indexOf(a) + 1 || 99) - (STATE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b),
-  );
-  for (const st of states) parts.push(`${s.states[st]} ${st.replace(/_/g, ' ')}`);
-  return parts.join(' · ');
+/** A series' facts: how many episodes it holds and in how many seasons. */
+export function seriesFacts(episodes: number, seasons: number): FactItem[] {
+  return [
+    { name: 'episodes', value: fmtCount(episodes) },
+    { name: 'seasons', value: fmtCount(seasons) },
+  ];
 }

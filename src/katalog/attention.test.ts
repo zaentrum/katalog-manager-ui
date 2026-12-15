@@ -34,8 +34,8 @@ test('a rule pressed in needs attention opens rules with that rule’s filter se
 });
 
 test('a retry button is named after the step and the title it retries, the visible word first', () => {
-  assert.equal(retryLabel({ step: 'transcode', itemTitle: 'Dunmarch' }), 'retry Transcode, Dunmarch');
-  assert.match(retryLabel({ step: 'transcode', itemTitle: 'Pilot', seriesTitle: 'Dunmarch', seasonNumber: 1, episodeNumber: 2 }), /^retry Transcode, Dunmarch · S01E02 · Pilot$/);
+  assert.equal(retryLabel({ step: 'transcode', itemTitle: 'Dunmarch' }), 'retry transcode, Dunmarch');
+  assert.match(retryLabel({ step: 'transcode', itemTitle: 'Pilot', seriesTitle: 'Dunmarch', seasonNumber: 1, episodeNumber: 2 }), /^retry transcode, Dunmarch · S01E02 · Pilot$/);
   // two rows never share a name
   assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A' }), retryLabel({ step: 'package', itemTitle: 'A' }));
   assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A' }), retryLabel({ step: 'transcode', itemTitle: 'B' }));
@@ -66,7 +66,7 @@ test('the rules’ table: every rule the check holds the titles against, in the 
 });
 
 test('a retry button on a title’s own page is named by its step', () => {
-  assert.equal(retryStepLabel('transcode'), 'retry Transcode');
+  assert.equal(retryStepLabel('transcode'), 'retry transcode');
   assert.notEqual(retryStepLabel('transcode'), retryStepLabel('package'));
 });
 

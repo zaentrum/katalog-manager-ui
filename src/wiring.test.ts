@@ -109,13 +109,13 @@ test('the rules table’s reason is in the row’s details, not drawn under the 
 
 test('a retry is a status from the fixed list and a time of its own; the overall status holds no count', () => {
   const view = read('src/katalog/ProcessingView.tsx');
-  assert.match(view, /<Status \{\.\.\.retryTerm\(r, o\?\.retry\.maxAttempts, now\)\} \/>/);
-  assert.match(view, /key: 'nextRetryAt', header: 'Next Try', render: \(r\) => fmtTime\(r\.nextRetryAt\) \}/);
-  // the two time columns wrap: nowrap on both made the table wider than its box at 1400, cutting off the retry button
-  assert.match(view, /key: 'failedAt', header: 'Failed', render: \(r\) => fmtTime\(r\.failedAt\) \}/);
-  assert.doesNotMatch(view, /kat__nowrap/);
+  assert.match(view, /<Status \{\.\.\.retryTerm\(r, maxAttempts, now\)\} \/>/);
+  assert.match(view, /id: 'nextRetryAt', header: 'next try', importance: 'low', cell: \(r\) => <Time iso=\{r\.nextRetryAt\} \/>/);
+  // the two time columns are dates through fmtTime, kept to two lines (date, time) by Time
+  assert.match(view, /id: 'failedAt', header: 'failed', importance: 'medium', cell: \(r\) => <Time iso=\{r\.failedAt\} \/>/);
+  assert.match(read('src/katalog/Time.tsx'), /fmtTime\(iso\)\.split\(', '\)/);
   // the retry column's key is declared on the row type, as needs attention does, not cast
-  assert.match(view, /key: 'retry', header: 'Retry'/);
+  assert.match(view, /id: 'retry', header: 'retry'/);
   assert.match(view, /nextRetryAt: string \| null;\s*\/\/[^\n]*\n\s*retry\?: undefined;/);
   assert.doesNotMatch(view, /as keyof/);
   const steps = read('src/katalog/StepTimeline.tsx');
@@ -128,8 +128,8 @@ test('a retry is a status from the fixed list and a time of its own; the overall
 });
 
 test('one word for the retry: "retry" for the status, "next try" for the time, in every view and the README', () => {
-  assert.match(processing, /header: 'Retry'/);
-  assert.match(processing, /header: 'Next Try'/);
+  assert.match(processing, /header: 'retry'/);
+  assert.match(processing, /header: 'next try'/);
   assert.match(attention, /header: 'next try'/);
   assert.match(read('src/katalog/StepTimeline.tsx'), /name: 'next try'/);
   for (const [name, src] of [['processing', processing], ['attention', attention], ['steps', read('src/katalog/StepTimeline.tsx')], ['README', read('README.md')]] as const) {
@@ -145,7 +145,7 @@ test('the launchpad answer starts as not read (undefined), so nothing is said wh
 
 test('a step that has not failed has no retry facts; a failed one has them', () => {
   const steps = read('src/katalog/StepTimeline.tsx');
-  assert.match(steps, /\{s\.status === 'failed' && \(\s*<Facts\s+aria-label=\{`\$\{stepLabel\(s\.step\)\}, retry`\}/);
+  assert.match(steps, /\.\.\.\(s\.status === 'failed'\s*\?\s*\[\s*\{ name: 'retry'/);
 });
 
 test('the titles list tells a filter that matches nothing from a catalog with no titles, in that order', () => {

@@ -1,22 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banner, Button, Field, Modal, Select, Spinner, Status, Table, Text, Toolbar } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
+import { Banner, Button, DataTable, Facts, Field, Modal, Select, Spinner, Status, Text, Toolbar } from '@nalet/design-system';
+import type { DataTableColumn } from '@nalet/design-system';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { BASE_NOSLASH } from '../lib/basepath';
-import { fmtTime } from './status';
+import { Time } from './Time';
+import { fmtCount } from './numbers';
 import { useRereadCounts } from './KatalogLayout';
 import { useOutcome } from './useOutcome';
 import { ReadFailed } from './States';
-import { couldnt, retryAnswer } from './words';
+import { EMPTY, RETRIES_UNAVAILABLE, couldnt, retryAnswer } from './words';
 import { retryLabel, retryTerm } from './attention';
 import {
   attemptsText,
   catalogItemHref,
   failedTitle,
-  policyText,
+  retryFacts,
+  FAILED_POPIN,
+  STEPS_POPIN,
   stepLabel,
   stepOptions,
   stepTotal,
@@ -138,63 +141,67 @@ export function ProcessingView() {
     }
   }
 
-  const num = (n: number) => (n ? n : <span className="kat__muted">0</span>);
-  const countCols: TableColumn<StepCounts>[] = [
-    { key: 'step', header: 'Step', render: (r) => stepLabel(r.step) },
-    { key: 'pending', header: 'Pending', align: 'right', render: (r) => num(r.pending) },
-    { key: 'inProgress', header: 'Running', align: 'right', render: (r) => num(r.inProgress) },
-    { key: 'done', header: 'Done', align: 'right', render: (r) => num(r.done) },
+  const num = (n: number) => (n ? fmtCount(n) : <span className="kat__muted">0</span>);
+  // the counts of a step: the four a step is mostly read by stay as columns,
+  // the others drop under its name as the table narrows (STEPS_POPIN)
+  const count = (id: keyof StepCounts, header: string, importance: 'high' | 'medium' | 'low'): DataTableColumn<StepCounts> => ({
+    id,
+    header,
+    align: 'right',
+    importance,
+    cell: (r) => num(r[id] as number),
+  });
+  const countCols: DataTableColumn<StepCounts>[] = [
+    { id: 'step', header: 'step', importance: 'high', cell: (r) => stepLabel(r.step) },
+    count('pending', 'pending', 'high'),
+    count('inProgress', 'running', 'high'),
+    count('done', 'done', 'high'),
     {
-      key: 'failed',
-      header: 'Failed',
+      id: 'failed',
+      header: 'failed',
       align: 'right',
-      render: (r) => (r.failed ? <span className="kat__err-num">{r.failed}</span> : num(0)),
+      importance: 'high',
+      cell: (r) => (r.failed ? <span className="kat__err-num">{fmtCount(r.failed)}</span> : num(0)),
     },
-    { key: 'retrying', header: 'Retrying', align: 'right', render: (r) => num(r.retrying) },
-    { key: 'stalled', header: 'Stalled', align: 'right', render: (r) => num(r.stalled) },
-    { key: 'skipped', header: 'Skipped', align: 'right', render: (r) => num(r.skipped) },
-    { key: 'notApplicable', header: 'N/A', align: 'right', render: (r) => num(r.notApplicable) },
-    { key: 'timeoutSeconds', header: 'Timeout', align: 'right', render: (r) => <span className="kat__mono">{timeoutText(r.timeoutSeconds)}</span> },
+    count('retrying', 'retrying', 'medium'),
+    count('stalled', 'stalled', 'medium'),
+    count('skipped', 'skipped', 'low'),
+    count('notApplicable', 'n/a', 'low'),
+    { id: 'timeoutSeconds', header: 'timeout', align: 'right', importance: 'low', cell: (r) => <span className="kat__mono">{timeoutText(r.timeoutSeconds)}</span> },
   ];
 
-  const failedCols: TableColumn<FailedStep>[] = [
+  const maxAttempts = o?.retry.maxAttempts;
+  // the columns that drop under the row's title as the table narrows: the
+  // least needed first (see FAILED_POPIN); the error is in the row's details
+  const failedCols: DataTableColumn<FailedStep>[] = [
     {
-      key: 'itemTitle',
-      header: 'Title',
-      render: (r) => (
+      id: 'itemTitle',
+      header: 'title',
+      importance: 'high',
+      cell: (r) => (
         <a className="kat__rowlink" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
           {failedTitle(r)}
         </a>
       ),
     },
-    { key: 'step', header: 'Step', render: (r) => stepLabel(r.step) },
+    { id: 'step', header: 'step', importance: 'high', cell: (r) => stepLabel(r.step) },
     {
-      key: 'failures',
-      header: 'Attempts',
+      id: 'failures',
+      header: 'attempts',
       align: 'right',
-      render: (r) => <span className="kat__mono">{attemptsText(r.failures, o?.retry.maxAttempts)}</span>,
+      importance: 'medium',
+      cell: (r) => <span className="kat__mono">{attemptsText(r.failures, maxAttempts)}</span>,
     },
-    {
-      key: 'lastError',
-      header: 'Last Error',
-      render: (r) =>
-        r.lastError ? (
-          <span className="kat__err kat__clip" title={r.lastError}>
-            {r.lastError}
-          </span>
-        ) : (
-          <span className="kat__muted">no error given</span>
-        ),
-    },
-    { key: 'failedAt', header: 'Failed', render: (r) => fmtTime(r.failedAt) },
+    { id: 'failedAt', header: 'failed', importance: 'medium', cell: (r) => <Time iso={r.failedAt} /> },
     // a column of its own, drawn from the step's failures and next try: no field of the row
-    { key: 'retry', header: 'Retry', render: (r) => <Status {...retryTerm(r, o?.retry.maxAttempts, now)} /> },
-    { key: 'nextRetryAt', header: 'Next Try', render: (r) => fmtTime(r.nextRetryAt) },
+    { id: 'retry', header: 'retry', importance: 'low', cell: (r) => <Status {...retryTerm(r, maxAttempts, now)} /> },
+    { id: 'nextRetryAt', header: 'next try', importance: 'low', cell: (r) => <Time iso={r.nextRetryAt} /> },
     {
-      key: 'itemId',
+      id: 'action',
       header: '',
       align: 'right',
-      render: (r) => (
+      importance: 'high',
+      cell: (r) => (
         <Button
           variant="ghost"
           size="sm"
@@ -204,7 +211,7 @@ export function ProcessingView() {
           loading={busy === `${r.itemId}/${r.step}`}
           onClick={() => void retryOne(r)}
         >
-          Retry
+          retry
         </Button>
       ),
     },
@@ -220,7 +227,7 @@ export function ProcessingView() {
         actions={[
           {
             id: 'retry-all',
-            label: 'Retry All Failed',
+            label: 'retry all failed',
             icon: <RotateCcw size={15} />,
             emphasized: true,
             disabled: !canRetry || total === 0,
@@ -230,18 +237,20 @@ export function ProcessingView() {
               setConfirmAll(true);
             },
           },
-          { id: 'refresh', label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
+          { id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
         ]}
       >
-        <Field label="Step">
+        <Field label="step">
           <Select value={step} onChange={(e) => setStep(e.target.value)} options={stepOptions()} />
         </Field>
       </Toolbar>
       {o &&
         (o.retry.available ? (
-          <div className="kat__muted kat__policy">{policyText(o.retry)}</div>
+          <Facts items={retryFacts(o.retry)} aria-label="retry policy" className="kat__facts-row kat__policy" />
         ) : (
-          <Banner state="warning">{policyText(o.retry)}</Banner>
+          <Banner state="warning" details={o.retry.reason || undefined}>
+            {RETRIES_UNAVAILABLE}
+          </Banner>
         ))}
       {outcome.banner}
       {error && <ReadFailed error={error} onRetry={refetch} />}
@@ -252,29 +261,33 @@ export function ProcessingView() {
         </div>
       ) : o ? (
         <>
-          <Table
+          <DataTable
             columns={countCols}
             rows={o.steps.filter((c) => c.step === step || stepTotal(c) > 0)}
             rowKey={(r) => r.step}
+            aria-label="steps"
+            popinBelow={STEPS_POPIN}
+            stickyHeader={false}
             dense
-            empty={<Text variant="muted">no steps.</Text>}
+            empty={<Text variant="muted">{EMPTY.steps}</Text>}
           />
           <div className="kat__section">
-            <Text variant="ui">
-              failed{of} · {total}
-            </Text>
+            <h3 className="kat__h3">
+              failed steps <span className="kat__count">{fmtCount(total)}</span>
+            </h3>
             {total > o.failed.length && (
-              <Text variant="dim">
-                showing the latest {o.failed.length} of {total}
-              </Text>
+              <Facts items={[{ name: 'shown', value: `${fmtCount(o.failed.length)} of ${fmtCount(total)}` }]} aria-label="shown" />
             )}
           </div>
-          <Table
+          <DataTable
             columns={failedCols}
             rows={o.failed}
             rowKey={(r) => `${r.itemId}/${r.step}`}
+            aria-label="failed steps"
+            popinBelow={FAILED_POPIN}
+            rowDetails={(r) => <Facts items={[{ name: 'last error', value: r.lastError ? <span className="kat__err">{r.lastError}</span> : null }]} aria-label="details" />}
             dense
-            empty={<Text variant="muted">nothing failed{of ? ` in${of.toLowerCase()}` : ''}.</Text>}
+            empty={<Text variant="muted">{EMPTY.failed}</Text>}
           />
         </>
       ) : null}
@@ -283,14 +296,14 @@ export function ProcessingView() {
         <Modal
           open
           onClose={() => setConfirmAll(false)}
-          title="Retry All Failed"
+          title="retry all failed"
           footer={
             <>
               <Button variant="ghost" size="sm" onClick={() => setConfirmAll(false)}>
-                Cancel
+                cancel
               </Button>
               <Button size="sm" leading={<RotateCcw size={13} />} loading={busy === 'all'} onClick={() => void retryAll()}>
-                Retry {total}
+                retry {fmtCount(total)}
               </Button>
             </>
           }

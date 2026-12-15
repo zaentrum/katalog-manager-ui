@@ -368,11 +368,28 @@ a.kat__rowlink:focus-visible {
 .kat__tree-season {
   border-bottom: 1px solid var(--border);
 }
+.kat__tree-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-5);
+}
+/* facts in one row: each name beside its value, the pairs side by side */
+.kat__facts-row .nc-facts__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-5);
+}
+.kat__facts-row .nc-facts__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
 .kat__tree-toggle {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  width: 100%;
+  width: auto;
   padding: var(--s-3) var(--s-1);
   background: none;
   border: 0;
@@ -518,17 +535,11 @@ a.kat__rowlink:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.kat__summary-note,
-.kat__queue {
+.kat__summary-note {
   margin: 0;
   font-family: var(--ff-mono);
   font-size: 0.8125rem;
   color: var(--fg-2);
-}
-.kat__queue-label {
-  margin-right: var(--s-3);
-  font-weight: 600;
-  color: var(--fg);
 }
 .kat__count--information {
   color: var(--state-information);
