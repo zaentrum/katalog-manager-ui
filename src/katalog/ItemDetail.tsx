@@ -32,7 +32,7 @@ import { fromItem, hasEpisodeCounts } from './people';
 import { episodeStateText } from './processing';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
-import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } from './deletion';
+import { confirmsTitle, deletesFromDisk, type DeleteResult } from './deletion';
 import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
@@ -274,22 +274,18 @@ function ItemPage({ id }: { id: string }) {
     if (!item) return;
     const asked = { files: delFiles, packages: delPackages };
     if (deletesFromDisk(asked) && !confirmsTitle(delTyped, item.title)) return;
-    const deleted: { result: DeleteResult | null } = { result: null };
-    await deleteDialog.send(
+    await deleteDialog.sendDelete(
       couldnt('delete', THE_TITLE),
+      item.title,
+      asked,
       async () => {
         const d = await gql<{ deleteItem: DeleteResult }>(
           `mutation($id:ID!,$f:Boolean,$p:Boolean){ deleteItem(id:$id, deleteFiles:$f, deletePackages:$p){ deleted itemsRemoved filesRemoved packagesRemoved errors } }`,
           { id, f: asked.files, p: asked.packages },
         );
-        deleted.result = d.deleteItem;
-        // the list says what was deleted: no toast here
-        return { done: true, text: '' };
+        return d.deleteItem;
       },
-      () => {
-        setDelOpen(false);
-        if (deleted.result) nav('/', { replace: true, state: { deleted: deletionNotice(item.title, asked, deleted.result) } });
-      },
+      { close: () => setDelOpen(false), toList: (state) => nav('/', { replace: true, state }) },
     );
   }
 

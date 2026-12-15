@@ -151,7 +151,7 @@ test('a dialog that sends closes only where it was done: through submit, never a
   }
   // the delete dialog closes and leaves for the list in its close, where it was done
   const del = bodyOf(item, /async function submitDelete\(/);
-  assert.match(del, /deleteDialog\.send\(/);
+  assert.match(del, /deleteDialog\.sendDelete\(/);
   assert.equal(del.split('setDelOpen(false)').length - 1, 1);
   // the unlock button no longer closes the edit dialog before it has sent
   assert.doesNotMatch(item, /setEditOpen\(false\);\s*void unlockMetadata/);
@@ -274,7 +274,10 @@ test('a view that is left reports its dialog’s failure above the views: the la
   assert.match(layout, /<AboveViews\.Provider value=\{above\.sink\}>\s*\{\/\*[^*]*\*\/\}\s*\{above\.banner\}\s*<Outlet \/>/);
   const hook = read('useOutcome.tsx');
   assert.match(hook, /useContext\(AboveViews\)/);
-  assert.match(hook, /return pageFor\(mounted\.current, page, above\)/);
+  assert.match(read('outcome.ts'), /return pageFor\(mounted\(\), page, above\)/);
+  // the hook holds one DialogSend for the view's life, not one per render
+  assert.equal((hook.match(/new DialogSend\(/g) ?? []).length, 1);
+  assert.match(hook, /const \[box\] = useState\(\(\) => new DialogSend\(open\)\)/);
 });
 
 test('every dialog sends through the hook of its view, which gives the failure to the page once the dialog was left', () => {
@@ -292,8 +295,9 @@ test('every dialog sends through the hook of its view, which gives the failure t
   const hook = read('useOutcome.tsx');
   assert.match(hook, /if \(inDialog && problem\) holder\.current\?\.focus\(\)/);
   // the hook owns the busy flag and refuses a second send
-  assert.match(hook, /gate\.through\(/);
-  assert.match(hook, /return r\.sent \? r\.value : false/);
+  assert.match(hook, /box\.send\(/);
+  assert.match(hook, /useSyncExternalStore\(box\.subscribe, \(\) => box\.busy\)/);
+  assert.match(read('outcome.ts'), /return r\.sent \? r\.value : false/);
 });
 
 test('a dismissed banner of a dialog gives the focus to the dialog’s first field, else the dialog', () => {

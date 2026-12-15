@@ -5,6 +5,7 @@
 // dismissed; a view that couldn't load says so in the design system's empty
 // state, with the reason by its cause. Pure, so npm test runs it under node.
 
+import { deletionNotice, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion.ts';
 import { FAILURE_FACTS, REASONS, couldnt, type Answer, type Reason } from './words.ts';
 
 export interface Problem {
@@ -136,6 +137,116 @@ export async function submit(
   const done = await attempt(routed, asked, run);
   if (done) close();
   return done;
+}
+
+// DialogSend is a dialog's send without React: what lives as long as the view
+// that opens the dialog (its gate, whether it is sending, whether it is open,
+// whether the view is still there) and where an outcome goes. The hook
+// (useDialog) holds one and mirrors its busy flag.
+export class DialogSend {
+  private readonly gate = new Gate();
+  private isOpen: boolean;
+  private isMounted = true;
+  private working = false;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(open = false) {
+    this.isOpen = open;
+  }
+
+  // true while a send is under way
+  get busy(): boolean {
+    return this.working;
+  }
+
+  // the dialog's own open flag, as the view has it now
+  setOpen(open: boolean): void {
+    this.isOpen = open;
+  }
+
+  // the view is there / the view was left (and the dialog with it)
+  enter(): void {
+    this.isMounted = true;
+  }
+  leave(): void {
+    this.isMounted = false;
+  }
+
+  // for useSyncExternalStore: called when busy changes
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  private changed(): void {
+    this.listeners.forEach((l) => l());
+  }
+
+  // where a left dialog reports, read when the answer comes: its view's page,
+  // or above the views once the view is gone too
+  away(page: Sink, above: Sink | null): Away {
+    const mounted = () => this.isMounted;
+    return {
+      open: () => this.isOpen && this.isMounted,
+      get page() {
+        return pageFor(mounted(), page, above);
+      },
+    };
+  }
+
+  // the dialog's send: one at a time; close is called where it was done; false
+  // for a send refused because one is under way
+  async send(
+    dialog: Sink,
+    page: Sink,
+    above: Sink | null,
+    asked: string,
+    run: () => Promise<Answer>,
+    close: () => void,
+  ): Promise<boolean> {
+    const r = await this.gate.through(async () => {
+      this.working = true;
+      this.changed();
+      try {
+        return await submit(dialog, asked, run, close, this.away(page, above));
+      } finally {
+        this.working = false;
+        this.changed();
+      }
+    });
+    return r.sent ? r.value : false;
+  }
+
+  // a delete's send: once it was done the dialog closes and, with the answer
+  // in hand, the admin goes to the list, which says what was deleted
+  sendDelete(
+    dialog: Sink,
+    page: Sink,
+    above: Sink | null,
+    asked: string,
+    title: string,
+    what: DeleteFiles,
+    run: () => Promise<DeleteResult>,
+    after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void },
+  ): Promise<boolean> {
+    let result: DeleteResult | null = null;
+    return this.send(
+      dialog,
+      page,
+      above,
+      asked,
+      async () => {
+        result = await run();
+        // the list says what was deleted: no toast here
+        return { done: true, text: '' };
+      },
+      () => {
+        after.close();
+        if (result) after.toList({ deleted: deletionNotice(title, what, result) });
+      },
+    );
+  }
 }
 
 // failureText is the words of an action that failed on its way: what the

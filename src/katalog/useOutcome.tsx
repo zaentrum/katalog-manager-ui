@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Banner, Facts, toast } from '@nalet/design-system';
-import { Gate, attempt, failedAs, pageFor, shownOf, submit, type Away, type Problem, type Sink } from './outcome';
+import { DialogSend, attempt, failedAs, shownOf, submit, type Away, type Problem, type Sink } from './outcome';
+import type { DeleteFiles, DeleteResult, DeletionNotice } from './deletion';
 import type { Answer } from './words';
 
 // The sink that lives above the views (the layout's): where a dialog's
@@ -94,46 +95,42 @@ export function useDialog(open: boolean, page: Sink): {
   // the dialog's send; close is called where it was done; false for a send
   // refused because one is under way
   send: (asked: string, run: () => Promise<Answer>, close: () => void) => Promise<boolean>;
+  // a delete's send: closes the dialog once it was done and hands the list
+  // what was deleted
+  sendDelete: (
+    asked: string,
+    title: string,
+    what: DeleteFiles,
+    run: () => Promise<DeleteResult>,
+    after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void },
+  ) => Promise<boolean>;
 } {
   const out = useOutcome(true);
   const above = useContext(AboveViews);
-  const [busy, setBusy] = useState(false);
-  const gate = useRef(new Gate()).current;
-  const here = useRef(open);
-  here.current = open;
+  // what needs no React is DialogSend's (outcome.ts): this holds one for as
+  // long as the view lives and mirrors its busy flag
+  const [box] = useState(() => new DialogSend(open));
+  box.setOpen(open);
   // a view that is gone (a tab left) has no dialog open either
-  const mounted = useRef(true);
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  // where a left dialog reports: its view's page, or above the views once
-  // the view is gone too (read when the answer comes, not when the send starts)
-  const away = useMemo<Away>(
-    () => ({
-      open: () => here.current && mounted.current,
-      get page() {
-        return pageFor(mounted.current, page, above);
-      },
-    }),
-    [page, above],
-  );
-  const submit = out.submit;
+    box.enter();
+    return () => box.leave();
+  }, [box]);
+  const busy = useSyncExternalStore(box.subscribe, () => box.busy);
+  const dialog = out.sink;
   const send = useCallback(
-    async (asked: string, run: () => Promise<Answer>, close: () => void) => {
-      const r = await gate.through(async () => {
-        setBusy(true);
-        try {
-          return await submit(asked, run, close, away);
-        } finally {
-          setBusy(false);
-        }
-      });
-      return r.sent ? r.value : false;
-    },
-    [gate, submit, away],
+    (asked: string, run: () => Promise<Answer>, close: () => void) => box.send(dialog, page, above, asked, run, close),
+    [box, dialog, page, above],
   );
-  return { busy, banner: out.banner, clear: out.clear, send };
+  const sendDelete = useCallback(
+    (
+      asked: string,
+      title: string,
+      what: DeleteFiles,
+      run: () => Promise<DeleteResult>,
+      after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void },
+    ) => box.sendDelete(dialog, page, above, asked, title, what, run, after),
+    [box, dialog, page, above],
+  );
+  return { busy, banner: out.banner, clear: out.clear, send, sendDelete };
 }
