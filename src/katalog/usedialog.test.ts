@@ -26,6 +26,7 @@ const entry = `
 
 interface Hook {
   busy: boolean;
+  box: { enter: () => void };
   send: (asked: string, run: () => Promise<Answer>, close: () => void) => Promise<boolean>;
 }
 interface Visit {
@@ -99,6 +100,8 @@ test('a view entered again with its dialog open lands when the send its first vi
   const sending = visit('identify m9', page).dialog.send('couldn’t match the title', slow.run, () => {});
   const landed: string[] = [];
   const again = visit('identify m9', page, true, () => landed.push('landed'));
+  // a render to a string runs no effect: the view enters here
+  again.dialog.box.enter();
   assert.match(again.markup, /sending/);
   assert.equal(await again.dialog.send('couldn’t match the title', pending(requests).run, () => {}), false);
   slow.end();

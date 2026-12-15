@@ -76,8 +76,11 @@ export interface Away {
   open: () => boolean;
   page: Sink;
   // what a failure shown on the page says besides its cause (not the one in
-  // a dialog, which is about its own title already)
-  also?: readonly Fact[];
+  // a dialog, which is about its own title already), read when it comes
+  also?: () => readonly Fact[] | undefined;
+  // what the send did once it was done after its limit: the page's data is
+  // read again (no outcome, no close)
+  late?: () => void;
   // the dialog of the same send in any view that is there now, open or not
   visitor?: () => Follower | null;
   // the dialog of the same send in a view entered again, where it is open
@@ -121,16 +124,26 @@ export const SEND_LIMIT_MS = 30_000;
 
 // limited is run with a limit: past ms it rejects as a request that got no
 // answer (reasonOf reads it as unreachable). An answer that comes later is
-// dropped here, so it shows no second outcome.
-export function limited<T>(run: () => Promise<T>, ms: number = SEND_LIMIT_MS): Promise<T> {
+// not shown: a late success goes to late (the request is not aborted, so the
+// server may have done the action), a late failure is dropped.
+export function limited<T>(run: () => Promise<T>, ms: number = SEND_LIMIT_MS, late?: (v: T) => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(NO_ANSWER)), ms);
+    let over = false;
+    const timer = setTimeout(() => {
+      over = true;
+      reject(new Error(NO_ANSWER));
+    }, ms);
     run().then(
       (v) => {
+        if (over) {
+          late?.(v);
+          return;
+        }
         clearTimeout(timer);
         resolve(v);
       },
       (e) => {
+        if (over) return;
         clearTimeout(timer);
         reject(e);
       },
@@ -199,7 +212,7 @@ export class SendGates {
   }
 
   // for useSyncExternalStore: called when any key is taken or freed
-  subscribe =(listener: () => void): (() => void) => {
+  subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -273,7 +286,8 @@ export async function submit(
         fail: (e, a) => {
           const w = where();
           // the page's failure says which title it is about; the dialog's does not
-          if (w === away.page && away.also) w.fail(e, a, away.also);
+          const also = w === away.page ? away.also?.() : undefined;
+          if (also) w.fail(e, a, also);
           else w.fail(e, a);
         },
         partly: (t, f) => {
@@ -284,7 +298,11 @@ export async function submit(
         },
       }
     : sink;
-  const done = await attempt(routed, asked, () => limited(run));
+  const done = await attempt(routed, asked, () =>
+    limited(run, SEND_LIMIT_MS, (a) => {
+      if (a.done) away?.late?.();
+    }),
+  );
   if (done) {
     // a send done with no text to show (a delete's) took no banner away yet:
     // the page's failure of an earlier send goes now
@@ -314,7 +332,6 @@ export class DialogSend implements Peer {
     this.isOpen = open;
     this.key = key;
     this.gates = gates;
-    gates.join(this);
   }
 
   sendKey(): string {
@@ -362,11 +379,18 @@ export class DialogSend implements Peer {
 
   // where a left dialog reports, read when the answer comes: its view's page,
   // or above the views once the view is gone too
-  away(page: Sink, above: Sink | null, also?: readonly Fact[]): Away {
+  away(page: Sink, above: Sink | null, also?: () => readonly Fact[] | undefined, late?: () => void): Away {
     const mounted = () => this.isMounted;
     return {
       open: () => this.isOpen && this.isMounted,
       also,
+      // a send done after its limit: what the caller adds, then the page's
+      // data is read again, in the view of another visit if there is one,
+      // else in this one where it is still there
+      late: () => {
+        late?.();
+        (this.gates.visitor(this.key, this) ?? (this.isMounted ? this.to : null))?.landed();
+      },
       follower: () => this.gates.follower(this.key, this),
       visitor: () => this.gates.visitor(this.key, this),
       get page() {
@@ -384,9 +408,10 @@ export class DialogSend implements Peer {
     asked: string,
     run: () => Promise<Answer>,
     close: () => void,
-    also?: readonly Fact[],
+    also?: () => readonly Fact[] | undefined,
+    late?: () => void,
   ): Promise<boolean> {
-    const r = await this.gates.through(this.key, () => submit(dialog, asked, run, close, this.away(page, above, also)));
+    const r = await this.gates.through(this.key, () => submit(dialog, asked, run, close, this.away(page, above, also, late)));
     return r.sent ? r.value : false;
   }
 
@@ -445,7 +470,10 @@ export class DialogSend implements Peer {
         if (where.partly) where.partly(TOASTS.deleted, facts, notice.errors.length ? 'warning' : 'success');
         else where.show(!notice.errors.length, TOASTS.deleted, notice.errors.join('; ') || null);
       },
-      [{ name: DELETED_FACTS.title, value: title }],
+      // a failure on the title's own page has its heading: no title fact there
+      () => (after.stillHere() ? undefined : [{ name: DELETED_FACTS.title, value: title }]),
+      // a delete done after the limit: the list reads again
+      () => after.listChanged?.(),
     );
   }
 }

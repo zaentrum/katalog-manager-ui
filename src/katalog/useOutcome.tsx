@@ -123,6 +123,8 @@ export function useDialog(open: boolean, page: Sink, key: string, landed: () => 
     run: () => Promise<DeleteResult>,
     after: Parameters<DialogSend['sendDelete']>[7],
   ) => Promise<boolean>;
+  // the dialog's send itself (the tests enter it, as a render to a string runs no effect)
+  box: DialogSend;
 } {
   const out = useOutcome(true);
   const above = useContext(AboveViews);
@@ -157,5 +159,5 @@ export function useDialog(open: boolean, page: Sink, key: string, landed: () => 
   );
   // opening a dialog or clearing it also takes away a failure shown above the views
   const clear = useCallback(() => box.clear(dialog, above), [box, dialog, above]);
-  return { busy, banner: out.banner, clear, send, sendDelete };
+  return { busy, banner: out.banner, clear, send, sendDelete, box };
 }

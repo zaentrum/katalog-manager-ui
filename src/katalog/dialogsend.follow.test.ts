@@ -40,6 +40,8 @@ function visits() {
   const dialog2 = sink();
   const landed: string[] = [];
   second.receives(dialog2, () => landed.push('landed'));
+  first.enter();
+  second.enter();
   first.leave();
   second.setOpen(true);
   return { first, second, dialog2, landed };
@@ -91,6 +93,8 @@ test('with no dialog open in the view entered again, nothing lands and a failure
   const b = new DialogSend(true, 'identify m2', gates);
   const seen: string[] = [];
   b.receives(sink(), () => seen.push('landed'));
+  a.enter();
+  b.enter();
   a.leave();
   const fast = pending({ n: 0 });
   const done = a.send(sink(), sink(), null, 'x', fast.run, () => {});
