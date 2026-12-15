@@ -453,15 +453,8 @@ a.kat__rowlink:focus-visible {
 .kat__worker-head .kat__mono {
   font-size: 0.75rem;
 }
-/* a worker's settings: each label on a line where it fits, its value in
-   words, the raw config under details */
-.kat__kv.kat__settings {
-  grid-template-columns: fit-content(50%) minmax(0, 1fr);
-}
-.kat__settings dd {
-  min-width: 0;
-  color: var(--fg);
-}
+/* a worker's settings: each label by its value in words, the raw config
+   under details */
 .kat__settings .kat__details {
   margin-top: 2px;
 }
@@ -625,106 +618,15 @@ a.kat__rowlink:focus-visible {
 .kat__blocked {
   color: var(--state-warning);
 }
-.kat__status {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-1);
-}
-.kat__status-detail {
-  display: -webkit-box;
-  max-width: 28ch;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-  font-family: var(--ff-ui);
-  font-size: 0.75rem;
-  color: var(--fg-muted);
-}
-
-/* a row's details: the toggle in its column, and the details under the row */
-.kat__disclosure {
-  display: inline-flex;
-  white-space: nowrap;
-  align-items: center;
-  gap: 2px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: var(--ff-mono);
-  font-size: 0.6875rem;
-  color: var(--fg-muted);
-  cursor: pointer;
-}
-.kat__disclosure:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.kat__disclosure svg {
-  transition: transform 0.12s ease;
-}
-.kat__disclosure--open svg {
-  transform: rotate(90deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .kat__disclosure svg {
-    transition: none;
-  }
-}
-/* the details lie under the row's cells, which leave room for them, as
-   wide as the table's box (RowDetails sets their place and width): no
-   column changes its width for them */
-.kat__results .nc-dt__cell:has(> .kat__rowdetails) {
-  position: relative;
-}
-.kat__results .nc-dt__row:has(.kat__rowdetails) > .nc-dt__cell {
-  padding-bottom: calc(var(--kat-details-h, 0px) + 2 * var(--s-1));
-}
-.kat__rowdetails {
-  position: absolute;
-  bottom: var(--s-1);
-  z-index: 2;
-  box-sizing: border-box;
-  padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--border-2);
-  background: var(--bg-2);
-  text-align: left;
-  white-space: normal;
-  cursor: auto;
-}
-/* clear of the fade at the right edge */
-.kat__hscroll[data-more='right'] .kat__rowdetails,
-.kat__hscroll[data-more='both'] .kat__rowdetails {
-  padding-right: calc(2.5rem + var(--s-2));
-}
-.kat__detail-list {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--s-1) var(--s-3);
-  margin: 0;
-}
-.kat__detail-list dt {
-  font-family: var(--ff-mono);
-  font-size: 0.6875rem;
-  line-height: 1.125rem;
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-.kat__detail-list dd {
+/* a row's details: a finding's words, then its technical part */
+.kat__detail-value {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px var(--s-3);
-  margin: 0;
   min-width: 0;
-  font-family: var(--ff-ui);
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  color: var(--fg-2);
-  overflow-wrap: anywhere;
 }
-.kat__detail-list code {
+.kat__detail-value code {
   font-family: var(--ff-mono);
   font-size: 0.75rem;
   color: var(--fg-dim);
@@ -745,12 +647,6 @@ a.kat__rowlink:focus-visible {
     width: fit-content;
     min-width: 100%;
   }
-}
-/* a column moved under the title with nothing to say is left out, and the
-   action's moves without an empty label */
-.kat__results .nc-dt__popin:has(> .nc-dt__popin-value:empty),
-.kat__results .nc-dt__popin-label:empty {
-  display: none;
 }
 .kat__results .nc-dt__select,
 .kat__results .nc-dt__primary {
@@ -844,10 +740,6 @@ a.kat__rowlink:focus-visible {
 /* the confirm: its sentence, then the facts */
 .kat__confirm-body {
   margin: 0;
-}
-/* a check's facts: the name, then the value, as narrow as the longest name */
-.kat__kv.kat__facts {
-  grid-template-columns: max-content minmax(0, 1fr);
 }
 .kat__kv.kat__confirm-facts {
   grid-template-columns: max-content minmax(0, 1fr);

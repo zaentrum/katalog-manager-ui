@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banner, Button, Status, Text } from '@nalet/design-system';
+import { Banner, Button, Facts, Status, Text } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
@@ -8,8 +8,8 @@ import { fmtTime, statusState } from './status';
 import { useOutcome } from './useOutcome';
 import { Loading, ReadFailed } from './States';
 import { couldnt, retryAnswer } from './words';
-import { retryStepLabel } from './attention';
-import { ago, canRetry, inPipelineOrder, retryState, stepLabel, type StepRun } from './processing';
+import { retryStepLabel, retryTerm } from './attention';
+import { ago, canRetry, inPipelineOrder, stepLabel, type StepRun } from './processing';
 
 // The item's steps with what katalog-manager keeps of their retries. Asked
 // apart from the item, so the rest of the item page still reads from a
@@ -32,7 +32,7 @@ interface Policy {
 }
 
 // What a step's line under its name says: its attempts, when it ran or
-// finished, and where its retry stands.
+// finished. Where its retry stands is a status and a time of their own.
 function stepFacts(s: StepRun, maxAttempts: number | null, now: number): string {
   const facts: string[] = [];
   if (s.failures > 0) {
@@ -48,8 +48,6 @@ function stepFacts(s: StepRun, maxAttempts: number | null, now: number): string 
     default:
       if (s.finishedAt) facts.push(`${s.status === 'failed' ? 'failed' : 'finished'} ${fmtTime(s.finishedAt)}`);
   }
-  const retry = s.status === 'failed' ? retryState(s, maxAttempts, now) : '';
-  if (retry) facts.push(retry);
   return facts.join(' · ');
 }
 
@@ -115,6 +113,16 @@ export function StepTimeline({ itemId }: { itemId: string }) {
                     <strong>{stepLabel(s.step)}</strong> <span className="kat__muted kat__mono">{s.step}</span>
                   </div>
                   <div className="kat__event-sub kat__muted">{stepFacts(s, max, now)}</div>
+                  {s.status === 'failed' && (
+                    <Facts
+                      className="kat__step-retry"
+                      aria-label={`${stepLabel(s.step)}, retry`}
+                      items={[
+                        { name: 'retry', value: <Status {...retryTerm(s, max, now)} /> },
+                        { name: 'next try', value: s.nextRetryAt ? fmtTime(s.nextRetryAt) : null },
+                      ]}
+                    />
+                  )}
                   {err && <div className="kat__err kat__step-err">{err}</div>}
                   {earlier && <div className="kat__event-sub kat__muted">earlier error: {earlier}</div>}
                 </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, EmptyState, Heading, Status, Table, Text } from '@nalet/design-system';
+import { Button, EmptyState, Facts, Heading, Status, Table, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -9,7 +9,6 @@ import { fmtTime } from './status';
 import { attemptsText, catalogItemHref, failedTitle, stepLabel } from './processing';
 import { checkFacts, fmtCount, type ComplianceSummary } from './compliance';
 import { latestFailed, nothingToFix, retryLabel, retryTerm, ruleRows, rulesHandOver, type RuleRow } from './attention';
-import { Facts } from './Facts';
 import { useRereadCounts } from './KatalogLayout';
 import { CouldntLoad, Loading, ReadFailed } from './States';
 import { failureText } from './outcome';
@@ -255,7 +254,7 @@ export function NeedsAttention() {
             {rules.data.evaluating ? (
               <Text variant="muted">Checking the titles…</Text>
             ) : (
-              <Facts facts={checkFacts(rules.data.evaluatedAt, rules.data.checkedTitles, rules.data.matching.titles)} label="the check" />
+              <Facts items={checkFacts(rules.data.evaluatedAt, rules.data.checkedTitles, rules.data.matching.titles)} aria-label="the check" />
             )}
             {rows.length > 0 && <Table columns={ruleCols} rows={rows} rowKey={(r) => r.rule} dense aria-label="titles that break a rule, per rule" />}
             <Link className="kat__more-link" to="/rules">

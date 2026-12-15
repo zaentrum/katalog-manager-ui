@@ -17,7 +17,11 @@ its files"), at `/katalog-manage` **catalog admin** ("Scans, processing and
 rules"). Each is the design system's `AppLayout`, its views down the left in
 the `SideNav`, under the design system's `TopBar` with its `UserMenu`
 (settings leads to the portal's settings space) and its search of the apps
-the portal's launchpad (`GET /api/portal/launchpad`) lists:
+the portal's launchpad (`GET /api/portal/launchpad`) lists; where the
+launchpad can't be read the search says "Can’t reach the portal." under its
+field. The top bar starts with "skip to content", the page's first tab stop,
+which moves the focus to the app's content (the layout draws no link of its
+own, `skipLink={false}`):
 
 | App | View | Address |
 |---|---|---|
@@ -149,12 +153,12 @@ the package's audio (the original's on hover), the rules it breaks as badges
 HEVC", "no surround", "image subs missing", the same in the summary, the
 filter and the details), what processing it again does ("re-encode",
 "repackage", "package", or "blocked" for a title it can't help,
-`reworkBlocked`), and its status with the queue's reason. Numbers sit to the
-right in figures of one width. A row's details open under the row, from
-**details** in a column of its own, so the title alone names the row: each
+`reworkBlocked`), and its status, one word. Numbers sit to the
+right in figures of one width. A row's details open under the row, from the
+table's own toggle named after the row: each
 finding in katalog-manager's words with its technical part (a codec's id, a tool's
-output), why it is blocked, the queue's technical part and the original's
-audio. The headers of the title, the bit rate, the original, the package
+output), why it is blocked, the queue's reason and technical part and the original's
+audio, each a name and its value. The headers of the title, the bit rate, the original, the package
 (the first order, the biggest first) and the saving sort the report on
 katalog-manager (`sort`, `descending`): the pages and the CSV come in the
 same order. **download CSV**, a quiet button in the titles' toolbar, saves
@@ -164,11 +168,12 @@ under the name katalog-manager gives it, of the kind and when the check ran,
 in UTC (`rules-movies-2026-10-26T1343Z.csv`). Where the table is wider
 than the app's content it scrolls sideways, its checkboxes and titles in view and the
 columns fading under the title, and on a narrow screen its columns move under
-each title, those with nothing to say left out. The details lie under the row
-as wide as the table's box: no column changes its width for them. The banners, the toasts,
+each title, those with nothing to say left out. No column changes its width for the
+details. The banners, the toasts,
 the empty states, the filter bar, the selection toolbar and the table are the
 design system's (`Banner`, `toast`, `EmptyState`, `FilterBar`,
-`SelectionToolbar`, `DataTable`).
+`SelectionToolbar`, `DataTable`), and so is every list of names and values
+(`Facts`).
 
 A title is processed again from its row (**process again**), several by
 ticking them, or every title that matches: the header checkbox ticks the

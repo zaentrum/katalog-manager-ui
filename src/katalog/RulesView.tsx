@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useLocation } from 'react-router-dom';
 import {
@@ -7,6 +7,7 @@ import {
   Button,
   DataTable,
   EmptyState,
+  Facts,
   FilterBar,
   Heading,
   KeepCase,
@@ -19,7 +20,7 @@ import {
   toast,
 } from '@nalet/design-system';
 import type { DataTableColumn, Illustration, TableColumn } from '@nalet/design-system';
-import { ChevronRight, Download, FileVideo, RefreshCw } from 'lucide-react';
+import { Download, FileVideo, RefreshCw } from 'lucide-react';
 import { KATALOG_BASE, useGql } from '../lib/gql';
 import { useQuery } from '../lib/useQuery';
 import { BASE_NOSLASH } from '../lib/basepath';
@@ -27,7 +28,6 @@ import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
 import { checkFinished, handedRules } from './attention';
 import { useRereadCounts } from './KatalogLayout';
-import { Facts } from './Facts';
 import { couldnt } from './words';
 import { useOutcome } from './useOutcome';
 import {
@@ -329,7 +329,6 @@ export function RulesView() {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   // every match refused, as it changed since the confirm: once the list is
   // read again, its rows on the screen are ticked, so the toolbar offers
   // every match as it is now
@@ -459,16 +458,6 @@ export function RulesView() {
     clearAll();
   }
 
-  const toggleDetails = useCallback(
-    (id: string) =>
-      setOpened((open) => {
-        const next = new Set(open);
-        if (!next.delete(id)) next.add(id);
-        return next;
-      }),
-    [],
-  );
-
   const head = (
     <header className="kat__wl-head">
       <Heading level={2} id="rules-title">
@@ -558,26 +547,6 @@ export function RulesView() {
         </div>
       );
     },
-    // the row's details open under the row, from the toggle in a column of
-    // its own: the title alone names the row
-    details: (r) => {
-      const isOpen = opened.has(r.itemId);
-      return (
-        <>
-          <button
-            type="button"
-            className={`kat__disclosure${isOpen ? ' kat__disclosure--open' : ''}`}
-            aria-expanded={isOpen}
-            aria-controls={isOpen ? detailsId(r) : undefined}
-            onClick={() => toggleDetails(r.itemId)}
-          >
-            <ChevronRight size={12} aria-hidden />
-            details<span className="nc-sr-only">: {rowTitle(r)}</span>
-          </button>
-          {isOpen && <RowDetails row={r} />}
-        </>
-      );
-    },
     resolution: (r) => num(r.resolution?.trim() || '—'),
     codec: (r) => <span className="kat__nowrap">{r.videoCodec?.trim() || '—'}</span>,
     VIDEO_BITRATE: (r) => num(bitrateText(r), r.videoBitrateEstimated ? 'Worked out from the size and the duration' : undefined),
@@ -613,18 +582,8 @@ export function RulesView() {
       return tag ? <span className={`kat__nowrap${isBlocked(r) ? ' kat__blocked' : ''}`}>{tag}</span> : null;
     },
     status: (r) => {
-      const s = rowStatus(r.queue, r.queueReason);
-      if (!s) return null;
-      return (
-        <div className="kat__status">
-          <Status {...s.status} />
-          {s.detail && (
-            <span className="kat__status-detail" title={s.detail}>
-              {s.detail}
-            </span>
-          )}
-        </div>
-      );
+      const s = rowStatus(r.queue);
+      return s ? <Status {...s} /> : null;
     },
     action: (r) => (
       <Button
@@ -640,7 +599,6 @@ export function RulesView() {
   };
   // estimates: the mark once, in the header
   const headers: Record<string, ReactNode> = {
-    details: <span className="nc-sr-only">details</span>,
     after: <span title={ESTIMATE.tip}>{ESTIMATE.after}</span>,
     SAVING: <span title={`package − ${ESTIMATE.after}`}>{ESTIMATE.saving}</span>,
   };
@@ -821,6 +779,8 @@ export function RulesView() {
                   onSortChange={(s) => setOrder((o) => orderOf(s, o))}
                   selectable
                   onSelectionChange={(next) => dispatch({ type: 'table', next, loaded: rows })}
+                  rowDetails={(r) => <RowDetails row={r} />}
+                  hasRowDetails={(r) => rowDetails(r).length > 0}
                 />
               </div>
             </ScrollEdges>
@@ -868,7 +828,7 @@ function CheckLine({
   return (
     <div className="kat__checkline">
       {state === 'checking' && <Spinner size={12} />}
-      {state === 'checking' ? <Text variant="muted">Checking the titles…</Text> : <Facts facts={facts} label="the check" />}
+      {state === 'checking' ? <Text variant="muted">Checking the titles…</Text> : <Facts items={facts} aria-label="the check" />}
       <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} loading={checking} disabled={state === 'checking'} onClick={onCheck}>
         check again
       </Button>
@@ -901,17 +861,20 @@ function WorkerBlock({ slot, w }: { slot: string; w: WorkerRules | null }) {
       </div>
       {w &&
         (w.rules.length ? (
-          <dl className="kat__kv kat__settings">
-            {w.rules.map((r) => (
-              <Fragment key={r.key}>
-                <dt>{r.label}</dt>
-                <dd>
+          <Facts
+            className="kat__settings"
+            aria-label={`${workerName(slot, w)}, rules`}
+            items={w.rules.map((r) => ({
+              id: r.key,
+              name: r.label,
+              value: (
+                <>
                   {r.value}
                   {r.detail?.trim() && <Details detail={r.detail.trim()} of={r.label} />}
-                </dd>
-              </Fragment>
-            ))}
-          </dl>
+                </>
+              ),
+            }))}
+          />
         ) : (
           <Text variant="muted">It reported no rules.</Text>
         ))}
@@ -956,60 +919,25 @@ function SummaryTable({
   return <Table columns={cols} rows={inRuleOrder(summary)} rowKey={(s) => s.rule} dense aria-label="titles by rule" aria-describedby={describedBy} />;
 }
 
-const detailsId = (r: Pick<ComplianceRow, 'itemId'>) => `rules-details-${r.itemId}`;
-
 // the empty state's picture for each kind of empty
 const EMPTY_PICTURE: Record<'unknown' | 'nomatch' | 'done', Illustration> = { unknown: 'unknown', nomatch: 'search', done: 'done' };
 
-// RowDetails is what a row's columns don't say: each finding in
-// katalog-manager's words with its technical part, why processing it again
-// can't help, the queue's technical part and the original's audio. The data
-// table has no row of its own for a row's details, so they open under the
-// row as wide as the table's box: the row's cells leave room for them
-// (--kat-details-h), and they follow the table as it scrolls sideways, so no
-// column changes its width for them. A click in them doesn't tick the row.
+// RowDetails is what a row's columns don't say, in the table's details under
+// the row: each finding in katalog-manager's words with its technical part,
+// why processing it again can't help, the queue's reason and technical part
+// and the original's audio, each a name and its value.
 function RowDetails({ row }: { row: ComplianceRow }) {
-  const lines = rowDetails(row);
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    const cell = el?.parentElement;
-    const tr = el?.closest('tr');
-    const scroller = el?.closest<HTMLElement>('.kat__scrollbox');
-    if (!el || !cell || !tr || !scroller) return;
-    const place = () => {
-      const left = scroller.getBoundingClientRect().left + scroller.clientLeft - cell.getBoundingClientRect().left;
-      el.style.left = `${left}px`;
-      el.style.width = `${scroller.clientWidth}px`;
-      tr.style.setProperty('--kat-details-h', `${el.offsetHeight}px`);
-    };
-    place();
-    scroller.addEventListener('scroll', place, { passive: true });
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
-    ro?.observe(el);
-    ro?.observe(scroller);
-    ro?.observe(tr);
-    return () => {
-      scroller.removeEventListener('scroll', place);
-      ro?.disconnect();
-      tr.style.removeProperty('--kat-details-h');
-    };
-  }, []);
-  return (
-    <div ref={box} id={detailsId(row)} className="kat__rowdetails" data-nc-stop="">
-      <dl className="kat__detail-list">
-        {lines.map((l, i) => (
-          <Fragment key={`${l.label}/${i}`}>
-            <dt>{l.label}</dt>
-            <dd>
-              {l.text && <span>{l.text}</span>}
-              {l.detail && <code>{l.detail}</code>}
-            </dd>
-          </Fragment>
-        ))}
-      </dl>
-    </div>
-  );
+  const items = rowDetails(row).map((l, i) => ({
+    id: `${l.label}/${i}`,
+    name: l.label,
+    value: (
+      <span className="kat__detail-value">
+        {l.text && <span>{l.text}</span>}
+        {l.detail && <code>{l.detail}</code>}
+      </span>
+    ),
+  }));
+  return <Facts items={items} aria-label={`details: ${rowTitle(row)}`} />;
 }
 
 // ScrollEdges holds a table that scrolls sideways where it is wider than the

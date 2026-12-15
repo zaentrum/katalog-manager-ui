@@ -6,6 +6,7 @@ import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { APPS, attentionCount, attentionNav, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type View } from '../lib/apps';
 import { BASE_NOSLASH, stripBase } from '../lib/basepath';
 import { useGql } from '../lib/gql';
+import { CONTENT_ID } from '../lib/portal';
 import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
 import './katalog.css';
 
@@ -116,12 +117,13 @@ export function KatalogLayout({ app }: { app: AppKey }) {
       groups={groups}
       current={at ? full(at.view) : undefined}
       inside={at?.inside}
+      skipLink={false}
       onNavigate={(e, href) => {
         e.preventDefault();
         nav(stripBase(new URL(href, window.location.origin).pathname));
       }}
     >
-      <main className="kat">
+      <main className="kat" id={CONTENT_ID}>
         {/* a page about one thing starts with its way back, its own
             heading under it: the app's heading is its views' */}
         {!at?.inside && (

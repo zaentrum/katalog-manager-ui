@@ -14,8 +14,9 @@ import {
   Checkbox,
   Status,
   EmptyState,
+  Facts,
 } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
+import type { Fact, TableColumn } from '@nalet/design-system';
 import { ArrowLeft, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { backToList, tabOf, tabParamsOf } from '../lib/apps';
@@ -373,10 +374,7 @@ function ItemPage({ id }: { id: string }) {
               </Badge>
             )}
             {item.overallStatus?.overallStatus && (
-              <Status
-                state={statusState(item.overallStatus.overallStatus)}
-                text={`${item.overallStatus.overallStatus} (${item.overallStatus.doneCount ?? 0}/${item.overallStatus.totalSteps ?? 0})`}
-              />
+              <Status state={statusState(item.overallStatus.overallStatus)} text={item.overallStatus.overallStatus} />
             )}
           </div>
           {item.tagline && <Text variant="muted">{item.tagline}</Text>}
@@ -667,22 +665,27 @@ function ItemPage({ id }: { id: string }) {
   );
 }
 
+// What the overview says of a title, each a name and its value; a dash where
+// there is none. The steps done are a fact of their own, not part of the
+// status.
+function overviewFacts(item: Item): Fact[] {
+  const steps = item.overallStatus?.overallStatus ? item.overallStatus : null;
+  return [
+    { name: 'description', value: item.description || null },
+    { name: 'runtime', value: item.runtimeMin != null ? `${item.runtimeMin} min` : null },
+    ...(steps ? [{ name: 'steps done', value: `${steps.doneCount ?? 0} of ${steps.totalSteps ?? 0}` }] : []),
+    { name: 'genres', value: item.genres.length ? item.genres.map((g) => g.name).join(', ') : null },
+    { name: 'tags', value: item.tags.length ? item.tags.join(', ') : null },
+    {
+      name: 'external ids',
+      value: item.externalIds.length ? <span className="kat__mono">{item.externalIds.map((x) => `${x.source}:${x.externalId}`).join('  ')}</span> : null,
+    },
+  ];
+}
+
 function Overview({ item }: { item: Item }) {
   return (
-    <dl className="kat__kv">
-      <dt>description</dt>
-      <dd>{item.description || <span className="kat__muted">—</span>}</dd>
-      <dt>runtime</dt>
-      <dd>{item.runtimeMin != null ? `${item.runtimeMin} min` : '—'}</dd>
-      <dt>genres</dt>
-      <dd>{item.genres.length ? item.genres.map((g) => g.name).join(', ') : '—'}</dd>
-      <dt>tags</dt>
-      <dd>{item.tags.length ? item.tags.join(', ') : '—'}</dd>
-      <dt>external ids</dt>
-      <dd className="kat__mono">
-        {item.externalIds.length ? item.externalIds.map((x) => `${x.source}:${x.externalId}`).join('  ') : '—'}
-      </dd>
-    </dl>
+    <Facts items={overviewFacts(item)} aria-label="overview" />
   );
 }
 
@@ -772,13 +775,13 @@ function DiagnosticsTab({ item }: { item: Item }) {
   const d = item.diagnostics;
   if (!d) return <Text variant="muted">no diagnostics captured.</Text>;
   return (
-    <dl className="kat__kv">
-      <dt>source path</dt>
-      <dd className="kat__mono kat__muted">{d.sourcePath ?? '—'}</dd>
-      <dt>source size</dt>
-      <dd>{d.sourceSize != null ? `${Math.round(d.sourceSize / 1048576)} mb` : '—'}</dd>
-      <dt>notes</dt>
-      <dd>{d.notes ?? '—'}</dd>
-    </dl>
+    <Facts
+      aria-label="diagnostics"
+      items={[
+        { name: 'source path', value: d.sourcePath ? <span className="kat__mono kat__muted">{d.sourcePath}</span> : null },
+        { name: 'source size', value: d.sourceSize != null ? `${Math.round(d.sourceSize / 1048576)} mb` : null },
+        { name: 'notes', value: d.notes || null },
+      ]}
+    />
   );
 }

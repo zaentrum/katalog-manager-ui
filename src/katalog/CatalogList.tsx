@@ -205,39 +205,42 @@ export function CatalogList() {
         <CouldntLoad what="the titles" error={error} onRetry={refetch} />
       ) : (loading || refused) && !data ? (
         <Loading what="Loading the titles" />
-      ) : !data?.items.length ? (
-        // an empty list is its empty state alone, not one inside the table:
-        // the table's own empty row centres it across every column, out of
-        // view on a narrow screen
-        filtered(filter) ? (
-          <EmptyState
-            illustration="search"
-            size="sm"
-            headingLevel={3}
-            title="no matches"
-            description="Nothing in this list fits the search and filters."
-            actions={
-              <Button size="sm" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-                clear filters
-              </Button>
-            }
-          />
-        ) : (
-          <EmptyState
-            illustration="empty"
-            size="sm"
-            headingLevel={3}
-            title="no titles yet"
-            description="The catalog lists a title for every movie and episode a scan takes in."
-            actions={
-              <a className="kat__more-link" href={adminViewHref(BASE_NOSLASH, 'scans')}>
-                open scans
-              </a>
-            }
-          />
-        )
       ) : (
-        <Table columns={columns} rows={data.items} rowKey={(r) => r.id} dense />
+        <Table
+          columns={columns}
+          rows={data?.items ?? []}
+          rowKey={(r) => r.id}
+          dense
+          empty={
+            filtered(filter) ? (
+              <EmptyState
+                illustration="search"
+                size="sm"
+                headingLevel={3}
+                title="no matches"
+                description="Nothing in this list fits the search and filters."
+                actions={
+                  <Button size="sm" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+                    clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                illustration="empty"
+                size="sm"
+                headingLevel={3}
+                title="no titles yet"
+                description="The catalog lists a title for every movie and episode a scan takes in."
+                actions={
+                  <a className="kat__more-link" href={adminViewHref(BASE_NOSLASH, 'scans')}>
+                    open scans
+                  </a>
+                }
+              />
+            )
+          }
+        />
       )}
     </div>
   );

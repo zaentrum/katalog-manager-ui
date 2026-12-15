@@ -465,26 +465,30 @@ export function rowControlNames(
 
 /** A row's status: the design system's Status as the table draws it (its
  *  state and the status vocabulary's word), queued, processing, or needs
- *  attention when its processing failed; none otherwise. Its detail is the
- *  queue's reason as katalog-manager says it, what the title waits for or
- *  why it failed ("It is waiting for the transcoder.", "The transcoder
- *  failed."). A title processed and within the rules leaves the list, so
- *  there is no lasting "done". */
-export function rowStatus(
-  queue: string | null | undefined,
-  reason?: string | null,
-): { status: { state: 'information' | 'warning'; text: string }; detail: string | null } | null {
-  const why = reason?.trim() || null;
+ *  attention when its processing failed; none otherwise. A status holds one
+ *  word and no reason: the reason is queueReason's, in the row's details. A
+ *  title processed and within the rules leaves the list, so there is no
+ *  lasting "done". */
+export function rowStatus(queue: string | null | undefined): { state: 'information' | 'warning'; text: string } | null {
   switch (queue) {
     case 'queued':
-      return { status: { state: 'information', text: 'queued' }, detail: why };
+      return { state: 'information', text: 'queued' };
     case 'sent':
-      return { status: { state: 'information', text: 'processing' }, detail: why };
+      return { state: 'information', text: 'processing' };
     case 'failed':
-      return { status: { state: 'warning', text: 'needs attention' }, detail: why ?? 'Processing failed.' };
+      return { state: 'warning', text: 'needs attention' };
     default:
       return null;
   }
+}
+
+/** The queue's reason for a row's status, as katalog-manager says it: what
+ *  the title waits for, or why it failed ("It is waiting for the transcoder.",
+ *  "The transcoder failed."); "Processing failed." for a failure told no
+ *  reason; null where the row has no status. */
+export function queueReason(queue: string | null | undefined, reason?: string | null): string | null {
+  if (!rowStatus(queue)) return null;
+  return reason?.trim() || (queue === 'failed' ? 'Processing failed.' : null);
 }
 
 /** A line of a row's details: what it is about (a rule's tag, "blocked",
@@ -498,10 +502,10 @@ export interface DetailLine {
 /** A row's details, what the table's columns don't say: each finding in
  *  katalog-manager's words with its technical part (a tool's output, a
  *  codec's id), by its rule's tag; why processing it again can't help; the
- *  queue's technical part, by the status it explains; and the original's
- *  audio. */
+ *  queue's reason and technical part, by the status they explain; and the
+ *  original's audio. */
 export function rowDetails(
-  r: Pick<ComplianceRow, 'findings' | 'queue' | 'queueDetail' | 'reworkBlocked' | 'outcome' | 'originalAudio'>,
+  r: Pick<ComplianceRow, 'findings' | 'queue' | 'queueReason' | 'queueDetail' | 'reworkBlocked' | 'outcome' | 'originalAudio'>,
 ): DetailLine[] {
   const lines: DetailLine[] = inRuleOrder(r.findings).map((f) => ({
     label: ruleTag(f.rule),
@@ -510,8 +514,9 @@ export function rowDetails(
   }));
   const reason = blockedReason(r);
   if (reason || isBlocked(r)) lines.push({ label: 'blocked', text: reason ?? '', detail: null });
-  const queued = r.queueDetail?.trim();
-  if (queued && rowStatus(r.queue)) lines.push({ label: 'status', text: '', detail: queued });
+  const why = queueReason(r.queue, r.queueReason);
+  const queued = rowStatus(r.queue) ? r.queueDetail?.trim() || null : null;
+  if (why || queued) lines.push({ label: 'status', text: why ?? '', detail: queued });
   const audio = r.originalAudio?.trim();
   if (audio) lines.push({ label: 'original audio', text: audio, detail: null });
   return lines;
@@ -989,7 +994,7 @@ export function orderOf(s: { columnId: string; direction: 'ascending' | 'descend
  *  names the row; a column the server sorts by (SORT_FIRST) keeps the order
  *  the rows came in and turns the way SORT_FIRST says at first; on a narrow
  *  table the measures move under the title first, the sizes, the status
- *  and the action second, and the title, the package and the details stay. */
+ *  and the action second, and the title and the package stay. */
 export interface ResultColumn {
   id: string;
   header: string;
@@ -1011,7 +1016,6 @@ function column(id: string, header: string, more: Omit<ResultColumn, 'id' | 'hea
 
 export const RESULT_COLUMNS: readonly ResultColumn[] = [
   column('TITLE', 'title', { rowHeader: true }),
-  column('details', 'details'),
   column('resolution', 'resolution', { align: 'right', importance: 'low' }),
   column('codec', 'codec', { importance: 'low' }),
   column('VIDEO_BITRATE', 'bit rate', { align: 'right', importance: 'low' }),

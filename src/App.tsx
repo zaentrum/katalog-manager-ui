@@ -5,7 +5,7 @@ import { Heading, Text, Toaster, TopBar, UserMenu } from '@nalet/design-system';
 import type { TopBarResultGroup, TopBarSearch } from '@nalet/design-system';
 import { ADMIN_ROLE, isAdmin } from './auth/admin';
 import { APPS, PRODUCT, REDIRECTS, appKeyOf, returnTo, type AppKey } from './lib/apps';
-import { LAUNCHPAD_URL, PORTAL_HOME, PORTAL_SETTINGS, SEARCH_LABEL, found, personOf, userMenuLabel, type Launchpad } from './lib/portal';
+import { CONTENT_ID, LAUNCHPAD_URL, PORTAL_HOME, PORTAL_SETTINGS, SEARCH_LABEL, found, personOf, searchMessage, userMenuLabel, type Launchpad } from './lib/portal';
 import { KatalogLayout, NotYet, OpensOnAttention } from './katalog/KatalogLayout';
 import { CatalogList } from './katalog/CatalogList';
 import { ItemDetail } from './katalog/ItemDetail';
@@ -57,6 +57,7 @@ export function App() {
         homeHref={PORTAL_HOME}
         app={APPS[APP].name}
         search={search}
+        skipTo={CONTENT_ID}
         userMenu={
           <UserMenu
             name={person.name}
@@ -76,10 +77,11 @@ export function App() {
 
 // useLaunchpadSearch is the top bar's search, "search apps": the tiles of
 // the portal's launchpad that match the words, read when the console opens.
-// Where portal-api doesn't answer, nothing is found and the console works on.
+// Where portal-api doesn't answer, nothing is found, the search says so under
+// its field, and the console works on.
 function useLaunchpadSearch(token: string | undefined): TopBarSearch {
   const [words, setWords] = useState('');
-  const [answer, setAnswer] = useState<Launchpad | null>(null);
+  const [answer, setAnswer] = useState<Launchpad | null | undefined>(undefined);
   // read once, when the console opens signed in: a renewed token is the same
   // person's
   const bearer = useRef(token);
@@ -105,14 +107,14 @@ function useLaunchpadSearch(token: string | undefined): TopBarSearch {
         : { id: t.id, label: t.title, href: t.href },
     ),
   }));
-  return { value: words, onChange: setWords, label: SEARCH_LABEL, results };
+  return { value: words, onChange: setWords, label: SEARCH_LABEL, results, message: searchMessage(answer) };
 }
 
 // ForAdministrators stands in for the console when the signed-in user's token
 // does not carry the admin role.
 function ForAdministrators({ name }: { name: string }) {
   return (
-    <main className="sh__denied">
+    <main className="sh__denied" id={CONTENT_ID}>
       <Heading level={1} chevron>
         This console is for administrators
       </Heading>

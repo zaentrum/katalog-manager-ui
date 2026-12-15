@@ -3,7 +3,7 @@
 // redirect, the window's title or the sign-in's return taken out of the app
 // fails here.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { REDIRECTS, VIEWS } from './lib/apps.ts';
 
@@ -69,6 +69,53 @@ test('needs attention: a retry is named after its row, the rules are a table, a 
   assert.match(attention, /rules\.error && rules\.data && <ReadFailed/);
   assert.match(attention, /\{rules\.error && !rules\.data \?/);
   assert.match(attention, /title="no failed steps"/);
-  assert.match(attention, /<Facts facts=\{checkFacts\(/);
+  assert.match(attention, /<Facts items=\{checkFacts\(/);
   assert.doesNotMatch(attention, /no error given|Checked \$\{/);
+});
+
+test('the top bar skips to the layout’s content, which is the one skip link, first; the search says when the portal can’t be read', () => {
+  assert.match(app, /<TopBar[\s\S]*skipTo=\{CONTENT_ID\}/);
+  assert.match(app, /message: searchMessage\(answer\)/);
+  assert.match(layout, /<AppLayout[\s\S]*skipLink=\{false\}/);
+  // both the layout's content and the page for non-administrators carry the target's id
+  assert.match(layout, /<main className="kat" id=\{CONTENT_ID\}>/);
+  assert.match(app, /<main className="sh__denied" id=\{CONTENT_ID\}>/);
+});
+
+test('the console draws no name and value of its own: the design system’s Facts, no hand-made list in its place', () => {
+  assert.equal(existsSync(new URL('katalog/Facts.tsx', import.meta.url)), false);
+  for (const f of ['ItemDetail', 'RulesView', 'NeedsAttention', 'SettingsView', 'useOutcome', 'StepTimeline']) {
+    const src = read(`src/katalog/${f}.tsx`);
+    assert.doesNotMatch(src, /from '\.\/Facts'/, f);
+  }
+  const item = read('src/katalog/ItemDetail.tsx');
+  assert.doesNotMatch(item, /<dl|<dt>/);
+  assert.match(item, /<Facts items=\{overviewFacts\(item\)\}/);
+  // the worker's rules, too
+  assert.match(read('src/katalog/RulesView.tsx'), /<Facts\s+className="kat__settings"/);
+});
+
+test('the rules table’s reason is in the row’s details, not drawn under the status; an empty list of titles is the table’s own empty row', () => {
+  const rules = read('src/katalog/RulesView.tsx');
+  assert.match(rules, /rowDetails=\{\(r\) => <RowDetails row=\{r\} \/>\}/);
+  assert.match(rules, /hasRowDetails=\{\(r\) => rowDetails\(r\)\.length > 0\}/);
+  assert.match(rules, /return s \? <Status \{\.\.\.s\} \/> : null;/);
+  assert.doesNotMatch(rules, /kat__status|kat__disclosure|kat__rowdetails/);
+  assert.doesNotMatch(read('src/katalog/katalog.css'), /kat__status|kat__disclosure|kat__rowdetails/);
+  const list = read('src/katalog/CatalogList.tsx');
+  assert.match(list, /<Table\s+columns=\{columns\}\s+rows=\{data\?\.items \?\? \[\]\}[\s\S]*empty=\{/);
+  assert.doesNotMatch(list, /empty state alone/);
+});
+
+test('a retry is a status from the fixed list and a time of its own; the overall status holds no count', () => {
+  const view = read('src/katalog/ProcessingView.tsx');
+  assert.match(view, /<Status \{\.\.\.retryTerm\(r, o\?\.retry\.maxAttempts, now\)\} \/>/);
+  assert.match(view, /key: 'nextRetryAt', header: 'Next Retry', render: \(r\) => <span className="kat__nowrap">\{fmtTime\(r\.nextRetryAt\)\}/);
+  const steps = read('src/katalog/StepTimeline.tsx');
+  assert.match(steps, /\{ name: 'retry', value: <Status \{\.\.\.retryTerm\(s, max, now\)\} \/> \}/);
+  assert.match(steps, /\{ name: 'next try', value: s\.nextRetryAt \? fmtTime\(s\.nextRetryAt\) : null \}/);
+  assert.doesNotMatch(steps, /retryState|retry \$\{/);
+  const item = read('src/katalog/ItemDetail.tsx');
+  assert.match(item, /<Status state=\{statusState\(item\.overallStatus\.overallStatus\)\} text=\{item\.overallStatus\.overallStatus\} \/>/);
+  assert.match(item, /name: 'steps done', value: `\$\{steps\.doneCount \?\? 0\} of \$\{steps\.totalSteps \?\? 0\}`/);
 });

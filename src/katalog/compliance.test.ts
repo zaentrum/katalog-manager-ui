@@ -59,6 +59,7 @@ import {
   rowControlNames,
   rowDetails,
   rowName,
+  queueReason,
   rowStatus,
   rowTitle,
   rowsScope,
@@ -285,8 +286,12 @@ test('a row’s details: each finding’s words and technical part by its tag, w
   assert.deepEqual(rowDetails(row({ findings: [h264, size], queue: 'failed', queueDetail: 'ffmpeg exited 1' })), [
     { label: 'size > cap', text: 'The original is larger than the 16.1 GB the transcoder allows for a movie.', detail: null },
     { label: 'not HEVC', text: 'The video is H.264, and the transcoder makes every video HEVC.', detail: 'avc1.640028' },
-    { label: 'status', text: '', detail: 'ffmpeg exited 1' },
+    { label: 'status', text: 'Processing failed.', detail: 'ffmpeg exited 1' },
     { label: 'original audio', text: '7.1 TrueHD', detail: null },
+  ]);
+  // the queue's reason, the sentence under the status, is the status line's words
+  assert.deepEqual(rowDetails(row({ findings: [], queue: 'queued', queueReason: 'It is waiting for the transcoder.', originalAudio: null })), [
+    { label: 'status', text: 'It is waiting for the transcoder.', detail: null },
   ]);
   // processing again can't help: why, by "blocked"
   assert.deepEqual(rowDetails(row({ findings: breaking('PACKAGING_FAILED'), reworkBlocked: 'its file is a disc image', originalAudio: null })), [
@@ -346,18 +351,26 @@ test('a row’s checkbox and button are named by what they do, and a title proce
   assert.equal(rowControlNames(row({ outcome: 'BLOCKED' })).row, 'Vellmar Station (2019). Can’t be processed again.');
 });
 
-test('a row’s status in the status vocabulary’s words and the design system’s state, the queue’s reason as katalog-manager says it; a title done has none', () => {
-  assert.deepEqual(rowStatus('queued'), { status: { state: 'information', text: 'queued' }, detail: null });
-  assert.deepEqual(rowStatus('sent'), { status: { state: 'information', text: 'processing' }, detail: null });
-  assert.deepEqual(rowStatus('failed'), { status: { state: 'warning', text: 'needs attention' }, detail: 'Processing failed.' });
-  // what a title waits for, and why it failed: the server's sentence as it is
-  assert.equal(rowStatus('queued', 'It is waiting for the transcoder.')?.detail, 'It is waiting for the transcoder.');
-  assert.equal(rowStatus('sent', ' The packager is working on it. ')?.detail, 'The packager is working on it.');
-  assert.equal(rowStatus('failed', 'The transcoder failed.')?.detail, 'The transcoder failed.');
-  assert.equal(rowStatus('failed', '  ')?.detail, 'Processing failed.');
-  assert.equal(rowStatus('done', 'The transcoder failed.'), null);
+test('a row’s status in the status vocabulary’s words and the design system’s state, one word and nothing else; a title done has none', () => {
+  assert.deepEqual(rowStatus('queued'), { state: 'information', text: 'queued' });
+  assert.deepEqual(rowStatus('sent'), { state: 'information', text: 'processing' });
+  assert.deepEqual(rowStatus('failed'), { state: 'warning', text: 'needs attention' });
   assert.equal(rowStatus('done'), null);
   assert.equal(rowStatus(null), null);
+});
+
+test('the queue’s reason is katalog-manager’s sentence as it is, for a row that has a status; a failure told no reason says so', () => {
+  assert.equal(queueReason('queued', 'It is waiting for the transcoder.'), 'It is waiting for the transcoder.');
+  assert.equal(queueReason('sent', ' The packager is working on it. '), 'The packager is working on it.');
+  assert.equal(queueReason('failed', 'The transcoder failed.'), 'The transcoder failed.');
+  assert.equal(queueReason('failed', '  '), 'Processing failed.');
+  assert.equal(queueReason('failed'), 'Processing failed.');
+  assert.equal(queueReason('queued'), null);
+  assert.equal(queueReason('done', 'The transcoder failed.'), null);
+  assert.equal(queueReason(null, 'x'), null);
+});
+
+test('a title is in the queue while it is queued or sent', () => {
   assert.equal(inQueue('queued'), true);
   assert.equal(inQueue('sent'), true);
   for (const q of ['done', 'failed', null, undefined]) assert.equal(inQueue(q), false, String(q));
@@ -563,7 +576,7 @@ test('the table’s columns: the title names the row, a column sorts on the serv
     for (const way of [1, -1]) assert.deepEqual([...rows].sort((x, y) => way * c.compare!(x, y)).map((r) => r.itemId), ['small', 'big'], c.id);
   }
   // on a narrow table the title, the details and the package stay
-  assert.deepEqual(RESULT_COLUMNS.filter((c) => !c.importance).map((c) => c.id), ['TITLE', 'details', 'PACKAGE_SIZE']);
+  assert.deepEqual(RESULT_COLUMNS.filter((c) => !c.importance).map((c) => c.id), ['TITLE', 'PACKAGE_SIZE']);
 });
 
 // ---- processing again

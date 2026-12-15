@@ -11,13 +11,12 @@ import { useRereadCounts } from './KatalogLayout';
 import { useOutcome } from './useOutcome';
 import { ReadFailed } from './States';
 import { couldnt, retryAnswer } from './words';
-import { retryLabel } from './attention';
+import { retryLabel, retryTerm } from './attention';
 import {
   attemptsText,
   catalogItemHref,
   failedTitle,
   policyText,
-  retryStatus,
   stepLabel,
   stepOptions,
   stepTotal,
@@ -185,12 +184,10 @@ export function ProcessingView() {
           <span className="kat__muted">no error given</span>
         ),
     },
-    { key: 'failedAt', header: 'Failed', render: (r) => fmtTime(r.failedAt) },
-    {
-      key: 'nextRetryAt',
-      header: 'Next Retry',
-      render: (r) => <Status {...retryStatus(r, o?.retry.maxAttempts, now)} />,
-    },
+    { key: 'failedAt', header: 'Failed', render: (r) => <span className="kat__nowrap">{fmtTime(r.failedAt)}</span> },
+    // a column of its own, drawn from the step's failures and next try: no field of the row
+    { key: 'retry' as keyof FailedStep & string, header: 'Retry', render: (r) => <Status {...retryTerm(r, o?.retry.maxAttempts, now)} /> },
+    { key: 'nextRetryAt', header: 'Next Retry', render: (r) => <span className="kat__nowrap">{fmtTime(r.nextRetryAt)}</span> },
     {
       key: 'itemId',
       header: '',

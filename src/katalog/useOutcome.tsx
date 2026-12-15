@@ -1,7 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { Banner, toast } from '@nalet/design-system';
+import { Banner, Facts, toast } from '@nalet/design-system';
 import { attempt, failedAs, shownOf, submit, type Problem } from './outcome';
-import { Facts } from './Facts';
 import type { Answer } from './words';
 
 // useOutcome shows an action's answer as the design system does: a toast for
@@ -43,7 +42,7 @@ export function useOutcome(): {
   const banner = problem ? (
     <Banner
       state={problem.state ?? 'error'}
-      details={problem.facts ? <Facts facts={problem.facts} label={`${problem.text}, details`} /> : (problem.details ?? undefined)}
+      details={problem.facts ? <Facts items={problem.facts} aria-label={`${problem.text}, details`} /> : (problem.details ?? undefined)}
       onDismiss={clear}
     >
       {problem.text}

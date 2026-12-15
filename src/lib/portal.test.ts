@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { found, matches, personOf, userMenuLabel } from './portal.ts';
+import { found, matches, personOf, searchMessage, SEARCH_UNREACHABLE, userMenuLabel } from './portal.ts';
 
 test('the person in the top bar: the name as written, else the account’s, the address under it', () => {
   assert.deepEqual(personOf({ name: 'Ada Example', email: 'ada@example.org' }), { name: 'Ada Example', email: 'ada@example.org' });
@@ -41,4 +41,11 @@ test('the search finds the tiles that can be opened, by name or description, und
   assert.deepEqual(found(answer, '  '), []);
   assert.deepEqual(found(null, 'catalog'), []);
   assert.equal(matches({ title: 'catalog' }, ''), true);
+});
+
+test('the search says so only where the launchpad could not be read: not while it is read, not once it was', () => {
+  assert.equal(SEARCH_UNREACHABLE, 'Can’t reach the portal.');
+  assert.equal(searchMessage(null), SEARCH_UNREACHABLE);
+  assert.equal(searchMessage(undefined), undefined);
+  assert.equal(searchMessage({ spaces: [] }), undefined);
 });

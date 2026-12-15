@@ -95,50 +95,10 @@ export function ago(iso: string | null | undefined, now: number): string {
   return ms < 5000 ? 'just now' : `${span(ms)} ago`;
 }
 
-/** How long until iso, short: "in 2m", "in 1h 5m"; "now" once it is past;
- *  '' for none. */
-export function until(iso: string | null | undefined, now: number): string {
-  if (!iso) return '';
-  const t = Date.parse(iso);
-  if (isNaN(t)) return '';
-  return t - now < 1000 ? 'now' : `in ${span(t - now)}`;
-}
-
 /** A step's failures in a row, of the attempts the policy gives when known:
  *  "2 of 3", or "2". */
 export function attemptsText(failures: number, maxAttempts?: number | null): string {
   return maxAttempts ? `${failures} of ${maxAttempts}` : String(failures);
-}
-
-/** Where a step's retry stands, in a few words: a failed step's next retry
- *  ("retry in 2m", "retry due"), or that none comes ("no retry left" when its
- *  attempts are used up, "no automatic retry" otherwise); a step sent again
- *  and waiting for its worker ("sent again 3m ago"); '' for the rest. */
-export function retryState(
-  s: { status: string; failures: number; nextRetryAt: string | null; dispatchedAt?: string | null },
-  maxAttempts: number | null | undefined,
-  now: number,
-): string {
-  if (s.status === 'failed') {
-    if (s.nextRetryAt) {
-      const when = until(s.nextRetryAt, now);
-      return when === 'now' ? 'retry due' : `retry ${when}`;
-    }
-    return maxAttempts && s.failures >= maxAttempts ? 'no retry left' : 'no automatic retry';
-  }
-  if (s.status === 'pending' && s.dispatchedAt) return `sent again ${ago(s.dispatchedAt, now)}`;
-  return '';
-}
-
-/** A failed step's retry as the design system's Status draws it: a retry
- *  that is planned, "retry in 2m" or "retry due", is information; none
- *  left, or none planned, neutral. */
-export function retryStatus(
-  s: { failures: number; nextRetryAt: string | null },
-  maxAttempts: number | null | undefined,
-  now: number,
-): { state: 'information' | 'neutral'; text: string } {
-  return { state: s.nextRetryAt ? 'information' : 'neutral', text: retryState({ status: 'failed', ...s }, maxAttempts, now) };
 }
 
 /** A failed step's item, as the processing tab names it: an episode with its

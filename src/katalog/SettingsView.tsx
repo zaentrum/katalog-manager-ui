@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { ActionMenu, Table, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
+import { ActionMenu, Facts, Table, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Plus, Pencil, Trash2, KeyRound, Eraser, RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { fmtTime } from './status';
 import { askFirst, isSecretKey, keyFact, secretStatus, settingActions, settingFor, type Setting, type SettingAction } from './settings';
-import { Facts } from './Facts';
 import { TOASTS, couldnt } from './words';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, ReadFailed } from './States';
@@ -222,7 +221,7 @@ function ApiKeysPanel({
           <div className="kat__keyrow" key={k.key}>
             <div className="kat__keymeta">
               <span className="kat__mono">{k.label}</span>
-              <Facts facts={[fact]} label={`${k.label}, details`} />
+              <Facts items={[fact]} aria-label={`${k.label}, details`} />
             </div>
             <div className="kat__keyedit">
               <SecretStatus setting={stored} />

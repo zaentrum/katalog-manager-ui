@@ -11,15 +11,12 @@ import {
   failedTitle,
   inPipelineOrder,
   policyText,
-  retryState,
-  retryStatus,
   seasonSummary,
   seasonsOf,
   stepLabel,
   stepOptions,
   stepTotal,
   timeoutText,
-  until,
   type EpisodeRow,
 } from './processing.ts';
 
@@ -56,10 +53,6 @@ test('times read short, before and after now', () => {
   assert.equal(ago(at(-3 * 86400 - 3600), NOW), '3d 1h ago');
   assert.equal(ago(null, NOW), '');
   assert.equal(ago('not a time', NOW), '');
-  assert.equal(until(at(120), NOW), 'in 2m');
-  assert.equal(until(at(3600), NOW), 'in 1h');
-  assert.equal(until(at(-30), NOW), 'now');
-  assert.equal(until(undefined, NOW), '');
   assert.equal(timeoutText(900), '15m');
   assert.equal(timeoutText(7200), '2h');
   assert.equal(timeoutText(5400), '1h 30m');
@@ -69,19 +62,6 @@ test('attempts read of the policy’s when it is known', () => {
   assert.equal(attemptsText(2, 3), '2 of 3');
   assert.equal(attemptsText(2, null), '2');
   assert.equal(attemptsText(0), '0');
-});
-
-test('a step’s retry: its next, due, none left, none scheduled, or sent again', () => {
-  const failed = { status: 'failed', failures: 1, nextRetryAt: at(120) };
-  assert.equal(retryState(failed, 3, NOW), 'retry in 2m');
-  assert.equal(retryState({ ...failed, nextRetryAt: at(-5) }, 3, NOW), 'retry due');
-  assert.equal(retryState({ ...failed, failures: 3, nextRetryAt: null }, 3, NOW), 'no retry left');
-  assert.equal(retryState({ ...failed, failures: 1, nextRetryAt: null }, 3, NOW), 'no automatic retry');
-  assert.equal(retryState({ ...failed, failures: 2, nextRetryAt: null }, 3, NOW), 'no automatic retry');
-  assert.equal(retryState({ ...failed, failures: 4, nextRetryAt: null }, null, NOW), 'no automatic retry');
-  assert.equal(retryState({ status: 'pending', failures: 1, nextRetryAt: null, dispatchedAt: at(-180) }, 3, NOW), 'sent again 3m ago');
-  assert.equal(retryState({ status: 'pending', failures: 0, nextRetryAt: null, dispatchedAt: null }, 3, NOW), '');
-  assert.equal(retryState({ status: 'done', failures: 0, nextRetryAt: null }, 3, NOW), '');
 });
 
 test('a failed step’s item reads with its series and place', () => {
@@ -143,14 +123,6 @@ test('a series’ episodes come in seasons, numbered first, then specials, then 
   assert.equal(seasonSummary(seasonsOf([ep('a', 1, 1, 'partial_failure'), ep('b', 1, 2, 'not_applicable')])[0]),
     '2 episodes · 1 partial failure · 1 not applicable');
   assert.deepEqual(seasonsOf([]), []);
-});
-
-test('a failed step’s retry is the design system’s status: planned is information, none neutral', () => {
-  const failed = { failures: 1, nextRetryAt: new Date(NOW + 120_000).toISOString() };
-  assert.deepEqual(retryStatus(failed, 3, NOW), { state: 'information', text: 'retry in 2m' });
-  assert.deepEqual(retryStatus({ ...failed, nextRetryAt: new Date(NOW - 5_000).toISOString() }, 3, NOW), { state: 'information', text: 'retry due' });
-  assert.deepEqual(retryStatus({ failures: 3, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'no retry left' });
-  assert.deepEqual(retryStatus({ failures: 1, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'no automatic retry' });
 });
 
 test('a view of catalog admin, linked from either app', () => {

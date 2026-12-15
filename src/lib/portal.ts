@@ -13,6 +13,20 @@ export const LAUNCHPAD_URL = '/api/portal/launchpad';
 // The search's name; the bar's placeholder is the name with an ellipsis.
 export const SEARCH_LABEL = 'search apps';
 
+// What the search says under its field where the launchpad could not be read.
+export const SEARCH_UNREACHABLE = 'Can’t reach the portal.';
+
+// The element every view's content stands in: where the top bar's skip link
+// moves the focus to.
+export const CONTENT_ID = 'kat-content';
+
+// searchMessage is the sentence under the search: only where the launchpad's
+// read came back without an answer (null). While it is still being read
+// (undefined) and where it was read, the search has nothing to say.
+export function searchMessage(answer: Launchpad | null | undefined): string | undefined {
+  return answer === null ? SEARCH_UNREACHABLE : undefined;
+}
+
 // ---- the person
 
 export interface Person {
