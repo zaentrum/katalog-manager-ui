@@ -18,6 +18,7 @@
 //   delete      library.originals deletes an original once its new version is complete
 //   stepsdown   the failed processing steps can't be read (502), the rest answers
 //   listsdown   the scans, the settings and the titles can't be read (502)
+//   episodesdown  a series' episodes can't be read (502)
 // Every state but empty and never has failed processing steps.
 // GET /api/portal/launchpad answers made-up spaces and tiles, for the top
 // bar's search; 502 in the state down.
@@ -705,10 +706,55 @@ const ACTIVITY = [
   { id: 'a5', itemId: 'wide', itemTitle: 'An Equally Long Episode Title For The Widest Case Here', itemType: 'episode', step: 'blackframe', status: 'not_applicable', attempts: 0, error: null },
 ].map((e, i) => ({ ...e, startedAt: ago(30 * (i + 1)), finishedAt: ago(30 * (i + 1) - 5), updatedAt: ago(30 * (i + 1) - 5) }));
 
-function answer(query, vars, scenario) {
+// The mutations the console sends, each answered as done unless the page's
+// mock-fail cookie names it: "retryFailed=partly,identify=502". Modes: 502,
+// 400, 403 and 404 answer that HTTP status; notdone answers what the server
+// says when it did not do it; partly answers some done, some not; slow502
+// waits three seconds, then answers 502 (the page can be left meanwhile).
+const MUTATIONS = ['retryStep', 'retryFailed', 'updateItem', 'identify', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework'];
+function mutationOf(query) {
+  return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*\\(`).test(query)) ?? null;
+}
+function failMode(req, op) {
+  const raw = cookie(req, 'mock-fail');
+  for (const part of raw.split(',')) {
+    const [name, mode] = part.split('=');
+    if (name === op && mode) return mode;
+  }
+  return null;
+}
+
+function answer(query, vars, scenario, mode = null) {
   const data = {};
+  if (/\bretryFailed\s*\(/.test(query)) {
+    const failed = failedSteps(scenario).length;
+    data.retryFailed = mode === 'partly'
+      ? { retried: Math.max(failed - 2, 1), items: failed, notSent: 2, message: 'Two steps are not sent: their workers are not reachable.' }
+      : mode === 'notdone'
+        ? { retried: 0, items: failed, notSent: failed, message: 'No worker is reachable.' }
+        : { retried: failed, items: failed, notSent: 0, message: 'The steps are tried again.' };
+    return { data };
+  }
+  if (/\bupdateItem\s*\(/.test(query)) return { data: { updateItem: { id: vars.id } } };
+  if (/\bidentify\s*\(/.test(query)) {
+    return { data: { identify: mode === 'notdone' ? { status: 'not_found', message: 'No title matches that search.' } : { status: 'done', message: null } } };
+  }
+  if (/\breencodeItem\s*\(/.test(query)) {
+    const r = mode === 'partly' ? { titles: 4, reencoded: 2, busy: 1, notSent: 1, message: 'One is running, one was not sent.' }
+      : mode === 'notdone' ? { titles: 3, reencoded: 0, busy: 3, notSent: 0, message: 'Every title is running a transcode.' }
+        : { titles: 1, reencoded: 1, busy: 0, notSent: 0, message: '' };
+    return { data: { reencodeItem: { itemId: vars.id, ...r } } };
+  }
+  if (/\bdeleteItem\s*\(/.test(query)) return { data: { deleteItem: { deleted: true, itemsRemoved: 1, filesRemoved: 0, packagesRemoved: 0, errors: [] } } };
+  if (/\bpackageItem\s*\(/.test(query)) return { data: { packageItem: { status: 'queued', message: '', alreadyActive: false, episodesEnqueued: 0 } } };
+  if (/\bvalidateItem\s*\(/.test(query)) {
+    return { data: { validateItem: mode === 'notdone' ? { code: 'stale', message: 'The package is older than its source.', findings: [] } : { code: 'ok', message: '', findings: [] } } };
+  }
+  if (/\bsetTrackLanguage\s*\(/.test(query)) return { data: { setTrackLanguage: { id: 't1' } } };
   if (/\bretryStep\s*\(/.test(query)) {
-    data.retryStep = { retried: true, status: 'pending', message: 'The step is tried again.' };
+    data.retryStep = mode === 'notdone'
+      ? { retried: false, status: 'failed', message: 'The step is running.' }
+      : { retried: true, status: 'pending', message: 'The step is tried again.' };
     return { data };
   }
   if (/\bqueueReworkMatching\s*\(/.test(query)) {
@@ -733,6 +779,11 @@ function answer(query, vars, scenario) {
   }
   if (/\bqueueRework\s*\(/.test(query)) {
     const items = vars.items ?? [];
+    // notdone: the queue takes none of them, whatever the titles
+    if (mode === 'notdone') {
+      data.queueRework = enqueue(library.filter((r) => r.blocked).slice(0, items.length || 1));
+      return { data };
+    }
     const rows = library.filter((r) => items.includes(r.itemId));
     data.queueRework = enqueue(rows, items.filter((id) => !rows.some((r) => r.itemId === id)), 'no title was selected');
     return { data };
@@ -928,15 +979,22 @@ createServer((req, res) => {
         res.writeHead(400).end('bad json');
         return;
       }
-      if ((scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|settings|items)\b/.test(q.query ?? ''))) {
+      if ((scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|settings|items)\b/.test(q.query ?? ''))) {
         res.writeHead(502).end('bad gateway');
         return;
       }
+      const op = mutationOf(q.query ?? '');
+      const mode = op ? failMode(req, op) : null;
+      const status = { 502: 502, 400: 400, 403: 403, 404: 404, slow502: 502 }[mode ?? ''];
       // a little latency, as over a network
       setTimeout(() => {
+        if (status) {
+          res.writeHead(status).end('refused');
+          return;
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(answer(q.query ?? '', q.variables ?? {}, scenario)));
-      }, 120);
+        res.end(JSON.stringify(answer(q.query ?? '', q.variables ?? {}, scenario, mode)));
+      }, mode === 'slow502' ? 3000 : 120);
     });
     return;
   }

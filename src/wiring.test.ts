@@ -59,7 +59,8 @@ test('the side navigation’s count comes from attentionNav (its screen reader l
 });
 
 test('needs attention: a retry is named after its row, the rules are a table, a failed read says so', () => {
-  assert.match(attention, /aria-label=\{retryLabel\(r\)\}/);
+  assert.match(read('src/katalog/FailedSteps.tsx'), /aria-label=\{retryLabel\(r\)\}/);
+  assert.match(attention, /<FailedStepsTable/);
   assert.match(attention, /columns=\{ruleCols\} rows=\{rows\}/);
   // every rule of the check is a row, a zero too: nothing is taken out between the function and the table
   assert.match(attention, /const rows = rules\.data \? ruleRows\(rules\.data\.summary\) : \[\];/);
@@ -109,7 +110,9 @@ test('the rules table’s reason is in the row’s details, not drawn under the 
 });
 
 test('a retry is a status from the fixed list and a time of its own; the overall status holds no count', () => {
-  const view = read('src/katalog/ProcessingView.tsx');
+  // the failed steps are one table, in processing and in needs attention
+  assert.match(read('src/katalog/ProcessingView.tsx'), /<FailedStepsTable/);
+  const view = read('src/katalog/FailedSteps.tsx');
   assert.match(view, /<Status \{\.\.\.retryTerm\(r, maxAttempts, now\)\} \/>/);
   assert.match(view, /id: 'nextRetryAt', header: 'next try', importance: 'low', cell: \(r\) => <Time iso=\{r\.nextRetryAt\} \/>/);
   // the two time columns are dates through fmtTime, kept to two lines (date, time) by Time
@@ -129,11 +132,11 @@ test('a retry is a status from the fixed list and a time of its own; the overall
 });
 
 test('one word for the retry: "retry" for the status, "next try" for the time, in every view and the README', () => {
-  assert.match(processing, /header: 'retry'/);
-  assert.match(processing, /header: 'next try'/);
-  assert.match(attention, /header: 'next try'/);
+  const failedSteps = read('src/katalog/FailedSteps.tsx');
+  assert.match(failedSteps, /header: 'retry'/);
+  assert.match(failedSteps, /header: 'next try'/);
   assert.match(read('src/katalog/StepTimeline.tsx'), /name: 'next try'/);
-  for (const [name, src] of [['processing', processing], ['attention', attention], ['steps', read('src/katalog/StepTimeline.tsx')], ['README', read('README.md')]] as const) {
+  for (const [name, src] of [['processing', processing], ['attention', attention], ['failed steps', failedSteps], ['steps', read('src/katalog/StepTimeline.tsx')], ['README', read('README.md')]] as const) {
     assert.doesNotMatch(src, /next retry|Next Retry/, name);
   }
   // a class with no rule in the stylesheet is dead
@@ -169,11 +172,17 @@ test('every line of a row\'s details shows its text and its technical part, each
 });
 
 test('every count a view writes goes through fmtCount: no bare length, total or count field in a view', () => {
-  const views = readdirSync(new URL('katalog/', import.meta.url)).filter((f) => f.endsWith('.tsx'));
+  const all = readdirSync(new URL('katalog/', import.meta.url));
+  const views = all.filter((f) => f.endsWith('.tsx'));
   assert.ok(views.length >= 10, 'the views are found');
-  // a field that holds a count, written where a view draws it
-  const COUNT_FIELD = /\b\w+\.(filesSeen|itemsInserted|itemsUpdated|attempts|episodeCount|doneCount|totalSteps|runtimeMin)\b/;
-  for (const f of views) {
+  // the files that make the facts and the words a view shows read the same way
+  const makers = ['processing.ts', 'reencode.ts', 'compliance.ts', 'attention.ts', 'people.ts', 'catalog.ts', 'deletion.ts', 'settings.ts'].filter((f) => all.includes(f));
+  assert.ok(makers.length >= 5, 'the fact makers are found');
+  // a field that holds a count, written where a view draws it (or a fact maker writes it); a bare
+  // failures or maxAttempts is a count too, so `${failures} of ${max}` is seen
+  const COUNT_FIELD =
+    /\b\w+\.(filesSeen|itemsInserted|itemsUpdated|attempts|episodeCount|doneCount|totalSteps|runtimeMin|reencoded|busy|notSent|retried|failedTotal)\b|\$\{(failures|maxAttempts)\}/;
+  for (const f of [...views, ...makers]) {
     const lines = read(`src/katalog/${f}`).split('\n');
     lines.forEach((line, i) => {
       const where = `${f}:${i + 1}`;
@@ -182,8 +191,10 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
       assert.doesNotMatch(line, /\{total\}/, where);
       // a count field drawn in a cell or a template is wrapped
       if (/(render|cell):|\$\{|value:/.test(line) && COUNT_FIELD.test(line)) {
-        assert.match(line, /fmtCount\(/, where);
+        assert.match(line, /fmtCount\(|attemptsText\(/, where);
       }
+      // a count made a string as it is: String(r.reencoded), String(n)
+      if (/value:/.test(line)) assert.doesNotMatch(line, /\bString\(/, where);
     });
   }
   // the places that write one outside a view
@@ -192,7 +203,9 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
   // each count the review found bare is wrapped
   assert.match(read('src/katalog/ScanView.tsx'), /fmtCount\(r\.filesSeen \?\? 0\)[\s\S]*fmtCount\(r\.itemsInserted \?\? 0\)[\s\S]*fmtCount\(r\.itemsUpdated \?\? 0\)/);
   assert.match(read('src/katalog/CatalogList.tsx'), /\{fmtCount\(data\.items\.length\)\} items/);
-  assert.match(processing, /sends the \{fmtCount\(total\)\} failed/);
+  // the retry-all dialog's count is a fact, through fmtCount
+  assert.match(processing, /<Facts items=\{retryAllDialogFacts\(total, step \|\| null\)\}/);
+  assert.match(read('src/katalog/processing.ts'), /\{ name: 'failed steps', value: fmtCount\(failed\) \}/);
 });
 
 test('the step counts, one count per cell, go through fmtCount, a zero as a muted "0"', () => {

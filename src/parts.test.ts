@@ -144,7 +144,8 @@ test('a dialog that sends closes only where it was done: through submit, never a
     const body = bodyOf(item, new RegExp(`async function ${fn}\\(`));
     assert.match(body, /Out\.submit\(/, fn);
     assert.equal(body.split(close).length - 1, 1, `${fn}: ${close} once, as submit's close`);
-    assert.ok(body.includes(`() => ${close});`), fn);
+    // and a dialog left while it sends has its failure on the page (away)
+    assert.ok(body.includes(`() => ${close}, away('${fn === 'submitIdentify' ? 'identify' : 'edit'}'));`), fn);
   }
   // the unlock button no longer closes the edit dialog before it has sent
   assert.doesNotMatch(item, /setEditOpen\(false\);\s*void unlockMetadata/);
@@ -171,4 +172,45 @@ test('a re-encode that started only some titles is the banner with its counts; t
   const body = bodyOf(read('ItemDetail.tsx'), /async function submitReencode\(/);
   assert.match(body, /how === 'partly'\) outcome\.partly\(PARTLY_REENCODED, reencodeFacts\(/);
   assert.match(body, /else outcome\.show\(true, TOASTS\.reencoding\)/);
+});
+
+test('a read that failed names what it could not read, in every view', () => {
+  for (const f of views) {
+    for (const tag of read(f).match(/<ReadFailed\b[^>]*>/g) ?? []) assert.match(tag, /\bwhat="[^"]+"/, `${f}: ${tag}`);
+  }
+});
+
+test('a person the catalog no longer holds is the empty state with back, not a line of text', () => {
+  const s = read('PersonDetail.tsx');
+  assert.match(s, /title=\{PERSON_GONE\}/);
+  assert.doesNotMatch(s, /person not found/);
+});
+
+test('a retry of every failed step: none sent keeps the dialog, some sent is the page’s banner with the counts, all sent a toast', () => {
+  const body = bodyOf(read('ProcessingView.tsx'), /async function retryAll\(/);
+  assert.match(body, /how === 'none'[\s\S]*allOutcome\.show\(false, couldnt\('retry', 'the failed steps'\)[\s\S]*return;[\s\S]*setConfirmAll\(false\)/);
+  assert.match(body, /how === 'partly'\) outcome\.partly\(PARTLY_RETRIED, retryAllFacts\(/);
+  assert.match(body, /else outcome\.show\(true, TOASTS\.retried\)/);
+});
+
+test('the queue dialog stays open where nothing was queued, with the reason in it', () => {
+  const body = bodyOf(read('RulesView.tsx'), /async function submit\(\) \{\s*setBusy\(true\);\s*let sent/);
+  assert.match(body, /queueFailure\([\s\S]*outcome\.show\(false, refused\.text, refused\.details\);\s*return;[\s\S]*onQueued\(r, processing\)/);
+});
+
+test('a title’s dialog that is left while it sends gives its failure to the page', () => {
+  const item = read('ItemDetail.tsx');
+  assert.equal((item.match(/away\('(identify|edit)'\)/g) ?? []).length, 3);
+  assert.match(item, /\(openNow\.current\.reencode \? reencodeOut : outcome\)\.fail\(/);
+  assert.match(item, /\(openNow\.current\.delete \? deleteOut : outcome\)\.fail\(/);
+});
+
+test('every dialog’s outcome takes the focus to its failure, inside the dialog', () => {
+  const n = (f: string) => (read(f).match(/useOutcome\(true\)/g) ?? []).length;
+  assert.equal(n('ItemDetail.tsx'), 4);
+  assert.equal(n('ProcessingView.tsx'), 1);
+  assert.equal(n('RulesView.tsx'), 1);
+  assert.equal(n('TrackLanguages.tsx'), 1);
+  assert.equal(n('SettingsView.tsx'), 3);
+  assert.match(read('useOutcome.tsx'), /if \(inDialog && problem\) holder\.current\?\.focus\(\)/);
 });
