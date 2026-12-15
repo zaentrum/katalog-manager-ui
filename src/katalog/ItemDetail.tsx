@@ -25,6 +25,7 @@ import { useArtwork } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { statusState } from './status';
+import { fmtCount } from './numbers';
 import { fromItem, hasEpisodeCounts } from './people';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
@@ -325,14 +326,14 @@ function ItemPage({ id }: { id: string }) {
 
   const TABS = [
     { value: 'overview', label: 'overview' },
-    ...(item.type === 'series' ? [{ value: 'episodes', label: 'Episodes' }] : []),
-    { value: 'steps', label: `Steps (${item.processingSteps.length})` },
-    { value: 'assets', label: `assets (${item.assets.length})` },
-    ...(hasTracks(item.type) ? [{ value: 'tracks', label: 'Tracks' }] : []),
-    { value: 'media', label: `segments (${item.segments.length})` },
-    { value: 'chapters', label: `chapters (${item.chapters.length})` },
-    { value: 'trailers', label: `trailers (${item.trailerLinks.length})` },
-    { value: 'cast', label: `cast (${item.people.length})` },
+    ...(item.type === 'series' ? [{ value: 'episodes', label: 'episodes' }] : []),
+    { value: 'steps', label: `steps (${fmtCount(item.processingSteps.length)})` },
+    { value: 'assets', label: `assets (${fmtCount(item.assets.length)})` },
+    ...(hasTracks(item.type) ? [{ value: 'tracks', label: 'tracks' }] : []),
+    { value: 'media', label: `segments (${fmtCount(item.segments.length)})` },
+    { value: 'chapters', label: `chapters (${fmtCount(item.chapters.length)})` },
+    { value: 'trailers', label: `trailers (${fmtCount(item.trailerLinks.length)})` },
+    { value: 'cast', label: `cast (${fmtCount(item.people.length)})` },
     { value: 'diagnostics', label: 'diagnostics' },
   ];
   // the tab is in the address, by the section's name: a link opens the page
@@ -672,8 +673,8 @@ function overviewFacts(item: Item): Fact[] {
   const steps = item.overallStatus?.overallStatus ? item.overallStatus : null;
   return [
     { name: 'description', value: item.description || null },
-    { name: 'runtime', value: item.runtimeMin != null ? `${item.runtimeMin} min` : null },
-    ...(steps ? [{ name: 'steps done', value: `${steps.doneCount ?? 0} of ${steps.totalSteps ?? 0}` }] : []),
+    { name: 'runtime', value: item.runtimeMin != null ? `${fmtCount(item.runtimeMin)} min` : null },
+    ...(steps ? [{ name: 'steps done', value: `${fmtCount(steps.doneCount ?? 0)} of ${fmtCount(steps.totalSteps ?? 0)}` }] : []),
     { name: 'genres', value: item.genres.length ? item.genres.map((g) => g.name).join(', ') : null },
     { name: 'tags', value: item.tags.length ? item.tags.join(', ') : null },
     {
@@ -766,7 +767,7 @@ function CastTab({ people, from }: { people: Credit[]; from: { id: string; title
     { key: 'order', header: 'order', align: 'right', render: (r) => r.order ?? none },
   ];
   if (hasEpisodeCounts(people)) {
-    cols.push({ key: 'episodeCount', header: 'episodes', align: 'right', render: (r) => r.episodeCount ?? none });
+    cols.push({ key: 'episodeCount', header: 'episodes', align: 'right', render: (r) => (r.episodeCount != null ? fmtCount(r.episodeCount) : none) });
   }
   return <Table columns={cols} rows={people} rowKey={(r) => r.id} dense empty={<Text variant="muted">no cast.</Text>} />;
 }

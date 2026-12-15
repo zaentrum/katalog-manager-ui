@@ -45,16 +45,18 @@ test('a language is set as three lowercase letters', () => {
 
 test('the choices are the source’s, no dialogue, unknown, the languages by name and another code', () => {
   const options = languageOptions({ sourceLanguage: 'und', languageOverride: null });
-  assert.deepEqual(options[0], { label: 'As the source says: Unknown (und)', value: AS_THE_SOURCE });
+  assert.deepEqual(options[0], { label: 'as source', value: AS_THE_SOURCE });
   assert.deepEqual(options[1], { label: 'No dialogue (zxx)', value: 'zxx' });
   assert.deepEqual(options[2], { label: 'Unknown (und)', value: 'und' });
-  assert.deepEqual(options.at(-1), { label: 'Another code…', value: ANOTHER_CODE });
+  assert.deepEqual(options.at(-1), { label: 'another code', value: ANOTHER_CODE });
   const named = options.slice(3, -1);
   assert.deepEqual(named.map((o) => o.label), named.map((o) => o.label).sort((a, b) => a.localeCompare(b, 'en')));
   assert.ok(named.some((o) => o.value === 'eng' && o.label === 'English (eng)'));
   assert.ok(named.some((o) => o.value === 'deu' && o.label === 'German (deu)'));
   assert.equal(new Set(options.map((o) => o.value)).size, options.length);
-  assert.equal(languageOptions({ sourceLanguage: null, languageOverride: null })[0].label, 'As the source says: Unknown');
+  // a label of the dialog is a short lower case term; language names are data
+  for (const o of [options[0], options.at(-1)!]) assert.match(o.label, /^[a-z]+( [a-z]+)?$/, o.label);
+  assert.equal(languageOptions({ sourceLanguage: null, languageOverride: null })[0].label, 'as source');
 });
 
 test('a language set that is none of the choices is offered too', () => {

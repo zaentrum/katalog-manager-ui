@@ -34,6 +34,9 @@ test('every step has a short label, and an unknown one keeps its name', () => {
     ['scan', 'metadata', 'intro lookup', 'chapters', 'fingerprints', 'black frames', 'silence', 'subtitles', 'transcode', 'package'],
   );
   assert.equal(stepLabel('rescan'), 'rescan');
+  // the worker's own step name for the metadata step reads the same as tmdb's
+  assert.equal(stepLabel('enrich'), 'metadata');
+  assert.equal(stepLabel('tmdb'), 'metadata');
   const opts = stepOptions();
   assert.deepEqual(opts[0], { label: 'all steps', value: '' });
   assert.equal(opts.length, STEP_ORDER.length + 1);
@@ -98,6 +101,9 @@ test('a duration is written in the largest unit that holds it whole', () => {
   assert.equal(durationText(90), '90 s');
   assert.equal(durationText(86400), '1 d');
   assert.equal(durationText(0), '0 s');
+  // hours do not wait for a day: 25 h is whole hours, not 1500 min
+  assert.equal(durationText(90000), '25 h');
+  assert.equal(durationText(7200), '2 h');
 });
 
 const policy = { automatic: true, maxAttempts: 3, backoffSeconds: 60, backoffMaxSeconds: 3600, intervalSeconds: 30 };
@@ -166,19 +172,41 @@ test('a series’ episodes come in seasons, numbered first, then specials, then 
   assert.deepEqual(seasons[0].states, { failed: 1, complete: 1, processing: 2 });
   assert.deepEqual(seasonFacts(seasons[0]), [
     { name: 'episodes', value: '4' },
-    { name: 'failed', value: '1' },
     { name: 'done', value: '1' },
+    { name: 'failed', value: '1' },
+    { name: 'in progress', value: '2' },
   ]);
   // none failed, none done: "0", not left out
   assert.deepEqual(seasonFacts(seasons[3]), [
     { name: 'episodes', value: '1' },
-    { name: 'failed', value: '0' },
     { name: 'done', value: '0' },
+    { name: 'failed', value: '0' },
+    { name: 'in progress', value: '1' },
   ]);
   assert.equal(episodeState(ep('a', 1, 1, null)), 'unknown');
   // a failure in part is a failure
-  assert.equal(seasonFacts(seasonsOf([ep('a', 1, 1, 'partial_failure'), ep('b', 1, 2, 'not_applicable')])[0])[1].value, '1');
+  assert.equal(seasonFacts(seasonsOf([ep('a', 1, 1, 'partial_failure'), ep('b', 1, 2, 'not_applicable')])[0])[2].value, '1');
   assert.deepEqual(seasonsOf([]), []);
+});
+
+test('a season’s done, failed and in progress add up to its episodes, each episode in exactly one', () => {
+  const states = ['complete', 'failed', 'partial_failure', 'processing', 'queued', 'pending', 'not_applicable', null, 'complete', 'complete'];
+  // every prefix of the mix, so no state can fall out of the three or be counted twice
+  for (let n = 1; n <= states.length; n++) {
+    const season = seasonsOf(states.slice(0, n).map((st, i) => ep(`e${i}`, 1, i + 1, st)))[0];
+    const [episodes, done, failed, running] = seasonFacts(season).map((f) => Number(f.value));
+    assert.equal(episodes, n);
+    assert.equal(done + failed + running, episodes, states.slice(0, n).join());
+  }
+  const all = seasonsOf(states.map((st, i) => ep(`e${i}`, 1, i + 1, st)))[0];
+  // done is complete alone: a not applicable one is not done, it is in progress
+  assert.deepEqual(seasonFacts(all).map((f) => f.name), ['episodes', 'done', 'failed', 'in progress']);
+  assert.deepEqual(seasonFacts(all).map((f) => f.value), ['10', '3', '2', '5']);
+  const na = seasonsOf([ep('a', 1, 1, 'not_applicable'), ep('b', 1, 2, 'not_applicable')])[0];
+  assert.deepEqual(seasonFacts(na).map((f) => f.value), ['2', '0', '0', '2']);
+  // a season of a thousand and more writes its counts as the language does
+  const big = seasonsOf(Array.from({ length: 1200 }, (_, i) => ep(`e${i}`, 1, i + 1, 'complete')))[0];
+  assert.deepEqual(seasonFacts(big).map((f) => f.value), ['1,200', '1,200', '0', '0']);
 });
 
 test('a series’ facts: its episodes and its seasons', () => {

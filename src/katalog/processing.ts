@@ -316,13 +316,18 @@ export function seasonsOf(episodes: readonly EpisodeRow[]): Season[] {
   return seasons;
 }
 
-/** A season's facts: its episodes, how many of them failed (a failed one, or
- *  one failed in part) and how many are done (complete). A zero is "0". */
+/** A season's facts: its episodes, and in which of three groups each one
+ *  is, every episode in exactly one: done (complete), failed (a failed one,
+ *  or one failed in part), in progress (all the others: processing, queued,
+ *  pending, not applicable, unknown). A zero is "0". */
 export function seasonFacts(s: Season): FactItem[] {
+  const done = s.states.complete ?? 0;
+  const failed = (s.states.failed ?? 0) + (s.states.partial_failure ?? 0);
   return [
     { name: 'episodes', value: fmtCount(s.episodes.length) },
-    { name: 'failed', value: fmtCount((s.states.failed ?? 0) + (s.states.partial_failure ?? 0)) },
-    { name: 'done', value: fmtCount(s.states.complete ?? 0) },
+    { name: 'done', value: fmtCount(done) },
+    { name: 'failed', value: fmtCount(failed) },
+    { name: 'in progress', value: fmtCount(s.episodes.length - done - failed) },
   ];
 }
 

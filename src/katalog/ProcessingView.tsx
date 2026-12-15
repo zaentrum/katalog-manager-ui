@@ -179,7 +179,7 @@ export function ProcessingView() {
       header: 'title',
       importance: 'high',
       cell: (r) => (
-        <a className="kat__rowlink" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
+        <a className="kat__rowlink kat__break" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
           {failedTitle(r)}
         </a>
       ),
@@ -285,7 +285,11 @@ export function ProcessingView() {
             rowKey={(r) => `${r.itemId}/${r.step}`}
             aria-label="failed steps"
             popinBelow={FAILED_POPIN}
-            rowDetails={(r) => <Facts items={[{ name: 'last error', value: r.lastError ? <span className="kat__err">{r.lastError}</span> : null }]} aria-label="details" />}
+            rowDetails={
+              o.failed.length > 0
+                ? (r) => <Facts items={[{ name: 'last error', value: r.lastError ? <span className="kat__err kat__break">{r.lastError}</span> : null }]} aria-label="details" />
+                : undefined
+            }
             dense
             empty={<Text variant="muted">{EMPTY.failed}</Text>}
           />
@@ -311,7 +315,7 @@ export function ProcessingView() {
           <div className="kat__form">
             {allOutcome.banner}
             <Text variant="muted">
-              sends the {total} failed{of.toLowerCase()} {total === 1 ? 'step' : 'steps'} to their workers again. each
+              sends the {fmtCount(total)} failed{of.toLowerCase()} {total === 1 ? 'step' : 'steps'} to their workers again. each
               starts a fresh run of attempts; a step a worker is still running is left alone.
             </Text>
           </div>

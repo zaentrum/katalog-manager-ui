@@ -374,6 +374,11 @@ a.kat__rowlink:focus-visible {
   align-items: center;
   gap: 0 var(--s-5);
 }
+/* a season's facts take the room beside its name, so four of them stay on one line */
+.kat__tree-head .kat__facts-row {
+  flex: 1 1 0;
+  min-width: 0;
+}
 /* facts in one row: each name beside its value, the pairs side by side */
 .kat__facts-row .nc-facts__list {
   display: flex;
@@ -566,6 +571,12 @@ a.kat__rowlink:focus-visible {
 .kat__num,
 .kat__nowrap {
   white-space: nowrap;
+}
+/* a title or a name in a table cell, or free text such as an error: a word
+   with no space (a file's name) breaks inside the cell instead of widening the
+   table. Not for headers, statuses, dates or numbers. */
+.kat__break {
+  overflow-wrap: anywhere;
 }
 .kat__num {
   font-variant-numeric: tabular-nums;

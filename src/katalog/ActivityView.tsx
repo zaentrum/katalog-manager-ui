@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState } from './status';
+import { fmtCount } from './numbers';
 import { Time } from './Time';
 import { ReadFailed } from './States';
 import { EMPTY } from './words';
@@ -63,7 +64,7 @@ export function ActivityView() {
     id: 'itemTitle',
     header: 'title',
     importance: 'high',
-    cell: (r) => r.itemTitle || <span className="kat__muted">(untitled)</span>,
+    cell: (r) => (r.itemTitle ? <span className="kat__break">{r.itemTitle}</span> : <span className="kat__muted">(untitled)</span>),
   };
   const when: DataTableColumn<ActivityEvent> = { id: 'updatedAt', header: 'when', importance: 'medium', cell: (r) => <Time iso={r.updatedAt} /> };
   const status: DataTableColumn<ActivityEvent> = {
@@ -79,7 +80,7 @@ export function ActivityView() {
           { id: 'itemType', header: 'type', importance: 'low', cell: (r) => r.itemType },
           { id: 'step', header: 'step', importance: 'medium', cell: (r) => <span className="kat__mono">{r.step}</span> },
           status,
-          { id: 'attempts', header: 'tries', align: 'right', importance: 'medium', cell: (r) => r.attempts ?? 0 },
+          { id: 'attempts', header: 'tries', align: 'right', importance: 'medium', cell: (r) => fmtCount(r.attempts ?? 0) },
           when,
         ]
       : [title, { id: 'step', header: 'step', importance: 'high', cell: (r) => stepLabel(r.step) }, when, status];
@@ -114,7 +115,11 @@ export function ActivityView() {
           rowKey={(r) => r.id}
           aria-label="activity"
           popinBelow={ACTIVITY_POPIN[view]}
-          rowDetails={(r) => <Facts items={[{ name: 'error', value: r.error ? <span className="kat__err">{r.error}</span> : null }]} aria-label="details" />}
+          rowDetails={
+            rows.some((r) => r.error)
+              ? (r) => <Facts items={[{ name: 'error', value: r.error ? <span className="kat__err kat__break">{r.error}</span> : null }]} aria-label="details" />
+              : undefined
+          }
           hasRowDetails={(r) => !!r.error}
           dense
           empty={<Text variant="muted">{EMPTY.activity}</Text>}

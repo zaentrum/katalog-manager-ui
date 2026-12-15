@@ -1,5 +1,6 @@
 // Pure helpers for a title's tracks and the language an admin sets for one:
 // no React, no DOM, so `npm test` runs them under node as they are.
+import { TRACK_WORDS } from './words.ts';
 
 /** A track of a title's source, as katalog-manager's Item.tracks gives it:
  *  its kind and its ordinal, its place among the source's streams of that
@@ -71,8 +72,8 @@ export interface LanguageOption {
   value: string;
 }
 
-/** The choices of a track's language: as the source tags it (clearing the
- *  admin's), no dialogue, unknown, the common languages by name, and another
+/** The choices of a track's language: as source (clearing the
+ *  admin's, the source language is a fact of the dialog), no dialogue, unknown, the common languages by name, and another
  *  code. A language set that is none of them (a B code such as ger) is
  *  offered too, so the select can show it. */
 export function languageOptions(track: Pick<Track, 'sourceLanguage' | 'languageOverride'>): LanguageOption[] {
@@ -83,11 +84,11 @@ export function languageOptions(track: Pick<Track, 'sourceLanguage' | 'languageO
     .map((code) => ({ label: languageText(code), value: code }))
     .sort((a, b) => a.label.localeCompare(b.label, 'en'));
   return [
-    { label: `As the source says: ${languageText(track.sourceLanguage)}`, value: AS_THE_SOURCE },
+    { label: TRACK_WORDS.asSource, value: AS_THE_SOURCE },
     { label: languageText(NO_DIALOGUE), value: NO_DIALOGUE },
     { label: languageText(UNKNOWN), value: UNKNOWN },
     ...byName,
-    { label: 'Another code…', value: ANOTHER_CODE },
+    { label: TRACK_WORDS.anotherCode, value: ANOTHER_CODE },
   ];
 }
 

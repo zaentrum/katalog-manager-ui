@@ -95,6 +95,8 @@ test('catalog admin opens on needs attention where something failed or breaks a 
 test('the count in the side navigation: the number, the warning colour, and what a screen reader hears', () => {
   assert.deepEqual(attentionNav(12), { count: 12, attention: true, label: 'needs attention, 12' });
   assert.equal(attentionNav(1).label, 'needs attention, 1');
+  // the label's count is written as the language writes it
+  assert.equal(attentionNav(1200).label, 'needs attention, 1,200');
   // none where there are none
   assert.deepEqual(attentionNav(undefined), {});
   assert.deepEqual(attentionNav(attentionCount(0, 0)), {});

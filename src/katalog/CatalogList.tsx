@@ -11,6 +11,7 @@ import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, listVariables, withoutSiz
 import { sizeText } from './compliance';
 import { noticeFrom, type DeletionNotice } from './deletion';
 import { statusState } from './status';
+import { fmtCount } from './numbers';
 import { adminViewHref } from './processing';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { CouldntLoad, Loading, ReadFailed } from './States';
@@ -196,7 +197,7 @@ export function CatalogList() {
         )}
         <div className="kat__spacer" />
         <div className="kat__filter-end">
-          {!loading && data && <Text variant="dim">{data.items.length} items</Text>}
+          {!loading && data && <Text variant="dim">{fmtCount(data.items.length)} items</Text>}
         </div>
       </div>
 

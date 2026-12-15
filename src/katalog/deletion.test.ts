@@ -62,3 +62,8 @@ test('the list reads the notice from the router state, and nothing else', () => 
     assert.equal(noticeFrom(state), null, JSON.stringify(state));
   }
 });
+
+test('the counts of a notice are written as the language writes them', () => {
+  const s = deletionNotice('A Show', { files: true, packages: true }, { ...done, itemsRemoved: 1200, filesRemoved: 1 }).summary;
+  assert.match(s, /^removed 1,200 items from the catalog, 1 media file from disk, 0 packages from disk/);
+});

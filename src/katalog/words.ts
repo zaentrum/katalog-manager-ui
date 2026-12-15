@@ -34,6 +34,17 @@ export const EMPTY = {
   rules: 'no rules',
 } as const;
 
+// The words of the tracks dialog: the choices that are not a language, the
+// code's label, and the one fact an admin acts on: a set language reaches the
+// package only when the title is packaged again.
+export const TRACK_WORDS = {
+  asSource: 'as source',
+  anotherCode: 'another code',
+  codeLabel: 'ISO 639-2 code',
+  appliedToPackage: 'applied to package',
+  afterReencode: 'after re-encode',
+} as const;
+
 // The banner where the service cannot retry; its reason is under details.
 export const RETRIES_UNAVAILABLE = 'retries unavailable';
 

@@ -16,6 +16,7 @@ import {
   type PersonCredit,
 } from './people';
 import { fmtTime } from './status';
+import { fmtCount } from './numbers';
 import { useThingTitle } from './KatalogLayout';
 import { Loading, ReadFailed } from './States';
 
@@ -120,7 +121,7 @@ export function PersonDetail() {
       <Tabs
         items={[
           { value: 'overview', label: 'overview' },
-          { value: 'credits', label: credits.data?.person ? `credits (${credits.data.person.credits.length})` : 'credits' },
+          { value: 'credits', label: credits.data?.person ? `credits (${fmtCount(credits.data.person.credits.length)})` : 'credits' },
         ]}
         value={tab}
         onChange={setTab}
@@ -217,7 +218,7 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
     { key: 'character', header: 'character', render: (r) => r.character || none },
   ];
   if (hasEpisodeCounts(rows)) {
-    cols.push({ key: 'episodeCount', header: 'episodes', align: 'right', render: (r) => r.episodeCount ?? none });
+    cols.push({ key: 'episodeCount', header: 'episodes', align: 'right', render: (r) => (r.episodeCount != null ? fmtCount(r.episodeCount) : none) });
   }
   return <Table columns={cols} rows={rows} rowKey={(r) => r.id} dense empty={<Text variant="muted">no credits.</Text>} />;
 }

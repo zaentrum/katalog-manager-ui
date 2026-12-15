@@ -3,6 +3,7 @@
 // window's title each gives. The design system's app layout and side
 // navigation draw them; this file decides what they are given. Pure, so npm
 // test runs it under node.
+import { fmtCount } from '../katalog/numbers.ts';
 
 export type AppKey = 'catalog' | 'admin';
 
@@ -122,7 +123,7 @@ export function attentionCount(failed: number | null | undefined, breaking: numb
 // in place of the bare number, "needs attention, 12"; nothing where the count
 // is none.
 export function attentionNav(n: number | undefined): { count?: number; attention?: true; label?: string } {
-  return n ? { count: n, attention: true, label: `needs attention, ${n}` } : {};
+  return n ? { count: n, attention: true, label: `needs attention, ${fmtCount(n)}` } : {};
 }
 
 // ---- the address kept through signing in

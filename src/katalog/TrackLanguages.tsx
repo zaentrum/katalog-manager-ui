@@ -5,7 +5,7 @@ import { Languages } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { Loading, ReadFailed } from './States';
-import { EMPTY, TOASTS, couldnt } from './words';
+import { EMPTY, TOASTS, TRACK_WORDS, couldnt } from './words';
 import { useOutcome } from './useOutcome';
 import {
   ANOTHER_CODE,
@@ -46,7 +46,7 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
   // source and set language drop under the track as the table narrows (TRACKS_POPIN)
   const cols: DataTableColumn<Track>[] = [
     { id: 'kind', header: 'track', importance: 'high', cell: (t) => <span className="kat__mono">{trackName(t)}</span> },
-    { id: 'title', header: 'details', importance: 'low', cell: (t) => trackDetails(t) || none },
+    { id: 'title', header: 'details', importance: 'low', cell: (t) => (trackDetails(t) ? <span className="kat__break">{trackDetails(t)}</span> : none) },
     { id: 'sourceLanguage', header: 'source', importance: 'low', cell: (t) => (t.sourceLanguage ? languageText(t.sourceLanguage) : none) },
     {
       id: 'languageOverride',
@@ -161,6 +161,7 @@ function TrackLanguageDialog({
           items={[
             { name: 'source language', value: track.sourceLanguage ? languageText(track.sourceLanguage) : null },
             { name: 'set language', value: track.languageOverride ? languageText(track.languageOverride) : null },
+            { name: TRACK_WORDS.appliedToPackage, value: TRACK_WORDS.afterReencode },
           ]}
         />
         <Field label="language">
@@ -174,7 +175,7 @@ function TrackLanguageDialog({
           />
         </Field>
         {choice === ANOTHER_CODE && (
-          <Field label="ISO 639-2 code" hint="three letters, such as ger or tlh" error={err ?? undefined}>
+          <Field label={TRACK_WORDS.codeLabel} error={err ?? undefined}>
             <Input value={typed} maxLength={3} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
           </Field>
         )}

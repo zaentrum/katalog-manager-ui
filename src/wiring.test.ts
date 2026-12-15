@@ -3,9 +3,10 @@
 // redirect, the window's title or the sign-in's return taken out of the app
 // fails here.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { REDIRECTS, VIEWS } from './lib/apps.ts';
+import { TRACK_WORDS } from './katalog/words.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const app = read('src/App.tsx');
@@ -124,7 +125,7 @@ test('a retry is a status from the fixed list and a time of its own; the overall
   assert.doesNotMatch(steps, /retryState|retry \$\{/);
   const item = read('src/katalog/ItemDetail.tsx');
   assert.match(item, /<Status state=\{statusState\(item\.overallStatus\.overallStatus\)\} text=\{item\.overallStatus\.overallStatus\} \/>/);
-  assert.match(item, /name: 'steps done', value: `\$\{steps\.doneCount \?\? 0\} of \$\{steps\.totalSteps \?\? 0\}`/);
+  assert.match(item, /name: 'steps done', value: `\$\{fmtCount\(steps\.doneCount \?\? 0\)\} of \$\{fmtCount\(steps\.totalSteps \?\? 0\)\}`/);
 });
 
 test('one word for the retry: "retry" for the status, "next try" for the time, in every view and the README', () => {
@@ -156,7 +157,7 @@ test('the titles list tells a filter that matches nothing from a catalog with no
 test('the overview has the steps done as a fact, where the steps are known', () => {
   const item = read('src/katalog/ItemDetail.tsx');
   assert.match(item, /const steps = item\.overallStatus\?\.overallStatus \? item\.overallStatus : null;/);
-  assert.match(item, /\.\.\.\(steps \? \[\{ name: 'steps done', value: `\$\{steps\.doneCount \?\? 0\} of \$\{steps\.totalSteps \?\? 0\}` \}\] : \[\]\),/);
+  assert.match(item, /\.\.\.\(steps \? \[\{ name: 'steps done', value: `\$\{fmtCount\(steps\.doneCount \?\? 0\)\} of \$\{fmtCount\(steps\.totalSteps \?\? 0\)\}` \}\] : \[\]\),/);
 });
 
 test('every line of a row\'s details shows its text and its technical part, each where it has one', () => {
@@ -165,4 +166,61 @@ test('every line of a row\'s details shows its text and its technical part, each
     rules,
     /const items = rowDetails\(row\)\.map\(\(l, i\) => \(\{\s*id: `\$\{l\.label\}\/\$\{i\}`,\s*name: l\.label,\s*value: \(\s*<span className="kat__detail-value">\s*\{l\.text && <span>\{l\.text\}<\/span>\}\s*\{l\.detail && <code>\{l\.detail\}<\/code>\}\s*<\/span>\s*\),\s*\}\)\);/,
   );
+});
+
+test('every count a view writes goes through fmtCount: no bare length, total or count field in a view', () => {
+  const views = readdirSync(new URL('katalog/', import.meta.url)).filter((f) => f.endsWith('.tsx'));
+  assert.ok(views.length >= 10, 'the views are found');
+  // a field that holds a count, written where a view draws it
+  const COUNT_FIELD = /\b\w+\.(filesSeen|itemsInserted|itemsUpdated|attempts|episodeCount|doneCount|totalSteps|runtimeMin)\b/;
+  for (const f of views) {
+    const lines = read(`src/katalog/${f}`).split('\n');
+    lines.forEach((line, i) => {
+      const where = `${f}:${i + 1}`;
+      // `{x.length}` and `${x.length}` print the length as it is
+      assert.doesNotMatch(line, /\.length\}/, where);
+      assert.doesNotMatch(line, /\{total\}/, where);
+      // a count field drawn in a cell or a template is wrapped
+      if (/(render|cell):|\$\{|value:/.test(line) && COUNT_FIELD.test(line)) {
+        assert.match(line, /fmtCount\(/, where);
+      }
+    });
+  }
+  // the places that write one outside a view
+  assert.match(read('src/lib/apps.ts'), /needs attention, \$\{fmtCount\(n\)\}/);
+  assert.match(read('src/katalog/deletion.ts'), /\$\{fmtCount\(n\)\}/);
+  // each count the review found bare is wrapped
+  assert.match(read('src/katalog/ScanView.tsx'), /fmtCount\(r\.filesSeen \?\? 0\)[\s\S]*fmtCount\(r\.itemsInserted \?\? 0\)[\s\S]*fmtCount\(r\.itemsUpdated \?\? 0\)/);
+  assert.match(read('src/katalog/CatalogList.tsx'), /\{fmtCount\(data\.items\.length\)\} items/);
+  assert.match(processing, /sends the \{fmtCount\(total\)\} failed/);
+});
+
+test('the step counts, one count per cell, go through fmtCount, a zero as a muted "0"', () => {
+  assert.match(processing, /const num = \(n: number\) => \(n \? fmtCount\(n\) : <span className="kat__muted">0<\/span>\);/);
+});
+
+test('a date and its time are two parts, the date kept with its comma', () => {
+  assert.match(read('src/katalog/Time.tsx'), /<span className="kat__nowrap">\{date\},<\/span> <span className="kat__nowrap">\{time\}<\/span>/);
+});
+
+test('the tabs of a title are lower case in the source and write their count with fmtCount', () => {
+  const item = read('src/katalog/ItemDetail.tsx');
+  const tabs = item.slice(item.indexOf('const TABS = ['), item.indexOf('const tab = tabOf'));
+  for (const m of tabs.matchAll(/label: ([^}]*?) \}/g)) {
+    const label = m[1];
+    assert.doesNotMatch(label, /'[A-Z]|`[A-Z]/, label);
+    if (/\.length/.test(label)) assert.match(label, /\(\$\{fmtCount\([\w.]+\.length\)\}\)/, label);
+  }
+  assert.match(tabs, /label: 'episodes'/);
+  assert.match(tabs, /label: 'tracks'/);
+  assert.match(tabs, /label: `steps \(\$\{fmtCount\(item\.processingSteps\.length\)\}\)`/);
+});
+
+test('the language dialog says that a set language reaches the package after a re-encode, in the console’s words', () => {
+  const dialog = read('src/katalog/TrackLanguages.tsx');
+  assert.match(dialog, /\{ name: TRACK_WORDS\.appliedToPackage, value: TRACK_WORDS\.afterReencode \}/);
+  assert.deepEqual([TRACK_WORDS.appliedToPackage, TRACK_WORDS.afterReencode], ['applied to package', 'after re-encode']);
+  // no hint sentence on the code field, its label from the word list
+  assert.doesNotMatch(dialog, /hint=/);
+  assert.match(dialog, /<Field label=\{TRACK_WORDS\.codeLabel\}/);
 });

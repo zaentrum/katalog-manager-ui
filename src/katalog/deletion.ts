@@ -1,5 +1,6 @@
 // Pure helpers for deleting a title: no React, no DOM, so `npm test` runs
 // them under node as they are.
+import { fmtCount } from './numbers.ts';
 
 /** What a delete removes from disk besides the catalog entry. Both start
  *  unticked: removing the media files is irreversible. */
@@ -37,7 +38,7 @@ export interface DeletionNotice {
 }
 
 function count(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return `${fmtCount(n)} ${n === 1 ? one : many}`;
 }
 
 /** The notice of a delete of title, with what was asked of it. */

@@ -5,6 +5,7 @@ import { RefreshCw, ScanLine } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { statusState, fmtTime } from './status';
+import { fmtCount } from './numbers';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, ReadFailed } from './States';
 import { TOASTS, couldnt } from './words';
@@ -47,9 +48,9 @@ export function ScanView() {
     { key: 'source', header: 'source', render: (r) => <span className="kat__mono">{r.source}</span> },
     { key: 'status', header: 'status', render: (r) => <Status state={statusState(r.status)} text={r.status} /> },
     { key: 'startedAt', header: 'started', render: (r) => fmtTime(r.startedAt) },
-    { key: 'filesSeen', header: 'files', align: 'right', render: (r) => r.filesSeen ?? 0 },
-    { key: 'itemsInserted', header: 'inserted', align: 'right', render: (r) => r.itemsInserted ?? 0 },
-    { key: 'itemsUpdated', header: 'updated', align: 'right', render: (r) => r.itemsUpdated ?? 0 },
+    { key: 'filesSeen', header: 'files', align: 'right', render: (r) => fmtCount(r.filesSeen ?? 0) },
+    { key: 'itemsInserted', header: 'inserted', align: 'right', render: (r) => fmtCount(r.itemsInserted ?? 0) },
+    { key: 'itemsUpdated', header: 'updated', align: 'right', render: (r) => fmtCount(r.itemsUpdated ?? 0) },
   ];
 
   return (
