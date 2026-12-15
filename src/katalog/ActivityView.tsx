@@ -1,23 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Badge, Text, Spinner, Status, Tabs, Toolbar } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
-import {
-  Activity,
-  RefreshCw,
-  Search,
-  ListVideo,
-  Film,
-  AudioLines,
-  Captions,
-  FileVideo,
-  Package,
-  CircleHelp,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { DataTable, Facts, Text, Spinner, Status, Tabs, Toolbar } from '@nalet/design-system';
+import type { DataTableColumn } from '@nalet/design-system';
+import { RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
-import { statusState, fmtTime } from './status';
+import { statusState } from './status';
+import { Time } from './Time';
 import { ReadFailed } from './States';
+import { EMPTY } from './words';
+import { durationText, stepLabel, stepStatusText } from './processing';
 
 interface ActivityEvent {
   id: string;
@@ -42,58 +33,12 @@ const FEED_Q = `{ activity(limit: 100) {
 // Fallback poll only — the primary trigger is the live catalog stream (SSE).
 const POLL_MS = 30_000;
 
-// Each pipeline step, translated for a non-technical reader: an icon, a short
-// label, and a plain-language verb describing what happened to the title.
-const STEP_META: Record<string, { label: string; verb: string; Icon: LucideIcon }> = {
-  tmdb: { label: 'Metadata', verb: 'Looked up the title details', Icon: Search },
-  enrich: { label: 'Metadata', verb: 'Looked up the title details', Icon: Search },
-  chapter: { label: 'Chapters', verb: 'Detected chapter markers', Icon: ListVideo },
-  blackframe: { label: 'Scenes', verb: 'Scanned for intros & credits', Icon: Film },
-  silence: { label: 'Audio', verb: 'Analysed the soundtrack', Icon: AudioLines },
-  subtitle: { label: 'Subtitles', verb: 'Prepared the subtitles', Icon: Captions },
-  transcode: { label: 'Video', verb: 'Converted the video for streaming', Icon: FileVideo },
-  package: { label: 'Packaging', verb: 'Packaged it for playback', Icon: Package },
-};
-
-function stepMeta(step: string) {
-  return STEP_META[step] ?? { label: step, verb: `Ran "${step}"`, Icon: CircleHelp };
-}
-
-// Friendly status wording (the DB uses pending/in_progress/done/failed).
-function statusWord(s: string): string {
-  switch (s) {
-    case 'done':
-    case 'complete':
-    case 'completed':
-      return 'ready';
-    case 'in_progress':
-    case 'processing':
-      return 'running';
-    case 'failed':
-    case 'partial_failure':
-      return 'needs attention';
-    case 'pending':
-    case 'queued':
-      return 'queued';
-    default:
-      return s;
-  }
-}
-
-// Compact relative time ("just now", "3m ago", "2h ago"); falls back to a date.
-function fmtRel(s: string | null): string {
-  if (!s) return '—';
-  const d = new Date(s);
-  if (isNaN(d.getTime())) return s;
-  const sec = Math.round((Date.now() - d.getTime()) / 1000);
-  if (sec < 5) return 'just now';
-  if (sec < 60) return `${sec}s ago`;
-  const min = Math.round(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const hr = Math.round(min / 60);
-  if (hr < 24) return `${hr}h ago`;
-  return fmtTime(s);
-}
+// the table widths (px) at and below which its columns drop under the row's
+// title, by view, measured in the harness with the widest title the mock
+// holds, as the failed steps' are (FAILED_POPIN): the friendly view needs
+// 431 px with every column drawn; the technical one 564, and 499 without its
+// type; its step, tries and when drop under the title with the medium ones
+const ACTIVITY_POPIN = { friendly: { medium: 432 }, technical: { low: 565, medium: 500 } } as const;
 
 export function ActivityView() {
   const { data, loading, error, refetch } = useQuery<{ activity: ActivityEvent[] }>(FEED_Q);
@@ -111,27 +56,33 @@ export function ActivityView() {
 
   const rows = data?.activity ?? [];
 
-  const cols: TableColumn<ActivityEvent>[] = [
-    { key: 'updatedAt', header: 'when', render: (r) => fmtTime(r.updatedAt) },
-    {
-      key: 'itemTitle',
-      header: 'title',
-      render: (r) => (
-        <span>
-          {r.itemTitle || <span className="kat__muted">(untitled)</span>}
-          <span className="kat__muted"> · {r.itemType}</span>
-        </span>
-      ),
-    },
-    { key: 'step', header: 'step', render: (r) => <span className="kat__mono">{r.step}</span> },
-    { key: 'status', header: 'status', render: (r) => <Status state={statusState(r.status)} text={r.status} /> },
-    { key: 'attempts', header: 'tries', align: 'right', render: (r) => r.attempts ?? 0 },
-    {
-      key: 'error',
-      header: 'error',
-      render: (r) => (r.error ? <span className="kat__err">{r.error}</span> : <span className="kat__muted">—</span>),
-    },
-  ];
+  // an event's columns, by the view: the friendly one names the step, the
+  // technical one gives its key, its type and its tries; an error is in the
+  // row's details
+  const title: DataTableColumn<ActivityEvent> = {
+    id: 'itemTitle',
+    header: 'title',
+    importance: 'high',
+    cell: (r) => r.itemTitle || <span className="kat__muted">(untitled)</span>,
+  };
+  const when: DataTableColumn<ActivityEvent> = { id: 'updatedAt', header: 'when', importance: 'medium', cell: (r) => <Time iso={r.updatedAt} /> };
+  const status: DataTableColumn<ActivityEvent> = {
+    id: 'status',
+    header: 'status',
+    importance: 'high',
+    cell: (r) => <Status state={statusState(r.status)} text={stepStatusText(r.status)} />,
+  };
+  const cols: DataTableColumn<ActivityEvent>[] =
+    view === 'technical'
+      ? [
+          title,
+          { id: 'itemType', header: 'type', importance: 'low', cell: (r) => r.itemType },
+          { id: 'step', header: 'step', importance: 'medium', cell: (r) => <span className="kat__mono">{r.step}</span> },
+          status,
+          { id: 'attempts', header: 'tries', align: 'right', importance: 'medium', cell: (r) => r.attempts ?? 0 },
+          when,
+        ]
+      : [title, { id: 'step', header: 'step', importance: 'high', cell: (r) => stepLabel(r.step) }, when, status];
 
   return (
     <div className="kat__view">
@@ -146,9 +97,8 @@ export function ActivityView() {
         />
       </div>
       <Toolbar label="activity" actions={[{ id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, onSelect: refetch }]}>
-        <Badge tone="blue" dot>
-          live · every {POLL_MS / 1000}s
-        </Badge>
+        <Status state="information" text="live" />
+        <Facts className="kat__facts-row" items={[{ name: 'refresh every', value: durationText(POLL_MS / 1000) }]} aria-label="refresh" />
       </Toolbar>
 
       {error && <ReadFailed error={error} onRetry={refetch} />}
@@ -157,44 +107,18 @@ export function ActivityView() {
         <div className="kat__state">
           <Spinner /> <Text variant="muted">loading activity…</Text>
         </div>
-      ) : view === 'technical' ? (
-        <Table
+      ) : (
+        <DataTable
           columns={cols}
           rows={rows}
           rowKey={(r) => r.id}
+          aria-label="activity"
+          popinBelow={ACTIVITY_POPIN[view]}
+          rowDetails={(r) => <Facts items={[{ name: 'error', value: r.error ? <span className="kat__err">{r.error}</span> : null }]} aria-label="details" />}
+          hasRowDetails={(r) => !!r.error}
           dense
-          empty={<Text variant="muted">no pipeline activity yet — trigger a scan to seed work.</Text>}
+          empty={<Text variant="muted">{EMPTY.activity}</Text>}
         />
-      ) : rows.length === 0 ? (
-        <div className="kat__state">
-          <Activity size={16} className="kat__muted" />
-          <Text variant="muted">Nothing happening yet. Add or scan media to see the pipeline work.</Text>
-        </div>
-      ) : (
-        <ul className="kat__timeline">
-          {rows.map((r) => {
-            const m = stepMeta(r.step);
-            const state = statusState(r.status);
-            return (
-              <li key={r.id} className="kat__event">
-                <span className={`kat__event-dot kat__dot--${state}`}>
-                  <m.Icon size={15} strokeWidth={1.75} />
-                </span>
-                <div className="kat__event-body">
-                  <div className="kat__event-line">
-                    <strong>{r.itemTitle || '(untitled)'}</strong>
-                    <span className="kat__muted"> — {m.verb.toLowerCase()}</span>
-                  </div>
-                  <div className="kat__event-sub kat__muted">
-                    {m.label} · {fmtRel(r.updatedAt)}
-                    {r.error ? ` · ${r.error}` : ''}
-                  </div>
-                </div>
-                <Status state={state} text={statusWord(r.status)} />
-              </li>
-            );
-          })}
-        </ul>
       )}
     </div>
   );
