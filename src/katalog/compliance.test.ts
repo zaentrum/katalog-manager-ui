@@ -6,13 +6,10 @@ import { reasonOf } from './outcome.ts';
 import { CHECK_RUNNING, EPISODE_STATES } from './words.ts';
 import {
   CLEARED_FILTER,
-  FIRST_STOP,
   NO_READ,
   TITLES_ID,
-  focusFirstStop,
   readFailed,
   readLanded,
-  skipHref,
   wholeList,
   DEFAULT_FILTER,
   DEFAULT_ORDER,
@@ -603,25 +600,18 @@ test('a read that fails keeps the rows, the report, the filter they were read wi
   assert.match(view, /setRead\(\(prev\) => readFailed\(prev, e\)\)/);
 });
 
-test('the skip link and the titles’ box share one target, and the link focuses the first tab stop in the box', () => {
-  assert.equal(skipHref, `#${TITLES_ID}`);
+test('the skip link is the design system’s and leads to the id the titles’ box carries', () => {
+  assert.equal(TITLES_ID, 'rules-titles');
   const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
-  assert.match(view, /href=\{skipHref\}/);
-  assert.match(view, /id=\{TITLES_ID\}/);
+  // the component, led by the shared id: it is drawn only while an element has that id
+  assert.match(view, /<SkipLink to=\{TITLES_ID\}>\{ROW_WORDS\.skipToTitles\}<\/SkipLink>/);
+  assert.match(view, /<div className="kat__scrollbox" id=\{TITLES_ID\}>/);
   // no second spelling of the target in the view
   assert.doesNotMatch(view, /rules-titles/);
-  // the box is asked for its first stop by the shared selector, and that one gets the focus
-  const asked: string[] = [];
-  let focused = 0;
-  const box = { querySelector: (q: string) => (asked.push(q), { focus: () => void focused++ }) };
-  assert.equal(focusFirstStop(box), true);
-  assert.deepEqual(asked, [FIRST_STOP]);
-  assert.equal(focused, 1);
-  // a box with no stop, or none yet, takes no focus
-  assert.equal(focusFirstStop({ querySelector: () => null }), false);
-  assert.equal(focusFirstStop(null), false);
-  // the selector names the controls a table row holds
-  assert.equal(FIRST_STOP, 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]');
+  // the console keeps no link, helper or style of its own for it
+  assert.doesNotMatch(view, /kat__skip|skipHref|focusFirstStop/);
+  assert.doesNotMatch(readFileSync(new URL('./katalog.css', import.meta.url), 'utf8'), /kat__skip/);
+  assert.doesNotMatch(readFileSync(new URL('./compliance.ts', import.meta.url), 'utf8'), /skipHref|focusFirstStop|FIRST_STOP/);
 });
 
 test('every match ticked counts all that match, the rows not loaded too', () => {

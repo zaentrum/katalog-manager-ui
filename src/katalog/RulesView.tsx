@@ -13,6 +13,7 @@ import {
   KeepCase,
   Modal,
   SelectionToolbar,
+  SkipLink,
   Spinner,
   Status,
   Text,
@@ -102,8 +103,6 @@ import {
   readFailed,
   readLanded,
   wholeList,
-  focusFirstStop,
-  skipHref,
   TITLES_ID,
   leftCount,
   leftFacts,
@@ -390,8 +389,6 @@ export function RulesView() {
   // every match as it is now
   const reoffer = useRef(false);
   const toolbar = useRef<HTMLDivElement>(null);
-  // the table's box: where "skip to titles" puts the focus
-  const titlesBox = useRef<HTMLDivElement>(null);
   // the titles' columns follow the screen's width alone (resultsPopin)
   const wide = useMediaQuery(RESULTS_WIDE_QUERY);
   const filters = useRef<HTMLDivElement>(null);
@@ -761,18 +758,7 @@ export function RulesView() {
     <section className="kat__rules" aria-labelledby="rules-title">
       {head}
       {/* a way past the check, the summary and the filters to the titles' table */}
-      {rows.length > 0 && (
-        <a
-          className="kat__skip"
-          href={skipHref}
-          onClick={(e) => {
-            e.preventDefault();
-            focusFirstStop(titlesBox.current);
-          }}
-        >
-          {ROW_WORDS.skipToTitles}
-        </a>
-      )}
+      <SkipLink to={TITLES_ID}>{ROW_WORDS.skipToTitles}</SkipLink>
       <CheckLine
         report={report}
         ever={ever}
@@ -900,7 +886,7 @@ export function RulesView() {
               </Button>
             </SelectionToolbar>
             <ScrollEdges sticky>
-              <div className="kat__scrollbox" id={TITLES_ID} ref={titlesBox}>
+              <div className="kat__scrollbox" id={TITLES_ID}>
                 <DataTable<ComplianceRow>
                   className="kat__results"
                   aria-label="titles"

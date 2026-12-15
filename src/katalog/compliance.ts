@@ -449,20 +449,9 @@ export function appendRows(rows: readonly ComplianceRow[], more: readonly Compli
   return [...rows, ...more.filter((r) => !seen.has(r.itemId))];
 }
 
-/** The titles table's box: the id the skip link points at, which the box
+/** The titles table's box: the id the skip link leads to, which the box
  *  carries. */
 export const TITLES_ID = 'rules-titles';
-/** The table's first tab stop, in its box: what the skip link focuses. */
-export const FIRST_STOP = 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]';
-/** The skip link's target: the link's address. */
-export const skipHref = `#${TITLES_ID}`;
-/** Puts the focus on the first tab stop of the titles' box; true when there
- *  was one. */
-export function focusFirstStop(box: { querySelector(selector: string): { focus(): void } | null } | null): boolean {
-  const stop = box?.querySelector(FIRST_STOP);
-  stop?.focus();
-  return !!stop;
-}
 
 /** What the view holds of its reads: the report, the rows and the filter
  *  they were read with (they travel together), and the error of the last
