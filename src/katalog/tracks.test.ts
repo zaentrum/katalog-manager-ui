@@ -10,7 +10,6 @@ import {
   languageOptions,
   languageText,
   languageToSet,
-  setNotice,
   trackDetails,
   trackName,
 } from './tracks.ts';
@@ -88,15 +87,6 @@ test('a track is named by its kind and ordinal, and described by what it says', 
   assert.equal(trackDetails({ title: null, format: 'webvtt', forced: true, reported: true }), 'webvtt · forced');
   assert.equal(trackDetails({ title: '', format: null, forced: false, reported: false }), 'no package reported it');
   assert.equal(trackDetails({ title: null, format: null, forced: false, reported: true }), '');
-});
-
-test('the page says what the track plays as, and that a packaging takes it', () => {
-  assert.equal(setNotice({ kind: 'audio', ordinal: 0, sourceLanguage: 'und' }, 'zxx'),
-    'audio 0 is set to No dialogue (zxx): the title’s package takes it when it is packaged again (Re-encode).');
-  assert.equal(setNotice({ kind: 'subtitle', ordinal: 1, sourceLanguage: 'ger' }, null),
-    'subtitle 1 plays as its source says, German (ger): the title’s package takes it when it is packaged again (Re-encode).');
-  assert.equal(setNotice({ kind: 'audio', ordinal: 1, sourceLanguage: null }, null),
-    'audio 1 plays as its source says, Unknown (und): the title’s package takes it when it is packaged again (Re-encode).');
 });
 
 test('a movie and an episode have tracks, nothing else', () => {

@@ -48,12 +48,6 @@ export function reencodeExplainer(type: string, title: string): string[] {
   ];
 }
 
-/** The item page's line after a re-encode: what katalog-manager did, and why
- *  it left a title alone. */
-export function reencodeNotice(r: ReencodeResult): string {
-  return `re-encode: ${r.message}`;
-}
-
 /** True when the re-encode started anything: a title encoded again. One that
  *  started nothing (each title left alone, no file, its event not sent)
  *  keeps its dialog open, saying why. */

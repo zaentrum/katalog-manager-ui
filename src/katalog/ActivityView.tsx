@@ -151,7 +151,7 @@ export function ActivityView() {
         </Badge>
       </Toolbar>
 
-      {error && <ReadFailed error={error} />}
+      {error && <ReadFailed error={error} onRetry={refetch} />}
 
       {loading && !data ? (
         <div className="kat__state">

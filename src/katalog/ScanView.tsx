@@ -7,6 +7,7 @@ import { useGql } from '../lib/gql';
 import { statusState, fmtTime } from './status';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, ReadFailed } from './States';
+import { TOASTS, couldnt } from './words';
 
 interface ScanJob {
   id: string;
@@ -31,13 +32,12 @@ export function ScanView() {
 
   async function trigger() {
     setBusy(true);
-    outcome.clear();
     try {
-      await gql<{ triggerScan: { id: string; status: string } }>(`mutation { triggerScan(source: "nfs") { id status } }`);
-      outcome.show(true, 'Scan started');
-      refetch();
-    } catch (e) {
-      outcome.fail(e, 'Couldn’t start the scan.');
+      const ok = await outcome.attempt(couldnt('start', 'the scan'), async () => {
+        await gql<{ triggerScan: { id: string; status: string } }>(`mutation { triggerScan(source: "nfs") { id status } }`);
+        return { done: true, text: TOASTS.scanStarted };
+      });
+      if (ok) refetch();
     } finally {
       setBusy(false);
     }
@@ -62,7 +62,7 @@ export function ScanView() {
         ]}
       />
       {outcome.banner}
-      {error && data && <ReadFailed error={error} />}
+      {error && data && <ReadFailed error={error} onRetry={refetch} />}
       {error && !data ? (
         <CouldntLoad what="the scans" error={error} onRetry={refetch} />
       ) : loading && !data ? (

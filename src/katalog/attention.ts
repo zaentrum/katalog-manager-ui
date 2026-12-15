@@ -73,6 +73,19 @@ export function retryLabel(f: { step: string; itemTitle: string; seriesTitle?: s
   return `retry ${stepLabel(f.step)}, ${failedTitle(f)}`;
 }
 
+// checkFinished is true when a check has run since the view last saw one: a
+// time seen before (undefined: none seen yet) that differs from the time now.
+// The counts of the check's line, and the navigation's count, are read again.
+export function checkFinished(seen: string | null | undefined, now: string | null | undefined): boolean {
+  return seen !== undefined && now !== undefined && seen !== now;
+}
+
+// retryStepLabel is a retry button's name where the title is the page's own
+// (a title's steps): "retry Transcode".
+export function retryStepLabel(step: string): string {
+  return `retry ${stepLabel(step)}`;
+}
+
 // What an automatic retry is, in one term of a fixed list: waiting (the next
 // try is in the future), due (it has come), none left (every attempt is
 // used), not planned. The next try itself is a date in its own column.

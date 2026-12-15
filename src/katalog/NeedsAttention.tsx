@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Banner, Button, EmptyState, Heading, Spinner, Status, Table, Text, toast } from '@nalet/design-system';
+import { Button, EmptyState, Heading, Status, Table, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
-import { RefreshCw, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGql } from '../lib/gql';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { fmtTime } from './status';
 import { attemptsText, catalogItemHref, failedTitle, stepLabel } from './processing';
-import { checkFacts, fmtCount, loadFailure, type ComplianceSummary } from './compliance';
+import { checkFacts, fmtCount, type ComplianceSummary } from './compliance';
 import { latestFailed, nothingToFix, retryLabel, retryTerm, ruleRows, rulesHandOver, type RuleRow } from './attention';
 import { Facts } from './Facts';
 import { useRereadCounts } from './KatalogLayout';
+import { CouldntLoad, Loading, ReadFailed } from './States';
+import { failureText } from './outcome';
+import { useOutcome } from './useOutcome';
+import { couldnt, retryAnswer } from './words';
 
 interface FailedStep {
   itemId: string;
@@ -97,7 +101,7 @@ export function NeedsAttention() {
   const failed = usePart(() => gql<{ processingOverview: Failed }>(FAILED_Q).then((d) => d.processingOverview));
   const rules = usePart(() => gql<{ libraryCompliance: Report }>(RULES_Q).then((d) => d.libraryCompliance));
   const [busy, setBusy] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const outcome = useOutcome();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => setNow(Date.now()), [failed.data]);
 
@@ -111,9 +115,7 @@ export function NeedsAttention() {
     return (
       <section className="kat__attention" aria-labelledby="attention-title">
         {head}
-        <div className="kat__state" role="status">
-          <Spinner /> <Text variant="muted">Loading what needs attention</Text>
-        </div>
+        <Loading what="Loading what needs attention" />
       </section>
     );
   }
@@ -142,14 +144,12 @@ export function NeedsAttention() {
   async function retry(f: FailedStep) {
     const key = `${f.itemId}/${f.step}`;
     setBusy(key);
-    setProblem(null);
     try {
-      const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: f.itemId, s: f.step });
-      if (d.retryStep.retried) toast(`${failedTitle(f)}: ${d.retryStep.message}`, { state: 'success' });
-      else setProblem(`${failedTitle(f)}: ${d.retryStep.message}`);
-      failed.reload();
-    } catch (e) {
-      setProblem(`${failedTitle(f)}: ${loadFailure(e).reason}`);
+      await outcome.attempt(couldnt('retry', stepLabel(f.step)), async () => {
+        const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: f.itemId, s: f.step });
+        failed.reload();
+        return retryAnswer(d.retryStep.retried, d.retryStep.message);
+      });
     } finally {
       setBusy(null);
       // the number in the side navigation follows what the retry did
@@ -205,25 +205,6 @@ export function NeedsAttention() {
     },
   ];
 
-  const couldnt = (title: string, e: unknown, reload: () => void) => {
-    const why = loadFailure(e);
-    return (
-      <EmptyState
-        illustration="error"
-        size="sm"
-        headingLevel={4}
-        title={title}
-        description={why.reason || undefined}
-        details={why.detail || undefined}
-        actions={
-          <Button size="sm" leading={<RefreshCw size={14} />} onClick={reload}>
-            try again
-          </Button>
-        }
-      />
-    );
-  };
-
   const rows = rules.data ? ruleRows(rules.data.summary) : [];
   const ruleCols: TableColumn<RuleRow>[] = [
     {
@@ -241,18 +222,15 @@ export function NeedsAttention() {
   return (
     <section className="kat__attention" aria-labelledby="attention-title">
       {head}
-      {problem && (
-        <Banner state="error" onDismiss={() => setProblem(null)}>
-          {problem}
-        </Banner>
-      )}
+      {outcome.banner}
 
       <div className="kat__attention-part">
         <h3 className="kat__h3">
-          failed steps{failed.data && !failed.error && <span className="kat__count"> {fmtCount(failed.data.failedTotal)}</span>}
+          failed steps{failed.data && <span className="kat__count"> {fmtCount(failed.data.failedTotal)}</span>}
         </h3>
-        {failed.error ? (
-          couldnt(failed.data ? 'couldn’t refresh the failed steps' : 'couldn’t load the failed steps', failed.error, failed.reload)
+        {failed.error && failed.data && <ReadFailed error={failureText(failed.error)} onRetry={failed.reload} />}
+        {failed.error && !failed.data ? (
+          <CouldntLoad what="the failed steps" error={failureText(failed.error)} onRetry={failed.reload} size="sm" headingLevel={4} />
         ) : failed.data && failed.data.failedTotal > 0 ? (
           <>
             <Table columns={failedCols} rows={latestFailed(failed.data.failed)} rowKey={(r) => `${r.itemId}/${r.step}`} dense aria-label="failed steps" />
@@ -267,10 +245,11 @@ export function NeedsAttention() {
 
       <div className="kat__attention-part">
         <h3 className="kat__h3">
-          titles that break a rule{rules.data && !rules.error && <span className="kat__count"> {fmtCount(rules.data.matching.titles)}</span>}
+          titles that break a rule{rules.data && <span className="kat__count"> {fmtCount(rules.data.matching.titles)}</span>}
         </h3>
-        {rules.error ? (
-          couldnt(rules.data ? 'couldn’t refresh the rules’ report' : 'couldn’t load the rules’ report', rules.error, rules.reload)
+        {rules.error && rules.data && <ReadFailed error={failureText(rules.error)} onRetry={rules.reload} />}
+        {rules.error && !rules.data ? (
+          <CouldntLoad what="the rules’ report" error={failureText(rules.error)} onRetry={rules.reload} size="sm" headingLevel={4} />
         ) : rules.data ? (
           <>
             {rules.data.evaluating ? (

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canReencode, reencodeExplainer, reencodeNotice, reencodeStarted, type ReencodeResult } from './reencode.ts';
+import { canReencode, reencodeExplainer, reencodeStarted, type ReencodeResult } from './reencode.ts';
 
 test('a movie, an episode and a series are encoded again, nothing else', () => {
   for (const type of ['movie', 'episode', 'series']) assert.equal(canReencode(type), true, type);
@@ -42,7 +42,3 @@ test('a re-encode that started a title closes its dialog; one that started none 
   assert.equal(reencodeStarted(result({ titles: 0 })), false);
 });
 
-test('the page says what katalog-manager did', () => {
-  assert.equal(reencodeNotice(result({ message: 'encoding 3 of its 4 episodes with a file again' })),
-    're-encode: encoding 3 of its 4 episodes with a file again');
-});

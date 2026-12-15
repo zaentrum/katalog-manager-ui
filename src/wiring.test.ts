@@ -63,9 +63,11 @@ test('needs attention: a retry is named after its row, the rules are a table, a 
   // every rule of the check is a row, a zero too: nothing is taken out between the function and the table
   assert.match(attention, /const rows = rules\.data \? ruleRows\(rules\.data\.summary\) : \[\];/);
   assert.doesNotMatch(attention, /kat__attention-rules|filter\(\(s\) => s\.titles > 0\)/);
-  // a read that fails again says so even where the part has rows from before
-  assert.match(attention, /\{failed\.error \? \(/);
-  assert.match(attention, /\{rules\.error \? \(/);
+  // a read that fails again says so over the rows read before; the error state only where there are none
+  assert.match(attention, /failed\.error && failed\.data && <ReadFailed/);
+  assert.match(attention, /\{failed\.error && !failed\.data \?/);
+  assert.match(attention, /rules\.error && rules\.data && <ReadFailed/);
+  assert.match(attention, /\{rules\.error && !rules\.data \?/);
   assert.match(attention, /title="no failed steps"/);
   assert.match(attention, /<Facts facts=\{checkFacts\(/);
   assert.doesNotMatch(attention, /no error given|Checked \$\{/);

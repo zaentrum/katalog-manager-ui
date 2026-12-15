@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { ActionMenu, Banner, Table, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Toolbar, toast } from '@nalet/design-system';
+import { ActionMenu, Banner, Table, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Plus, Pencil, Trash2, KeyRound, Eraser, RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { fmtTime } from './status';
-import { askFirst, isSecretKey, secretStatus, settingActions, settingFor, type Setting, type SettingAction } from './settings';
+import { askFirst, isSecretKey, keyFact, secretStatus, settingActions, settingFor, type Setting, type SettingAction } from './settings';
+import { Facts } from './Facts';
+import { TOASTS, couldnt } from './words';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, ReadFailed } from './States';
 
@@ -18,34 +20,19 @@ const SET_SECRET = `mutation($k:String!,$v:String!){ setSecretSetting(key:$k, va
 const CLEAR_SECRET = `mutation($k:String!){ clearSecretSetting(key:$k) }`;
 
 // Enrichment API keys, editable as first-class settings. Stored in the settings
-// table under these keys; the server resolves them per enrichment call, so a save
-// takes effect on the next enrichment — no restart. A cleared key falls back
-// to the env/build default baked into the image.
-const API_KEYS: { key: string; label: string; hint: string }[] = [
-  {
-    key: 'tmdb.api_key',
-    label: 'TMDB api key',
-    hint: 'primary metadata + artwork (v4 read access token) — overrides the built-in key',
-  },
-  {
-    key: 'omdb.api_key',
-    label: 'OMDb api key',
-    hint: 'metadata fallback: plot / rating / poster when TMDB misses (omdbapi.com, free tier 1,000 req/day)',
-  },
-  {
-    key: 'fanart.api_key',
-    label: 'fanart.tv project key',
-    hint: 'artwork fallback: poster / backdrop TMDB is missing',
-  },
-  {
-    key: 'fanart.client_key',
-    label: 'fanart.tv personal key',
-    hint: 'optional — returns fresher fanart images',
-  },
+// table under these keys; the server resolves them per enrichment call, so a
+// save takes effect on the next enrichment, no restart. A cleared key falls
+// back to the built-in default.
+const API_KEYS: { key: string; label: string }[] = [
+  { key: 'tmdb.api_key', label: 'TMDB api key' },
+  { key: 'omdb.api_key', label: 'OMDb api key' },
+  { key: 'fanart.api_key', label: 'fanart.tv project key' },
+  { key: 'fanart.client_key', label: 'fanart.tv personal key' },
 ];
 
-function SecretBadge({ setting }: { setting: Setting | null }) {
-  return <Badge tone={setting?.isSet ? 'green' : 'neutral'}>{secretStatus(setting)}</Badge>;
+// A secret's status, "set" or "not set" from the fixed list.
+function SecretStatus({ setting }: { setting: Setting | null }) {
+  return <Status state={setting?.isSet ? 'success' : 'neutral'} text={secretStatus(setting)} />;
 }
 
 export function SettingsView() {
@@ -58,15 +45,15 @@ export function SettingsView() {
   const [asking, setAsking] = useState<{ action: 'clear' | 'delete'; setting: Setting } | null>(null);
   const [acting, setActing] = useState(false);
 
-  async function act(done: string, query: string, vars: Record<string, unknown>) {
+  // a delete or a clear: a toast where it was done, else the banner asked
+  async function act(asked: string, done: string, query: string, vars: Record<string, unknown>) {
     setActing(true);
-    outcome.clear();
     try {
-      await gql(query, vars);
-      outcome.show(true, done);
-      refetch();
-    } catch (e) {
-      outcome.fail(e);
+      const ok = await outcome.attempt(asked, async () => {
+        await gql(query, vars);
+        return { done: true, text: done };
+      });
+      if (ok) refetch();
     } finally {
       setActing(false);
       setAsking(null);
@@ -76,8 +63,8 @@ export function SettingsView() {
   function confirmed() {
     if (!asking) return;
     const s = asking.setting;
-    if (asking.action === 'delete') void act(`deleted ${s.key}`, `mutation($id:ID!){ deleteSetting(id:$id) }`, { id: s.id });
-    else void act(`${s.key} cleared`, CLEAR_SECRET, { k: s.key });
+    if (asking.action === 'delete') void act(couldnt('delete', s.key), TOASTS.deleted, `mutation($id:ID!){ deleteSetting(id:$id) }`, { id: s.id });
+    else void act(couldnt('clear', s.key), TOASTS.cleared, CLEAR_SECRET, { k: s.key });
   }
 
   const ICONS: Record<SettingAction, JSX.Element> = {
@@ -92,13 +79,20 @@ export function SettingsView() {
     else setAsking({ action: a, setting: r });
   };
 
+  // an API key's row has the same menu: its setting is there once it is set
+  const pickKey = (key: string, a: SettingAction) => {
+    const stored = settingFor(data?.settings ?? [], key);
+    if (a === 'set') setSettingSecret(key);
+    else if (stored) setAsking({ action: 'clear', setting: stored });
+  };
+
   const cols: TableColumn<Setting>[] = [
     { key: 'key', header: 'key', render: (r) => <span className="kat__mono">{r.key}</span> },
     {
       key: 'valueText',
       header: 'value',
       render: (r) =>
-        r.isSecret ? <SecretBadge setting={r} /> : <span className="kat__mono">{r.valueText || '—'}</span>,
+        r.isSecret ? <SecretStatus setting={r} /> : <span className="kat__mono">{r.valueText || '—'}</span>,
     },
     { key: 'valueType', header: 'type', render: (r) => <Badge tone="neutral">{r.valueType}</Badge> },
     { key: 'description', header: 'description', render: (r) => r.description || <span className="kat__muted">—</span> },
@@ -121,7 +115,7 @@ export function SettingsView() {
 
   return (
     <div className="kat__view">
-      <ApiKeysPanel settings={data?.settings ?? []} onSaved={refetch} />
+      <ApiKeysPanel settings={data?.settings ?? []} icons={ICONS} onPick={pickKey} />
 
       <Toolbar
         label="settings"
@@ -131,7 +125,7 @@ export function SettingsView() {
         ]}
       />
       {outcome.banner}
-      {error && data && <ReadFailed error={error} />}
+      {error && data && <ReadFailed error={error} onRetry={refetch} />}
       {error && !data ? (
         <CouldntLoad what="the settings" error={error} onRetry={refetch} />
       ) : loading && !data ? (
@@ -184,108 +178,58 @@ export function SettingsView() {
             </>
           }
         >
-          <Text>{ask.body}</Text>
         </Modal>
       )}
     </div>
   );
 }
 
-// ApiKeysPanel sets and clears the enrichment provider keys. A key is never
-// shown, only whether it is set: setting replaces it, clearing deletes the
-// override so the server falls back to its env/build default. Keys are read
-// per enrichment call, so changes apply immediately (no restart).
-function ApiKeysPanel({ settings, onSaved }: { settings: Setting[]; onSaved: () => void }) {
+// ApiKeysPanel lists the enrichment provider keys. A key is never shown,
+// only its status, "set" or "not set"; its row has the menu of every other
+// settings row: set (a new key replaces the one set) and, once set, clear,
+// which asks first. Keys are read per enrichment call, so a change applies
+// at once.
+function ApiKeysPanel({
+  settings,
+  icons,
+  onPick,
+}: {
+  settings: Setting[];
+  icons: Record<SettingAction, JSX.Element>;
+  onPick: (key: string, action: SettingAction) => void;
+}) {
   return (
     <div className="kat__panel">
       <div className="kat__panelhead">
         <KeyRound size={15} />
         <Text variant="ui">api keys</Text>
-        <Text variant="dim">
-          enrichment providers · a saved key overrides the built-in/env default · write-only: never shown again ·
-          applied on the next enrichment, no restart
-        </Text>
       </div>
-      {API_KEYS.map((k) => (
-        <ApiKeyRow
-          key={k.key}
-          def={k}
-          existing={settingFor(settings, k.key)}
-          onDone={(m) => {
-            toast(m, { state: 'success' });
-            onSaved();
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-function ApiKeyRow({
-  def,
-  existing,
-  onDone,
-}: {
-  def: { key: string; label: string; hint: string };
-  existing: Setting | null;
-  onDone: (msg: string) => void;
-}) {
-  const gql = useGql();
-  // what the operator types; the stored key is never read back into it
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState<'set' | 'clear' | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-
-  async function run(what: 'set' | 'clear') {
-    setBusy(what);
-    setErr(null);
-    try {
-      if (what === 'set') {
-        await gql(SET_SECRET, { k: def.key, v: value.trim() });
-        setValue('');
-        onDone(`${def.key} set`);
-      } else {
-        await gql(CLEAR_SECRET, { k: def.key });
-        onDone(`${def.key} cleared — using the built-in/env default`);
-      }
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  return (
-    <div className="kat__keyrow">
-      <div className="kat__keymeta">
-        <span className="kat__mono">{def.label}</span>
-        <Text variant="dim">{def.hint}</Text>
-      </div>
-      <div className="kat__keyedit">
-        <Input
-          type="password"
-          aria-label={`new ${def.label}`}
-          placeholder={existing?.isSet ? 'a new key replaces the one set' : 'not set — using the built-in/env default'}
-          value={value}
-          autoComplete="new-password"
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <Button size="sm" loading={busy === 'set'} disabled={!value.trim()} onClick={() => void run('set')}>
-          set
-        </Button>
-        {existing?.isSet && (
-          <Button variant="ghost" size="sm" loading={busy === 'clear'} onClick={() => void run('clear')}>
-            clear
-          </Button>
-        )}
-        <SecretBadge setting={existing} />
-      </div>
-      {existing?.isSet && existing.updatedAt && <Text variant="dim">set {fmtTime(existing.updatedAt)}</Text>}
-      {err && (
-        <Banner state="error" onDismiss={() => setErr(null)}>
-          {err}
-        </Banner>
-      )}
+      {API_KEYS.map((k) => {
+        const stored = settingFor(settings, k.key);
+        const fact = keyFact(stored, fmtTime(stored?.updatedAt));
+        return (
+          <div className="kat__keyrow" key={k.key}>
+            <div className="kat__keymeta">
+              <span className="kat__mono">{k.label}</span>
+              <Facts facts={[fact]} label={`${k.label}, details`} />
+            </div>
+            <div className="kat__keyedit">
+              <SecretStatus setting={stored} />
+              <ActionMenu
+                label={`actions for ${k.label}`}
+                size="sm"
+                items={settingActions({ isSecret: true, isSet: !!stored?.isSet }).map((a) => ({
+                  id: a.id,
+                  label: a.label,
+                  icon: icons[a.id],
+                  danger: a.danger,
+                  onSelect: () => onPick(k.key, a.id),
+                }))}
+              />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -303,7 +247,7 @@ function SetSecret({ settingKey, onClose, onDone }: { settingKey: string; onClos
     setErr(null);
     try {
       await gql(SET_SECRET, { k: settingKey, v: value.trim() });
-      onDone(`${settingKey} set`);
+      onDone(TOASTS.set);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -377,7 +321,7 @@ function EditSetting({
           { id: setting.id, v: valueText, t: valueType, d: description || null },
         );
       }
-      onDone(secret ? `${key.trim()} set` : isNew ? `created ${key}` : `updated ${setting.key}`);
+      onDone(secret ? TOASTS.set : isNew ? TOASTS.created : TOASTS.saved);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

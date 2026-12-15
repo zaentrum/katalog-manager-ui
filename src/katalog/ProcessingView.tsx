@@ -10,6 +10,8 @@ import { fmtTime } from './status';
 import { useRereadCounts } from './KatalogLayout';
 import { useOutcome } from './useOutcome';
 import { ReadFailed } from './States';
+import { couldnt, retryAnswer } from './words';
+import { retryLabel } from './attention';
 import {
   attemptsText,
   catalogItemHref,
@@ -102,14 +104,13 @@ export function ProcessingView() {
   async function retryOne(f: FailedStep) {
     const key = `${f.itemId}/${f.step}`;
     setBusy(key);
-    outcome.clear();
     try {
-      const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: f.itemId, s: f.step });
-      outcome.show(d.retryStep.retried, `${failedTitle(f)}: ${d.retryStep.message}`);
-      refetch();
+      await outcome.attempt(couldnt('retry', stepLabel(f.step)), async () => {
+        const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: f.itemId, s: f.step });
+        refetch();
+        return retryAnswer(d.retryStep.retried, d.retryStep.message);
+      });
       rereadCounts();
-    } catch (e) {
-      outcome.fail(e);
     } finally {
       setBusy(null);
     }
@@ -117,17 +118,15 @@ export function ProcessingView() {
 
   async function retryAll() {
     setBusy('all');
-    outcome.clear();
     try {
-      const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
-      outcome.show(d.retryFailed.notSent === 0, d.retryFailed.message);
-      setConfirmAll(false);
-      refetch();
+      await outcome.attempt(couldnt('retry', 'the failed steps'), async () => {
+        const d = await gql<{ retryFailed: { retried: number; notSent: number; message: string } }>(RETRY_FAILED, { s: step || null });
+        refetch();
+        return retryAnswer(d.retryFailed.notSent === 0, d.retryFailed.message);
+      });
       rereadCounts();
-    } catch (e) {
-      outcome.fail(e);
-      setConfirmAll(false);
     } finally {
+      setConfirmAll(false);
       setBusy(null);
     }
   }
@@ -194,6 +193,7 @@ export function ProcessingView() {
         <Button
           variant="ghost"
           size="sm"
+          aria-label={retryLabel(r)}
           leading={<RotateCcw size={13} />}
           disabled={!canRetry}
           loading={busy === `${r.itemId}/${r.step}`}
@@ -236,7 +236,7 @@ export function ProcessingView() {
           <Banner state="warning">{policyText(o.retry)}</Banner>
         ))}
       {outcome.banner}
-      {error && <ReadFailed error={error} />}
+      {error && <ReadFailed error={error} onRetry={refetch} />}
 
       {loading && !o ? (
         <div className="kat__state">

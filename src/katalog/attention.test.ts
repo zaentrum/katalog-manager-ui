@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FAILED_SHOWN, RETRY_TERMS, countsOf, handedRules, latestFailed, nothingToFix, retryLabel, retryTerm, ruleRows, rulesHandOver } from './attention.ts';
+import { FAILED_SHOWN, RETRY_TERMS, countsOf, handedRules, latestFailed, checkFinished, nothingToFix, retryLabel, retryStepLabel, retryTerm, ruleRows, rulesHandOver } from './attention.ts';
 import type { ComplianceSummary } from './compliance.ts';
 
 test('the counts of needs attention, each part apart; a part not answered couldn’t be read', () => {
@@ -49,6 +49,8 @@ test('the automatic retry is one term of a fixed list; the next try is a date in
   assert.deepEqual(retryTerm({ failures: 3, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'none left' });
   assert.deepEqual(retryTerm({ failures: 1, nextRetryAt: null }, 3, NOW), { state: 'neutral', text: 'not planned' });
   assert.deepEqual(retryTerm({ failures: 4, nextRetryAt: null }, null, NOW), { state: 'neutral', text: 'not planned' });
+  // a next try that can't be read is not due yet: it waits
+  assert.deepEqual(retryTerm({ failures: 1, nextRetryAt: 'soon' }, 3, NOW), { state: 'information', text: 'waiting' });
   for (const s of [at(600), at(-5), null]) assert.ok(RETRY_TERMS.includes(retryTerm({ failures: 3, nextRetryAt: s }, 3, NOW).text));
 });
 
@@ -61,4 +63,17 @@ test('the rules’ table: every rule the check holds the titles against, in the 
     { rule: 'NO_SURROUND', name: 'no surround', titles: 0 },
   ]);
   assert.deepEqual(ruleRows([]), []);
+});
+
+test('a retry button on a title’s own page is named by its step', () => {
+  assert.equal(retryStepLabel('transcode'), 'retry Transcode');
+  assert.notEqual(retryStepLabel('transcode'), retryStepLabel('package'));
+});
+
+test('a check has finished once a time seen before gives way to another', () => {
+  assert.equal(checkFinished(undefined, '2026-12-15T00:00:00Z'), false);
+  assert.equal(checkFinished('2026-12-15T00:00:00Z', '2026-12-15T00:00:00Z'), false);
+  assert.equal(checkFinished('2026-12-15T00:00:00Z', '2026-12-15T01:00:00Z'), true);
+  assert.equal(checkFinished(null, '2026-12-15T01:00:00Z'), true);
+  assert.equal(checkFinished('2026-12-15T00:00:00Z', undefined), false);
 });

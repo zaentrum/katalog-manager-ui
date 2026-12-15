@@ -66,7 +66,7 @@ export function PersonDetail() {
   const nav = useNavigate();
   // The cast tab passes the title it was opened from; a deep link has none.
   const from = fromItem(useLocation().state);
-  const { data, loading, error } = useQuery<{ person: Person | null }>(PERSON_Q, { id }, [id]);
+  const { data, loading, error, refetch } = useQuery<{ person: Person | null }>(PERSON_Q, { id }, [id]);
   const credits = useQuery<{ person: { credits: PersonCredit[] } | null }>(CREDITS_Q, { id }, [id]);
   const portrait = useArtwork(id ? portraitUrl(id) : null);
   const [tab, setTab] = useState('overview');
@@ -74,7 +74,7 @@ export function PersonDetail() {
   const person = data?.person;
   useThingTitle(person?.name);
   if (loading && !person) return <Loading what="loading person…" />;
-  if (error && !person) return <ReadFailed error={error} />;
+  if (error && !person) return <ReadFailed error={error} onRetry={refetch} />;
   if (!person) return <Text variant="muted">person not found.</Text>;
 
   const none = <span className="kat__muted">—</span>;
@@ -127,7 +127,7 @@ export function PersonDetail() {
       />
       <div className="kat__facet">
         {tab === 'credits' && (
-          <CreditsTab credits={credits.data?.person?.credits ?? null} loading={credits.loading} error={credits.error} />
+          <CreditsTab retry={credits.refetch} credits={credits.data?.person?.credits ?? null} loading={credits.loading} error={credits.error} />
         )}
         {tab === 'overview' && (
           <dl className="kat__kv">
@@ -179,8 +179,8 @@ export function PersonDetail() {
 
 // Each title links to its item; an episode says which series (linked too) and
 // where in it. episodes only when a credit counts any, as on a title's cast tab.
-function CreditsTab({ credits, loading, error }: { credits: PersonCredit[] | null; loading: boolean; error: string | null }) {
-  if (error && !credits) return <ReadFailed error={error} />;
+function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[] | null; loading: boolean; error: string | null; retry: () => void }) {
+  if (error && !credits) return <ReadFailed error={error} onRetry={retry} />;
   if (!credits) {
     return loading ? (
       <Loading what="loading credits…" />

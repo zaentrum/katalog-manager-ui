@@ -25,7 +25,8 @@ import { useQuery } from '../lib/useQuery';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
-import { handedRules } from './attention';
+import { checkFinished, handedRules } from './attention';
+import { useRereadCounts } from './KatalogLayout';
 import { Facts } from './Facts';
 import {
   CLEARED_FILTER,
@@ -367,13 +368,18 @@ export function RulesView() {
 
   // a check that has run since: the counts of the check's line again
   const refetchAll = all.refetch;
+  const rereadCounts = useRereadCounts();
   const checkedAt = report?.evaluatedAt;
   const lastCheck = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (checkedAt === undefined) return;
-    if (lastCheck.current !== undefined && lastCheck.current !== checkedAt) refetchAll();
+    if (checkFinished(lastCheck.current, checkedAt)) {
+      refetchAll();
+      // the number in the side navigation follows the check
+      rereadCounts();
+    }
     lastCheck.current = checkedAt;
-  }, [checkedAt, refetchAll]);
+  }, [checkedAt, refetchAll, rereadCounts]);
 
   // a read that failed with the list on the screen: a banner says how old it is
   const stale: Problem | null =

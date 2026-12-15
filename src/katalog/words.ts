@@ -1,0 +1,70 @@
+// The console's words for what an action did and what it couldn't do, in one
+// place: a toast is one or two words from TOASTS, a banner says what could not
+// be done in a few fixed words ("couldn’t retry Transcode"), and the
+// technical part sits under its details. Pure, so npm test runs it under
+// node.
+
+// What an action did: the toast's whole text. The state of the thing
+// (locked, packaged) is a status on its page, not a sentence here.
+export const TOASTS = {
+  scanStarted: 'scan started',
+  enriched: 'enriched',
+  matched: 'matched',
+  saved: 'saved',
+  unlocked: 'unlocked',
+  packaging: 'packaging',
+  alreadyPackaging: 'already packaging',
+  validated: 'validated',
+  reencoding: 're-encoding',
+  retried: 'retried',
+  set: 'set',
+  cleared: 'cleared',
+  created: 'created',
+  deleted: 'deleted',
+  languageSet: 'language set',
+} as const;
+
+export type ToastWord = (typeof TOASTS)[keyof typeof TOASTS];
+
+// couldnt is a banner's words: the action and the thing, "couldn’t retry
+// Transcode".
+export function couldnt(action: string, thing: string): string {
+  return `couldn’t ${action} ${thing}`;
+}
+
+// What a server's answer to an action says, as the action's verdict: done,
+// or not, with the server's words kept for details.
+export interface Answer {
+  done: boolean;
+  // the toast's words where done
+  text: string;
+  // the server's words, under details where not done
+  details?: string | null;
+}
+
+function said(status: string, message: string | null | undefined): string | null {
+  return [status, message].filter((s) => s && s.trim()).join(': ') || null;
+}
+
+// enrichAnswer: katalog-manager answers an enrich or a match with a status;
+// only "done" did it (not_found, failed and skipped did not).
+export function enrichAnswer(r: { status: string; message?: string | null }, text: string): Answer {
+  return { done: r.status.toLowerCase() === 'done', text, details: said(r.status, r.message) };
+}
+
+// validateAnswer: a title that validates has the code "ok" (a series, "series");
+// any other code is a finding, not a validation.
+export function validateAnswer(r: { code: string; message?: string | null }): Answer {
+  const done = ['ok', 'series'].includes(r.code.toLowerCase());
+  return { done, text: TOASTS.validated, details: said(r.code, r.message) };
+}
+
+// retryAnswer: a retry that took (retried) is done; one that didn't says why.
+export function retryAnswer(retried: boolean, message: string | null | undefined): Answer {
+  return { done: retried, text: TOASTS.retried, details: message || null };
+}
+
+// packageAnswer: queued, or already under way.
+export function packageAnswer(r: { alreadyActive?: boolean | null; message?: string | null }): Answer {
+  return { done: true, text: r.alreadyActive ? TOASTS.alreadyPackaging : TOASTS.packaging, details: r.message || null };
+}

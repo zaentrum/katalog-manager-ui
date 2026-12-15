@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askFirst, isSecretKey, secretStatus, settingActions, settingFor } from './settings.ts';
+import { askFirst, isSecretKey, keyFact, secretStatus, settingActions, settingFor } from './settings.ts';
 
 test('the API keys katalog-manager reads are secrets, and a key that names one, spaces around it aside', () => {
   for (const key of ['tmdb.api_key', 'omdb.api_key', 'fanart.api_key', 'fanart.client_key', ' tmdb.api_key ', ' license.key ', 'signing_key\n']) {
@@ -47,8 +47,14 @@ test('a setting’s row has its actions in one menu: a secret is set, and cleare
   assert.deepEqual(ids({ isSecret: false, isSet: true }), ['edit', 'delete!']);
 });
 
-test('deleting and clearing a setting ask first, in the dialog’s words', () => {
-  assert.deepEqual(askFirst('delete', 'scan.root'), { title: 'delete setting', body: 'delete setting “scan.root”?', confirm: 'delete' });
-  assert.equal(askFirst('clear', 'tmdb.api_key').confirm, 'clear');
-  assert.match(askFirst('clear', 'tmdb.api_key').body, /tmdb\.api_key/);
+test('deleting and clearing a setting ask first: the title is the action and the name, no paragraph', () => {
+  assert.deepEqual(askFirst('delete', 'scan.root'), { title: 'delete scan.root', confirm: 'delete' });
+  assert.deepEqual(askFirst('clear', 'tmdb.api_key'), { title: 'clear tmdb.api_key', confirm: 'clear' });
+});
+
+test('a key row has one fact besides its status: when it was set, or its default', () => {
+  assert.deepEqual(keyFact({ isSet: true }, '15 dec 2026, 02:00'), { name: 'updated', value: '15 dec 2026, 02:00' });
+  assert.deepEqual(keyFact({ isSet: true }, '—'), { name: 'updated', value: '—' });
+  assert.deepEqual(keyFact({ isSet: false }, '—'), { name: 'default', value: 'built-in' });
+  assert.deepEqual(keyFact(null, '—'), { name: 'default', value: 'built-in' });
 });

@@ -66,7 +66,7 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
   const isOpen = (key: string) => open[key] ?? (seasons.length <= 2 || needsAttention(key));
 
   if (loading && !episodes) return <Loading what="loading episodes…" />;
-  if (error && !episodes) return <ReadFailed error={error} />;
+  if (error && !episodes) return <ReadFailed error={error} onRetry={() => void load()} />;
   if (seasons.length === 0) return <Text variant="muted">no episodes.</Text>;
 
   return (

@@ -7,6 +7,8 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { fmtTime, statusState } from './status';
 import { useOutcome } from './useOutcome';
 import { Loading, ReadFailed } from './States';
+import { couldnt, retryAnswer } from './words';
+import { retryStepLabel } from './attention';
 import { ago, canRetry, inPipelineOrder, retryState, stepLabel, type StepRun } from './processing';
 
 // The item's steps with what katalog-manager keeps of their retries. Asked
@@ -76,20 +78,19 @@ export function StepTimeline({ itemId }: { itemId: string }) {
 
   async function retry(step: string) {
     setBusy(step);
-    outcome.clear();
     try {
-      const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: itemId, s: step });
-      outcome.show(d.retryStep.retried, d.retryStep.message);
-      refetch();
-    } catch (e) {
-      outcome.fail(e);
+      await outcome.attempt(couldnt('retry', stepLabel(step)), async () => {
+        const d = await gql<{ retryStep: { retried: boolean; message: string } }>(RETRY_STEP, { i: itemId, s: step });
+        refetch();
+        return retryAnswer(d.retryStep.retried, d.retryStep.message);
+      });
     } finally {
       setBusy(null);
     }
   }
 
   if (loading && !data) return <Loading what="loading steps…" />;
-  if (error && !data) return <ReadFailed error={error} />;
+  if (error && !data) return <ReadFailed error={error} onRetry={refetch} />;
   const steps = inPipelineOrder(data?.item?.processingSteps ?? []);
   const policy = data?.retryPolicy;
   const max = policy?.available ? policy.maxAttempts : null;
@@ -122,6 +123,7 @@ export function StepTimeline({ itemId }: { itemId: string }) {
                   <Button
                     variant="ghost"
                     size="sm"
+                    aria-label={retryStepLabel(s.step)}
                     leading={<RotateCcw size={13} />}
                     disabled={policy ? !policy.available : false}
                     loading={busy === s.step}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { couldntLoad, failedAs, reasonOf, shownOf } from './outcome.ts';
+import { attempt, couldntLoad, failedAs, reasonOf, shownOf, type Sink } from './outcome.ts';
 
 test('what an action did is a toast; what it couldn’t do a banner', () => {
   assert.deepEqual(shownOf(true, 'Scan started'), { toast: 'Scan started', banner: null });
@@ -25,4 +25,33 @@ test('why a read failed, by its cause', () => {
 test('a view that couldn’t load says what, and why', () => {
   assert.deepEqual(couldntLoad('the scans', 'katalog-manager 503'), { title: 'couldn’t load the scans', reason: 'The server ran into a problem.', details: 'HTTP 503' });
   assert.equal(couldntLoad('the settings', 'katalog-manager 403').title, 'you don’t have access to this');
+});
+
+// a sink that writes down what it was told
+function sink(): Sink & { log: string[] } {
+  const log: string[] = [];
+  return {
+    log,
+    clear: () => log.push('clear'),
+    show: (done, text, details) => log.push(`show ${done} ${text} ${details ?? '-'}`),
+    fail: (e, asked) => log.push(`fail ${e instanceof Error ? e.message : String(e)} ${asked ?? '-'}`),
+  };
+}
+
+test('an action that was done is a toast with its words', async () => {
+  const s = sink();
+  assert.equal(await attempt(s, 'couldn’t retry Transcode', async () => ({ done: true, text: 'retried' })), true);
+  assert.deepEqual(s.log, ['clear', 'show true retried -']);
+});
+
+test('an action that was not done is the banner asked, with the server’s words under details, never a toast', async () => {
+  const s = sink();
+  assert.equal(await attempt(s, 'couldn’t validate the title', async () => ({ done: false, text: 'validated', details: 'stale: the package is older' })), false);
+  assert.deepEqual(s.log, ['clear', 'show false couldn’t validate the title stale: the package is older']);
+});
+
+test('an action that threw is the banner asked, with the error as it came', async () => {
+  const s = sink();
+  assert.equal(await attempt(s, 'couldn’t clear tmdb.api_key', async () => { throw new Error('katalog-manager 502'); }), false);
+  assert.deepEqual(s.log, ['clear', 'fail katalog-manager 502 couldn’t clear tmdb.api_key']);
 });

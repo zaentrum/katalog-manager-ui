@@ -125,15 +125,6 @@ export function trackDetails(t: Pick<Track, 'title' | 'format' | 'forced' | 'rep
   return facts.join(' · ');
 }
 
-/** The page's line once a language is set or cleared: what the track plays
- *  as, and when that reaches the title's package. */
-export function setNotice(t: Pick<Track, 'kind' | 'ordinal' | 'sourceLanguage'>, language: string | null): string {
-  const playsAs = language ?? t.sourceLanguage ?? UNKNOWN;
-  const what = language ? `${trackName(t)} is set to ${languageText(language)}` :
-    `${trackName(t)} plays as its source says, ${languageText(playsAs)}`;
-  return `${what}: the title’s package takes it when it is packaged again (Re-encode).`;
-}
-
 /** True for the titles whose source has tracks to set: a movie and an
  *  episode, the titles with a video file. */
 export function hasTracks(type: string): boolean {

@@ -29,10 +29,11 @@ import { fromItem, hasEpisodeCounts } from './people';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } from './deletion';
-import { canReencode, reencodeExplainer, reencodeNotice, reencodeStarted, type ReencodeResult } from './reencode';
+import { canReencode, reencodeExplainer, reencodeStarted, type ReencodeResult } from './reencode';
 import { TrackLanguages } from './TrackLanguages';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading } from './States';
+import { TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 
 interface Step {
@@ -140,6 +141,9 @@ export function ItemDetail() {
   return <ItemPage key={id} id={id} />;
 }
 
+// what a failed button of the title's page says it couldn't do
+const THE_TITLE = 'the title';
+
 function ItemPage({ id }: { id: string }) {
   const nav = useNavigate();
   // A series' structure passes the series it was opened from; a deep link
@@ -174,15 +178,14 @@ function ItemPage({ id }: { id: string }) {
   // The poster takes the bearer token like any API call (see useArtwork).
   const poster = useArtwork(item?.posterUrl ?? null);
 
-  async function run(label: string, mutation: string, pick: (d: Record<string, unknown>) => string) {
+  // A button of the head: its answer is a toast where it was done, else the
+  // banner asked (the action and "the title") with the server's words under
+  // details.
+  async function run(label: string, asked: string, mutation: string, answer: (d: Record<string, unknown>) => Answer) {
     setBusy(label);
-    outcome.clear();
     try {
-      const d = await gql<Record<string, unknown>>(mutation, { id });
-      outcome.show(true, pick(d));
-      refetch();
-    } catch (e) {
-      outcome.fail(e);
+      const ok = await outcome.attempt(asked, async () => answer(await gql<Record<string, unknown>>(mutation, { id })));
+      if (ok) refetch();
     } finally {
       setBusy(null);
     }
@@ -191,18 +194,16 @@ function ItemPage({ id }: { id: string }) {
   // Manual match: re-search TMDB with a corrected title and/or pin a TMDB id.
   async function submitIdentify() {
     setBusy('identify');
-    outcome.clear();
     try {
-      const d = await gql<Record<string, unknown>>(
-        `mutation($id:ID!,$title:String,$tmdbId:Int){ identify(id:$id,title:$title,tmdbId:$tmdbId){ status message } }`,
-        { id, title: idTitle.trim() || null, tmdbId: idTmdb.trim() ? parseInt(idTmdb.trim(), 10) : null },
-      );
-      const r = d.identify as { status: string; message?: string };
-      outcome.show(true, `identify: ${r.status}${r.message ? ` — ${r.message}` : ''}`);
+      const ok = await outcome.attempt(couldnt('match', THE_TITLE), async () => {
+        const d = await gql<Record<string, unknown>>(
+          `mutation($id:ID!,$title:String,$tmdbId:Int){ identify(id:$id,title:$title,tmdbId:$tmdbId){ status message } }`,
+          { id, title: idTitle.trim() || null, tmdbId: idTmdb.trim() ? parseInt(idTmdb.trim(), 10) : null },
+        );
+        return enrichAnswer(d.identify as { status: string; message?: string }, TOASTS.matched);
+      });
       setIdentifyOpen(false);
-      refetch();
-    } catch (e) {
-      outcome.fail(e);
+      if (ok) refetch();
     } finally {
       setBusy(null);
     }
@@ -212,26 +213,25 @@ function ItemPage({ id }: { id: string }) {
   // the operator's own title/year/tagline/description; unlock lets it refresh again.
   async function submitEdit() {
     setBusy('edit');
-    outcome.clear();
     try {
-      await gql<Record<string, unknown>>(
-        `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
-        {
-          id,
-          input: {
-            title: edTitle.trim() || null,
-            year: edYear.trim() ? parseInt(edYear.trim(), 10) : null,
-            tagline: edTagline,
-            description: edDescription,
-            metadataLocked: true,
+      const ok = await outcome.attempt(couldnt('save', THE_TITLE), async () => {
+        await gql<Record<string, unknown>>(
+          `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
+          {
+            id,
+            input: {
+              title: edTitle.trim() || null,
+              year: edYear.trim() ? parseInt(edYear.trim(), 10) : null,
+              tagline: edTagline,
+              description: edDescription,
+              metadataLocked: true,
+            },
           },
-        },
-      );
-      outcome.show(true, 'metadata saved — locked against enrichment overwrite');
+        );
+        return { done: true, text: TOASTS.saved };
+      });
       setEditOpen(false);
-      refetch();
-    } catch (e) {
-      outcome.fail(e);
+      if (ok) refetch();
     } finally {
       setBusy(null);
     }
@@ -239,16 +239,15 @@ function ItemPage({ id }: { id: string }) {
 
   async function unlockMetadata() {
     setBusy('unlock');
-    outcome.clear();
     try {
-      await gql<Record<string, unknown>>(
-        `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
-        { id, input: { metadataLocked: false } },
-      );
-      outcome.show(true, 'unlocked — enrichment may refresh the metadata again');
-      refetch();
-    } catch (e) {
-      outcome.fail(e);
+      const ok = await outcome.attempt(couldnt('unlock', THE_TITLE), async () => {
+        await gql<Record<string, unknown>>(
+          `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
+          { id, input: { metadataLocked: false } },
+        );
+        return { done: true, text: TOASTS.unlocked };
+      });
+      if (ok) refetch();
     } finally {
       setBusy(null);
     }
@@ -288,7 +287,7 @@ function ItemPage({ id }: { id: string }) {
       const d = await gql<{ reencodeItem: ReencodeResult }>(REENCODE, { id });
       if (reencodeStarted(d.reencodeItem)) {
         setReOpen(false);
-        outcome.show(true, reencodeNotice(d.reencodeItem));
+        outcome.show(true, TOASTS.reencoding);
         refetch();
       } else {
         setReErr(d.reencodeItem.message);
@@ -380,10 +379,9 @@ function ItemPage({ id }: { id: string }) {
               size="sm"
               leading={<Sparkles size={14} />}
               loading={busy === 'enrich'}
-              onClick={() => run('enrich', `mutation($id:ID!){ enrichOne(id:$id){ status message } }`, (d) => {
-                const r = d.enrichOne as { status: string; message?: string };
-                return `enrich: ${r.status}${r.message ? ` — ${r.message}` : ''}`;
-              })}
+              onClick={() => run('enrich', couldnt('enrich', THE_TITLE), `mutation($id:ID!){ enrichOne(id:$id){ status message } }`, (d) =>
+                enrichAnswer(d.enrichOne as { status: string; message?: string }, TOASTS.enriched),
+              )}
             >
               enrich
             </Button>
@@ -578,10 +576,9 @@ function ItemPage({ id }: { id: string }) {
               size="sm"
               leading={<Package size={14} />}
               loading={busy === 'package'}
-              onClick={() => run('package', `mutation($id:ID!){ packageItem(id:$id){ status message alreadyActive episodesEnqueued } }`, (d) => {
-                const r = d.packageItem as { status?: string; message?: string; episodesEnqueued?: number };
-                return `package: ${r.status ?? ''}${r.episodesEnqueued != null ? ` (${r.episodesEnqueued} episodes)` : ''}${r.message ? ` — ${r.message}` : ''}`;
-              })}
+              onClick={() => run('package', couldnt('package', THE_TITLE), `mutation($id:ID!){ packageItem(id:$id){ status message alreadyActive episodesEnqueued } }`, (d) =>
+                packageAnswer(d.packageItem as { alreadyActive?: boolean; message?: string }),
+              )}
             >
               package
             </Button>
@@ -630,10 +627,9 @@ function ItemPage({ id }: { id: string }) {
               variant="default"
               leading={<CheckCircle2 size={14} />}
               loading={busy === 'validate'}
-              onClick={() => run('validate', `mutation($id:ID!){ validateItem(id:$id){ code message findings{code} } }`, (d) => {
-                const r = d.validateItem as { code: string; message: string };
-                return `validate: ${r.code} — ${r.message}`;
-              })}
+              onClick={() => run('validate', couldnt('validate', THE_TITLE), `mutation($id:ID!){ validateItem(id:$id){ code message findings{code} } }`, (d) =>
+                validateAnswer(d.validateItem as { code: string; message: string }),
+              )}
             >
               validate
             </Button>

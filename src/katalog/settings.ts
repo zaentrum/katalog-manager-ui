@@ -54,9 +54,16 @@ export function settingActions(s: Pick<Setting, 'isSecret' | 'isSet'>): { id: Se
       ];
 }
 
-// What asking first says, before a setting is deleted or cleared.
-export function askFirst(action: 'clear' | 'delete', key: string): { title: string; body: string; confirm: string } {
-  return action === 'delete'
-    ? { title: 'delete setting', body: `delete setting “${key}”?`, confirm: 'delete' }
-    : { title: 'clear setting', body: `clear “${key}”? the service falls back to its built-in/env default`, confirm: 'clear' };
+// What asking first says, before a setting is deleted or cleared: the
+// dialog's title is the action and the setting's name, and its button the
+// action; no paragraph.
+export function askFirst(action: 'clear' | 'delete', key: string): { title: string; confirm: string } {
+  return { title: `${action} ${key}`, confirm: action };
+}
+
+// A key row's one fact besides its status: when it was last set, or, where
+// it is not set, what stands in its place. The time comes in formatted (a dash
+// where unknown).
+export function keyFact(s: { isSet: boolean } | null | undefined, updated: string): { name: string; value: string } {
+  return s?.isSet ? { name: 'updated', value: updated } : { name: 'default', value: 'built-in' };
 }

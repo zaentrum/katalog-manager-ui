@@ -25,6 +25,30 @@ export function shownOf(done: boolean, text: string, details: string | null = nu
   return done ? { toast: text, banner: null } : { toast: null, banner: { text, details } };
 }
 
+// What an action reports to: useOutcome's show, fail and clear.
+export interface Sink {
+  show: (done: boolean, text: string, details?: string | null) => void;
+  fail: (e: unknown, asked?: string | null) => void;
+  clear: () => void;
+}
+
+// attempt runs an action and says where it stands, the one way for every
+// view: a done answer is a toast; an answer that isn't done, or an action
+// that threw, is the banner with the sentence asked ("couldn’t retry
+// Transcode") and the server's words under details. True where it was done.
+export async function attempt(sink: Sink, asked: string, run: () => Promise<{ done: boolean; text: string; details?: string | null }>): Promise<boolean> {
+  sink.clear();
+  try {
+    const a = await run();
+    if (a.done) sink.show(true, a.text);
+    else sink.show(false, asked, a.details ?? null);
+    return a.done;
+  } catch (e) {
+    sink.fail(e, asked);
+    return false;
+  }
+}
+
 // failureText is the words of an action that failed on its way: what the
 // server or the network said.
 export function failureText(e: unknown): string {

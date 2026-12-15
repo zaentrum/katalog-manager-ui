@@ -312,9 +312,8 @@ a.kat__rowlink:focus-visible {
   align-items: center;
   gap: var(--s-2);
 }
-.kat__keyedit > :first-child {
-  flex: 1 1 12rem;
-  min-width: 0;
+.kat__keyedit > :last-child {
+  margin-left: auto;
 }
 /* on a phone a key's name stands over its field */
 @media (max-width: 45rem) {

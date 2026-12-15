@@ -5,13 +5,13 @@ import { Languages } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { Loading, ReadFailed } from './States';
+import { TOASTS } from './words';
 import {
   ANOTHER_CODE,
   choiceOf,
   languageOptions,
   languageText,
   languageToSet,
-  setNotice,
   trackDetails,
   trackName,
   type Track,
@@ -35,7 +35,7 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
   const [editing, setEditing] = useState<Track | null>(null);
 
   if (loading && !data) return <Loading what="loading tracks…" />;
-  if (error && !data) return <ReadFailed error={error} />;
+  if (error && !data) return <ReadFailed error={error} onRetry={refetch} />;
   const tracks = data?.item?.tracks ?? [];
   const none = <span className="kat__muted">—</span>;
   const cols: TableColumn<Track>[] = [
@@ -84,9 +84,9 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
           itemId={itemId}
           track={editing}
           onClose={() => setEditing(null)}
-          onDone={(text) => {
+          onDone={() => {
             setEditing(null);
-            toast(text, { state: 'success' });
+            toast(TOASTS.languageSet, { state: 'success' });
             refetch();
           }}
         />
@@ -107,7 +107,7 @@ function TrackLanguageDialog({
   itemId: string;
   track: Track;
   onClose: () => void;
-  onDone: (notice: string) => void;
+  onDone: () => void;
 }) {
   const gql = useGql();
   const [choice, setChoice] = useState(() => choiceOf(track));
@@ -125,7 +125,7 @@ function TrackLanguageDialog({
     setErr(null);
     try {
       await gql<Record<string, unknown>>(SET_LANGUAGE, { i: itemId, k: track.kind, o: track.ordinal, l: r.language });
-      onDone(setNotice(track, r.language));
+      onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
