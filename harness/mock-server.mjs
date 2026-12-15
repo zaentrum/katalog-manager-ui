@@ -869,7 +869,15 @@ function answer(query, vars, scenario, mode = null) {
     const x = SERIES.find((y) => y.id === vars.id);
     data.item = { id: x.id, type: 'series', title: x.title, year: 2017, tagline: null, rating: null, description: 'A made-up series of the harness.',
       posterUrl: null, runtimeMin: null, isPackaged: false, metadataLocked: false, overallStatus: { overallStatus: 'processing', doneCount: 3, totalSteps: 5 },
-      processingSteps: [], tracks: [], assets: [], segments: [], chapters: [], trailerLinks: [], genres: [], people: [], tags: [], externalIds: [],
+      processingSteps: [], tracks: [], assets: [], segments: [], chapters: [], trailerLinks: [], genres: [],
+      // a series' cast says how many episodes each covers: a count, a zero and no count
+      people: [
+        { id: 'pc1', role: 'cast', job: null, character: 'Dr. Vane', order: 1, episodeCount: 12, person: { id: 'p1', name: 'Ilse Marwick' } },
+        { id: 'pc2', role: 'cast', job: null, character: 'The Ferryman', order: 2, episodeCount: 0, person: { id: 'p2', name: 'Tobias Renn' } },
+        { id: 'pc3', role: 'cast', job: null, character: 'Mrs. Holt', order: 3, episodeCount: null, person: { id: 'p3', name: 'Edda Falk' } },
+        { id: 'pc4', role: 'cast', job: null, character: 'The Clerk', order: 4, episodeCount: 1234, person: { id: 'p4', name: 'Orm Kessel' } },
+      ],
+      tags: [], externalIds: [],
       diagnostics: { sourcePath: `/library/${x.id}`, sourceSize: 0, notes: [] } };
   }
   if (/\bepisodes\s*\(seriesId:/.test(query)) {
@@ -893,7 +901,7 @@ function answer(query, vars, scenario, mode = null) {
       credits: [
         { id: 'cr1', role: 'cast', job: null, character: 'Dr. Vane', episodeCount: 12, item: { id: 's1e1', title: 'Chapter 2', year: 2019, seasonNumber: 1, episodeNumber: 2, parent: { id: 's1', title: 'Pellam Bay' } } },
         { id: 'cr2', role: 'cast', job: null, character: 'The Ferryman', episodeCount: null, item: { id: 'm001', title: longWord, year: 2011, seasonNumber: null, episodeNumber: null, parent: null } },
-        { id: 'cr3', role: 'crew', job: 'director', character: null, episodeCount: null, item: { id: 'm002', title: 'Vellmar Station', year: 2019, seasonNumber: null, episodeNumber: null, parent: null } },
+        { id: 'cr3', role: 'crew', job: 'director', character: null, episodeCount: 0, item: { id: 'm002', title: 'Vellmar Station', year: 2019, seasonNumber: null, episodeNumber: null, parent: null } },
       ],
     };
   }
