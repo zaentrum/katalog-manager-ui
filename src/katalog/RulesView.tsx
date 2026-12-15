@@ -95,6 +95,14 @@ import {
   refusedMatching,
   WITHOUT_ESTIMATE,
   hiddenFacts,
+  type ReportRead,
+  NO_READ,
+  readFailed,
+  readLanded,
+  wholeList,
+  focusFirstStop,
+  skipHref,
+  TITLES_ID,
   leftCount,
   leftFacts,
   selectionText,
@@ -124,9 +132,6 @@ import {
 
 // katalog-manager answers a page of this many titles at a time.
 const PAGE = 100;
-// the titles table's box, and its first tab stop (what "skip to titles" focuses)
-const TITLES_ID = 'rules-titles';
-const FIRST_STOP = 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]';
 
 // everyRule: the summary's titles are every rule's, whatever rules the
 // filter names; while it names some, how many of them have no estimate is
@@ -205,15 +210,19 @@ type Reading = 'first' | 'more' | 'refresh';
 function useReport(filter: ComplianceFilter, order: ComplianceOrder) {
   const gql = useGql();
   const key = `${filterKey(filter)}|${order.sort}|${order.descending}`;
-  const [report, setReport] = useState<ComplianceReport | null>(null);
-  const [rows, setRows] = useState<ComplianceRow[]>([]);
-  // the summary's titles with no estimate, each once
-  const [unestimated, setUnestimated] = useState<number | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [loadedAt, setLoadedAt] = useState<number | null>(null);
+  // the report, its rows and the filter they were read with, together; the
+  // summary's titles with no estimate, the error of a failed read
+  const [held, setRead] = useState<ReportRead>(NO_READ);
+  const { report, rows, filter: readWith, unestimated, error, loadedAt } = held;
   const [loading, setLoading] = useState<Reading | null>('first');
   const seq = useRef(0);
-  const at = useRef({ vars: { ...filterVariables(filter), ...order }, rows: [] as ComplianceRow[], cursor: null as string | null, busy: false });
+  const at = useRef({
+    vars: { ...filterVariables(filter), ...order },
+    filter,
+    rows: [] as ComplianceRow[],
+    cursor: null as string | null,
+    busy: false,
+  });
   // the latest fetcher: a silent renew of the token does not read the report again
   const gqlRef = useRef(gql);
   gqlRef.current = gql;
@@ -239,13 +248,17 @@ function useReport(filter: ComplianceFilter, order: ComplianceOrder) {
       const r = d.libraryCompliance;
       s.rows = how === 'more' ? appendRows(s.rows, r.rows) : r.rows;
       s.cursor = r.nextCursor;
-      setReport(r);
-      setUnestimated(summaryWithoutEstimate(s.vars.rules, r.matching, d.everyRule?.matching));
-      setRows(s.rows);
-      setError(null);
-      setLoadedAt(Date.now());
+      setRead(
+        readLanded({
+          report: r,
+          rows: s.rows,
+          filter: s.filter,
+          unestimated: summaryWithoutEstimate(s.vars.rules, r.matching, d.everyRule?.matching),
+          at: Date.now(),
+        }),
+      );
     } catch (e) {
-      if (id === seq.current) setError(e);
+      if (id === seq.current) setRead((prev) => readFailed(prev, e));
     } finally {
       if (id === seq.current) {
         s.busy = false;
@@ -256,6 +269,8 @@ function useReport(filter: ComplianceFilter, order: ComplianceOrder) {
 
   useEffect(() => {
     at.current.vars = { ...filterVariables(filter), sort: order.sort, descending: order.descending };
+    // the filter the reads from here on are made with
+    at.current.filter = filter;
     at.current.cursor = null;
     void read('first');
     return () => {
@@ -273,7 +288,7 @@ function useReport(filter: ComplianceFilter, order: ComplianceOrder) {
   const poll = useCallback(() => {
     if (!at.current.busy) void read('refresh');
   }, [read]);
-  return { report, rows, unestimated, error, loadedAt, loading, refresh, more, poll };
+  return { report, rows, readWith, unestimated, error, loadedAt, loading, refresh, more, poll };
 }
 
 // useDebounced is value once it has held still for ms: the search asks
@@ -337,7 +352,7 @@ export function RulesView() {
   const filter = useMemo<ComplianceFilter>(() => ({ kind, rules, search }), [kind, rules, search]);
   const key = filterKey(filter);
   const [order, setOrder] = useState<ComplianceOrder>(DEFAULT_ORDER);
-  const { report, rows, unestimated, error, loadedAt, loading, refresh, more, poll } = useReport(filter, order);
+  const { report, rows, readWith, unestimated, error, loadedAt, loading, refresh, more, poll } = useReport(filter, order);
   const all = useQuery<{ libraryCompliance: { checkedTitles: number | null; evaluatedAt: string | null; matching: { titles: number } } }>(ALL_Q);
   const [sel, dispatch] = useReducer(select, NO_SELECTION);
   const [processing, setProcessing] = useState<Processing | null>(null);
@@ -386,15 +401,16 @@ export function RulesView() {
   // rows read again: ticked rows as they are now
   useEffect(() => {
     // a ticked title the whole list no longer holds, that no filter hides,
-    // is gone from the selection (the list is whole once no page is left)
-    dispatch({ type: 'loaded', rows, filter, complete: !!report && !report.nextCursor });
+    // is gone from the selection (wholeList: no page left, no check running,
+    // no rule unchecked); the filter is the one the rows were read with
+    dispatch({ type: 'loaded', rows, filter: readWith ?? undefined, complete: wholeList(report) });
     if (reoffer.current) {
       reoffer.current = false;
       dispatch({ type: 'clear' });
       dispatch({ type: 'page', on: true, rows });
     }
-    // the rows are the trigger: the filter and the report they were read for
-    // are those of this render
+    // the rows are the trigger: the report and the filter they were read
+    // with came out of the hook with them
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
 
@@ -584,7 +600,8 @@ export function RulesView() {
   const queueable = report.queueable.titles;
   const count = selectedCount(sel, queueable);
   const hidden = hiddenCount(sel, rows, filter);
-  const left = leftCount(sel);
+  // the selection's other facts, beside its count: drawn when there is one
+  const sideFacts = [...hiddenFacts(count, hidden), ...leftFacts(leftCount(sel))];
   // the check has looked at a title, of the filter's or another
   const ever = everChecked(report, all.data?.libraryCompliance.checkedTitles, filter);
   const empty = emptyState(report, filter, ever);
@@ -737,10 +754,10 @@ export function RulesView() {
       {rows.length > 0 && (
         <a
           className="kat__skip"
-          href={`#${TITLES_ID}`}
+          href={skipHref}
           onClick={(e) => {
             e.preventDefault();
-            titlesBox.current?.querySelector<HTMLElement>(FIRST_STOP)?.focus();
+            focusFirstStop(titlesBox.current);
           }}
         >
           {ROW_WORDS.skipToTitles}
@@ -863,9 +880,7 @@ export function RulesView() {
               primaryAction={(n) => (n ? { label: processLabel(n), icon: <FileVideo size={13} />, onSelect: processSelection } : null)}
             >
               {/* the selection's second fact, beside its count: the ticked titles the filters hide */}
-              {(count > 0 || left > 0) && (
-                <Facts className="kat__nowrap" items={[...hiddenFacts(count, hidden), ...leftFacts(left)]} aria-label="selection" />
-              )}
+              {sideFacts.length > 0 && <Facts className="kat__nowrap" items={sideFacts} aria-label="selection" />}
               {/* the view's quiet action, in its toolbar */}
               <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={matching === 0} onClick={() => void saveCsv()}>
                 download <KeepCase>CSV</KeepCase>

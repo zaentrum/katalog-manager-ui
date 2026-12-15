@@ -5,6 +5,14 @@ import { fmtTime } from './status.ts';
 import { reasonOf } from './outcome.ts';
 import {
   CLEARED_FILTER,
+  FIRST_STOP,
+  NO_READ,
+  TITLES_ID,
+  focusFirstStop,
+  readFailed,
+  readLanded,
+  skipHref,
+  wholeList,
   DEFAULT_FILTER,
   DEFAULT_ORDER,
   KIND_OPTIONS,
@@ -323,8 +331,13 @@ test('a row’s details: each finding’s words and technical part by its tag, w
     { label: 'blocked', text: 'its file is a disc image', detail: null },
     { label: 'packaging failed', text: 'x', detail: null },
   ]);
-  // blocked with no reason told: the line stands, empty, first
-  assert.equal(rowDetails(row({ findings: breaking('PACKAGING_FAILED'), outcome: 'BLOCKED', originalAudio: null }))[0].label, 'blocked');
+  // blocked with no reason told: no line (the status column says it), never a label with no value
+  const unsaid = rowDetails(row({ findings: breaking('PACKAGING_FAILED'), outcome: 'BLOCKED', originalAudio: null }));
+  assert.deepEqual(unsaid.map((l) => l.label), ['packaging failed']);
+  assert.deepEqual(rowDetails(row({ findings: [], outcome: 'BLOCKED', originalAudio: null })), []);
+  // with a reason, it is the first line, once
+  const said = rowDetails(row({ findings: breaking('PACKAGING_FAILED'), reworkBlocked: 'its file is a disc image', originalAudio: null }));
+  assert.equal(said.filter((l) => l.label === 'blocked').length, 1);
   // the queue's part explains a status the row shows; a title done shows none
   assert.deepEqual(rowDetails(row({ findings: [], queue: 'done', queueDetail: 'ffmpeg exited 1', originalAudio: ' ' })), []);
 });
@@ -367,16 +380,18 @@ test('a title can be ticked and processed again when the queue doesn’t hold it
   assert.equal(canProcess(row({ outcome: 'BLOCKED' })), false);
 });
 
-test('a row’s checkbox and button are named by what they do, and a title processing again can’t help says it can’t be ticked', () => {
+test('a row’s checkbox and button are named by what they do, and a title processing again can’t help says "blocked", once', () => {
   // the data table names the checkbox "select {row}"
   assert.deepEqual(rowControlNames(row({})), { row: 'Vellmar Station (2019)', process: 'process again: Vellmar Station (2019)' });
   // the reason is not in the name: it is the first line of the row's details
   assert.deepEqual(rowControlNames(row({ reworkBlocked: 'its video is Dolby Vision profile 7, which needs a tone-mapping encode' })), {
-    row: 'Vellmar Station (2019), can’t be ticked',
+    row: 'Vellmar Station (2019), blocked',
     process: 'process again: Vellmar Station (2019), blocked',
   });
   // blocked with no reason told
-  assert.equal(rowControlNames(row({ outcome: 'BLOCKED' })).row, 'Vellmar Station (2019), can’t be ticked');
+  assert.equal(rowControlNames(row({ outcome: 'BLOCKED' })).row, 'Vellmar Station (2019), blocked');
+  // the term is in each name once
+  for (const n of Object.values(rowControlNames(row({ outcome: 'BLOCKED' })))) assert.equal(n.split('blocked').length - 1, 1, n);
 });
 
 test('a row’s status in the status vocabulary’s words and the design system’s state, one word and nothing else; a title done has none', () => {
@@ -475,12 +490,14 @@ test('the fact "hidden by filters" is a fact about ticked rows: none with nothin
   assert.deepEqual(hiddenFacts(0, 5), []);
   assert.deepEqual(hiddenFacts(3, 0), [{ name: 'hidden by filters', value: '0' }]);
   assert.deepEqual(hiddenFacts(3, 1200), [{ name: 'hidden by filters', value: '1,200' }]);
-  // the toolbar renders it only while rows are ticked
+  // the toolbar draws the group only when it holds a fact (an unknown hidden count and none left: none)
+  assert.deepEqual([...hiddenFacts(3, null), ...leftFacts(0)], []);
   const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
-  assert.match(view, /\{\(count > 0 \|\| left > 0\) && \(\s*<Facts className="kat__nowrap" items=\{\[\.\.\.hiddenFacts\(count, hidden\), \.\.\.leftFacts\(left\)\]\}/);
+  assert.match(view, /const sideFacts = \[\.\.\.hiddenFacts\(count, hidden\), \.\.\.leftFacts\(leftCount\(sel\)\)\];/);
+  assert.match(view, /\{sideFacts\.length > 0 && <Facts className="kat__nowrap" items=\{sideFacts\} aria-label="selection" \/>\}/);
 });
 
-test('the fact "left the list" is the count of ticked rows the last read dropped: only while above 0', () => {
+test('the fact "left the list" is the count of ticked rows the reads dropped: only while above 0', () => {
   assert.deepEqual(leftFacts(0), []);
   assert.deepEqual(leftFacts(2), [{ name: 'left the list', value: '2' }]);
   assert.deepEqual(leftFacts(1200), [{ name: 'left the list', value: '1,200' }]);
@@ -510,16 +527,18 @@ test('a ticked title the list no longer holds is dropped from the selection when
   assert.equal(leftCount(hiding), 0);
   assert.equal(hiddenCount(hiding, [], { ...DEFAULT_FILTER, kind: 'EPISODE' }), 3);
   assert.deepEqual(ids(select(s, { ...whole, filter: named })), ['a', 'b', 'c']);
-  // the count is the last read's alone; a read that drops none leaves it, any change of the selection takes it away
+  // a second read that drops another title adds to the count: 3 ticked, one dropped by each of two reads
+  const second = select(next, { type: 'loaded', rows: [rest[0]], filter: DEFAULT_FILTER, complete: true });
+  assert.deepEqual(ids(second), ['a']);
+  assert.equal(leftCount(second), 2);
+  assert.equal(selectedCount(second, 120), 1);
+  // a read that drops none leaves the count, any change of the selection takes it away
   const again = select(next, { type: 'loaded', rows: rest, filter: DEFAULT_FILTER, complete: true });
   assert.equal(again, next);
   assert.equal(leftCount(select(next, { type: 'loaded', rows: [row({ itemId: 'a', packageBytes: 1 }), ...rest.slice(1)], filter: DEFAULT_FILTER, complete: true })), 1);
   assert.equal(leftCount(select(next, { type: 'row', row: b, on: true, loaded: page })), 0);
   assert.equal(leftCount(select(next, { type: 'clear' })), 0);
   assert.equal(leftCount(select(next, { type: 'page', on: true, rows: page })), 0);
-  const more = select(next, { type: 'loaded', rows: [rest[0]], filter: DEFAULT_FILTER, complete: true });
-  assert.deepEqual(ids(more), ['a']);
-  assert.equal(leftCount(more), 1);
   // a row that comes back is not ticked again by itself
   assert.deepEqual(ids(select(next, { type: 'loaded', rows: page, filter: DEFAULT_FILTER, complete: true })), ['a', 'c']);
   // every match ticked is the server's count, not rows: nothing to drop
@@ -533,7 +552,71 @@ test('"process again" names only the titles still selected: a dropped title is n
   assert.deepEqual(next.mode === 'rows' ? next.rows.map((r) => r.itemId) : [], ['a', 'c']);
   const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
   assert.match(view, /items: sel\.rows\.map\(\(r\) => r\.itemId\)/);
-  assert.match(view, /dispatch\(\{ type: 'loaded', rows, filter, complete: !!report && !report\.nextCursor \}\)/);
+  // the view asks wholeList (not the source's own test) and gives the filter the rows were read with
+  assert.match(view, /complete: wholeList\(report\)/);
+  assert.match(view, /filter: readWith \?\? undefined/);
+});
+
+test('a read is the whole list only with no next page, no check running and no rule unchecked: each alone stops a drop', () => {
+  const whole = { nextCursor: null, evaluating: false, notEvaluated: [] as string[] };
+  assert.equal(wholeList(whole), true);
+  assert.equal(wholeList({ ...whole, nextCursor: 'c2' }), false);
+  assert.equal(wholeList({ ...whole, evaluating: true }), false);
+  assert.equal(wholeList({ ...whole, notEvaluated: ['VIDEO_NOT_HEVC'] }), false);
+  assert.equal(wholeList(null), false);
+  // as the selection reads it: a title the read lacks stays unless the read is whole
+  const s = run({ type: 'page', on: true, rows: page });
+  const rest = page.filter((r) => r.itemId !== 'b');
+  const after = (r: Parameters<typeof wholeList>[0]) => ids(select(s, { type: 'loaded', rows: rest, filter: DEFAULT_FILTER, complete: wholeList(r) }));
+  assert.deepEqual(after(whole), ['a', 'c']);
+  assert.deepEqual(after({ ...whole, nextCursor: 'c2' }), ['a', 'b', 'c']);
+  assert.deepEqual(after({ ...whole, evaluating: true }), ['a', 'b', 'c']);
+  assert.deepEqual(after({ ...whole, notEvaluated: ['VIDEO_NOT_HEVC'] }), ['a', 'b', 'c']);
+});
+
+test('a read that fails keeps the rows, the report, the filter they were read with and so the selection; one that answers replaces them with their filter', () => {
+  const report = { nextCursor: null, evaluating: false, notEvaluated: [] } as unknown as Parameters<typeof readLanded>[0]['report'];
+  const filter = { ...DEFAULT_FILTER, search: 'Station' };
+  const got = readLanded({ report, rows: page, filter, unestimated: 2, at: 7 });
+  assert.deepEqual(got, { report, rows: page, filter, unestimated: 2, error: null, loadedAt: 7 });
+  const boom = new Error('network');
+  const failed = readFailed(got, boom);
+  assert.equal(failed.error, boom);
+  assert.equal(failed.rows, page);
+  assert.equal(failed.report, report);
+  assert.equal(failed.filter, filter);
+  assert.equal(failed.loadedAt, 7);
+  // the view's effect runs on the rows; a failure leaves them the same list, so the selection is untouched
+  const s = run({ type: 'page', on: true, rows: page });
+  assert.equal(select(s, { type: 'loaded', rows: failed.rows, filter: failed.filter ?? undefined, complete: wholeList(failed.report) }), s);
+  // a failure before any answer holds nothing, and says so
+  assert.equal(readFailed(NO_READ, boom).rows.length, 0);
+  // the next answer clears the error
+  assert.equal(readLanded({ report, rows: page, filter, unestimated: null, at: 9 }).error, null);
+  // the view hands a failure to this, not to its own state
+  const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /setRead\(\(prev\) => readFailed\(prev, e\)\)/);
+});
+
+test('the skip link and the titles’ box share one target, and the link focuses the first tab stop in the box', () => {
+  assert.equal(skipHref, `#${TITLES_ID}`);
+  const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /href=\{skipHref\}/);
+  assert.match(view, /id=\{TITLES_ID\}/);
+  // no second spelling of the target in the view
+  assert.doesNotMatch(view, /rules-titles/);
+  // the box is asked for its first stop by the shared selector, and that one gets the focus
+  const asked: string[] = [];
+  let focused = 0;
+  const box = { querySelector: (q: string) => (asked.push(q), { focus: () => void focused++ }) };
+  assert.equal(focusFirstStop(box), true);
+  assert.deepEqual(asked, [FIRST_STOP]);
+  assert.equal(focused, 1);
+  // a box with no stop, or none yet, takes no focus
+  assert.equal(focusFirstStop({ querySelector: () => null }), false);
+  assert.equal(focusFirstStop(null), false);
+  // the selector names the controls a table row holds
+  assert.equal(FIRST_STOP, 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]');
 });
 
 test('every match ticked counts all that match, the rows not loaded too', () => {
@@ -694,7 +777,7 @@ test('the data table is given the order, the rows ticked, which rows can be tick
   assert.deepEqual(shown.map(t.isRowSelectable), [true, true, false, false]);
   assert.equal(t.isRowSelectable(row({ outcome: 'BLOCKED' })), false);
   assert.equal(t.rowLabel(a), 'Vellmar Station (2019)');
-  assert.equal(t.rowLabel(blocked), 'Vellmar Station (2019), can’t be ticked');
+  assert.equal(t.rowLabel(blocked), 'Vellmar Station (2019), blocked');
 });
 
 test('the table’s columns: the title names the row, a column sorts on the server and keeps the order the rows came in', () => {

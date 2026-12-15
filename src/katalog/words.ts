@@ -35,12 +35,11 @@ export const EMPTY = {
 } as const;
 
 // The rules table's words for a row a keyboard or screen-reader user meets:
-// what is read for a title that can't be processed again (its checkbox is
-// off), and the link past the filters to the table. The reason is the first
-// line of the row's details, never in the name.
+// the status term a title that can't be processed again carries in its names
+// (its checkbox is off), and the link past the filters to the table. The
+// reason is the first line of the row's details, never in the name.
 export const ROW_WORDS = {
   blocked: 'blocked',
-  notTickable: 'can’t be ticked',
   skipToTitles: 'skip to titles',
 } as const;
 

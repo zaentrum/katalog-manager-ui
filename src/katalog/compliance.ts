@@ -433,6 +433,60 @@ export function appendRows(rows: readonly ComplianceRow[], more: readonly Compli
   return [...rows, ...more.filter((r) => !seen.has(r.itemId))];
 }
 
+/** The titles table's box: the id the skip link points at, which the box
+ *  carries. */
+export const TITLES_ID = 'rules-titles';
+/** The table's first tab stop, in its box: what the skip link focuses. */
+export const FIRST_STOP = 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]';
+/** The skip link's target: the link's address. */
+export const skipHref = `#${TITLES_ID}`;
+/** Puts the focus on the first tab stop of the titles' box; true when there
+ *  was one. */
+export function focusFirstStop(box: { querySelector(selector: string): { focus(): void } | null } | null): boolean {
+  const stop = box?.querySelector(FIRST_STOP);
+  stop?.focus();
+  return !!stop;
+}
+
+/** What the view holds of its reads: the report, the rows and the filter
+ *  they were read with (they travel together), and the error of the last
+ *  read, if it failed. */
+export interface ReportRead {
+  report: ComplianceReport | null;
+  rows: ComplianceRow[];
+  filter: ComplianceFilter | null;
+  unestimated: number | null;
+  error: unknown;
+  loadedAt: number | null;
+}
+
+export const NO_READ: ReportRead = { report: null, rows: [], filter: null, unestimated: null, error: null, loadedAt: null };
+
+/** A read that answered: its report, its rows and the filter it was read
+ *  with replace the old; the error goes. */
+export function readLanded(answer: {
+  report: ComplianceReport;
+  rows: ComplianceRow[];
+  filter: ComplianceFilter;
+  unestimated: number | null;
+  at: number;
+}): ReportRead {
+  return { report: answer.report, rows: answer.rows, filter: answer.filter, unestimated: answer.unestimated, error: null, loadedAt: answer.at };
+}
+
+/** A read that failed: the rows, the report and the filter stay as they
+ *  were (so does the selection); only the error is new. */
+export function readFailed(prev: ReportRead, error: unknown): ReportRead {
+  return { ...prev, error };
+}
+
+/** True where a read is the whole list: no next page, the report is not
+ *  being checked, and no rule is unchecked. Only then may a title the read
+ *  lacks be taken to have left the list. */
+export function wholeList(r: Pick<ComplianceReport, 'nextCursor' | 'evaluating' | 'notEvaluated'> | null): boolean {
+  return !!r && !r.nextCursor && !r.evaluating && r.notEvaluated.length === 0;
+}
+
 // ---- the re-encode queue
 
 /** True for a title the queue holds, waiting or under way: it can't be
@@ -461,8 +515,8 @@ export function canProcess(r: Pick<ComplianceRow, 'queue' | 'reworkBlocked' | 'o
 }
 
 /** The names of a row's checkbox and of its button: what each does, and,
- *  for a title processing again can't help, that it is off: the checkbox
- *  "can't be ticked", the button "blocked". The reason is the first line of
+ *  for a title processing again can't help, that it is "blocked", once in
+ *  each name (the row's name is the checkbox's and the details button's). The reason is the first line of
  *  the row's details, not in the name. row is the row's name the data
  *  table puts into its checkbox's, "select {row}". */
 export function rowControlNames(
@@ -471,7 +525,7 @@ export function rowControlNames(
   const title = rowTitle(r);
   const blocked = isBlocked(r);
   return {
-    row: blocked ? `${title}, ${ROW_WORDS.notTickable}` : title,
+    row: blocked ? `${title}, ${ROW_WORDS.blocked}` : title,
     process: blocked ? `process again: ${title}, ${ROW_WORDS.blocked}` : `process again: ${title}`,
   };
 }
@@ -524,7 +578,8 @@ export function rowDetails(
   // why it can't be processed again comes first: it is what a row that
   // can't be ticked leaves the reader asking
   const reason = blockedReason(r);
-  const lines: DetailLine[] = reason || isBlocked(r) ? [{ label: ROW_WORDS.blocked, text: reason ?? '', detail: null }] : [];
+  // with none told, the status column says it and no line is left empty
+  const lines: DetailLine[] = reason ? [{ label: ROW_WORDS.blocked, text: reason, detail: null }] : [];
   lines.push(
     ...inRuleOrder(r.findings).map((f) => ({
       label: ruleTag(f.rule),
@@ -561,8 +616,8 @@ export function queueFacts(q: ComplianceQueueCounts): { name: string; count: str
  *  them since), or every title that matches the filter whose key it holds,
  *  the rows not loaded too. */
 export type Selection =
-  // left: the ticked rows the last read dropped because the list no longer
-  // holds them; absent for none, gone with the next change of the selection
+  // left: the ticked rows the reads dropped since the person last changed the
+  // selection, because the list no longer holds them; absent for none
   | { mode: 'rows'; rows: readonly ComplianceRow[]; left?: number }
   | { mode: 'matching'; key: string };
 
@@ -644,8 +699,10 @@ export function select(s: Selection, a: SelectionAction): Selection {
         changed = true;
         return pickable(n) ? [n] : [];
       });
-      if (left) return { mode: 'rows', rows, left };
-      // a read that drops none leaves the count of the one that did
+      // the count adds up: each read that drops adds to it, until the person
+      // changes the selection
+      if (left) return { mode: 'rows', rows, left: (s.left ?? 0) + left };
+      // a read that drops none leaves the count of those that did
       return changed ? { mode: 'rows', rows, ...(s.left ? { left: s.left } : {}) } : s;
     }
     case 'table':
@@ -740,8 +797,8 @@ export function offersMatching(s: Selection, loaded: readonly ComplianceRow[], q
 /** The names of the selection's two facts. */
 export const SELECTION_FACTS = { selected: 'selected', hidden: 'hidden by filters', left: 'left the list' } as const;
 
-/** The ticked rows the last read dropped, because the list no longer holds
- *  them; 0 for none. */
+/** The ticked rows the reads dropped since the selection last changed by
+ *  hand, because the list no longer holds them; 0 for none. */
 export function leftCount(s: Selection): number {
   return s.mode === 'rows' ? (s.left ?? 0) : 0;
 }

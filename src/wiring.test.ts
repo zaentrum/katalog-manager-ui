@@ -100,7 +100,7 @@ test('the console draws no name and value of its own: the design system’s Fact
 
 test('the rules tab’s skip link comes before the check and the filters, says its words from the word list and focuses the table’s first stop', () => {
   const rules = read('src/katalog/RulesView.tsx');
-  assert.match(rules, /\{head\}\s*\{\/\*[^]*?\*\/\}\s*\{rows\.length > 0 && \(\s*<a\s+className="kat__skip"\s+href=\{`#\$\{TITLES_ID\}`\}[^]*?\{ROW_WORDS\.skipToTitles\}\s*<\/a>\s*\)\}\s*<CheckLine/);
+  assert.match(rules, /\{head\}\s*\{\/\*[^]*?\*\/\}\s*\{rows\.length > 0 && \(\s*<a\s+className="kat__skip"\s+href=\{skipHref\}[^]*?\{ROW_WORDS\.skipToTitles\}\s*<\/a>\s*\)\}\s*<CheckLine/);
   assert.match(rules, /<div className="kat__scrollbox" id=\{TITLES_ID\} ref=\{titlesBox\}>/);
 });
 
