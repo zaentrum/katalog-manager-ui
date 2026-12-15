@@ -30,7 +30,7 @@ import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
 import { checkFinished, handedRules } from './attention';
 import { useRereadCounts } from './KatalogLayout';
-import { EMPTY, STALE_LIST, couldnt } from './words';
+import { EMPTY, ROW_WORDS, STALE_LIST, couldnt } from './words';
 import { causeFacts, failedAs, failureText, type Sink } from './outcome';
 import { fmtCount } from './numbers';
 import { useDialog } from './useOutcome';
@@ -122,6 +122,9 @@ import {
 
 // katalog-manager answers a page of this many titles at a time.
 const PAGE = 100;
+// the titles table's box, and its first tab stop (what "skip to titles" focuses)
+const TITLES_ID = 'rules-titles';
+const FIRST_STOP = 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]';
 
 // everyRule: the summary's titles are every rule's, whatever rules the
 // filter names; while it names some, how many of them have no estimate is
@@ -367,6 +370,8 @@ export function RulesView() {
   // every match as it is now
   const reoffer = useRef(false);
   const toolbar = useRef<HTMLDivElement>(null);
+  // the table's box: where "skip to titles" puts the focus
+  const titlesBox = useRef<HTMLDivElement>(null);
   // the titles' columns follow the screen's width alone (resultsPopin)
   const wide = useMediaQuery(RESULTS_WIDE_QUERY);
   const filters = useRef<HTMLDivElement>(null);
@@ -720,6 +725,19 @@ export function RulesView() {
   return (
     <section className="kat__rules" aria-labelledby="rules-title">
       {head}
+      {/* a way past the check, the summary and the filters to the titles' table */}
+      {rows.length > 0 && (
+        <a
+          className="kat__skip"
+          href={`#${TITLES_ID}`}
+          onClick={(e) => {
+            e.preventDefault();
+            titlesBox.current?.querySelector<HTMLElement>(FIRST_STOP)?.focus();
+          }}
+        >
+          {ROW_WORDS.skipToTitles}
+        </a>
+      )}
       <CheckLine
         report={report}
         ever={ever}
@@ -844,7 +862,7 @@ export function RulesView() {
               </Button>
             </SelectionToolbar>
             <ScrollEdges sticky>
-              <div className="kat__scrollbox">
+              <div className="kat__scrollbox" id={TITLES_ID} ref={titlesBox}>
                 <DataTable<ComplianceRow>
                   className="kat__results"
                   aria-label="titles"

@@ -36,10 +36,12 @@ export const EMPTY = {
 
 // The rules table's words for a row a keyboard or screen-reader user meets:
 // what is read for a title that can't be processed again (its checkbox is
-// off). The reason is the first line of the row's details, never in the name.
+// off), and the link past the filters to the table. The reason is the first
+// line of the row's details, never in the name.
 export const ROW_WORDS = {
   blocked: 'blocked',
   notTickable: 'can’t be ticked',
+  skipToTitles: 'skip to titles',
 } as const;
 
 // The words of the tracks dialog: the choices that are not a language, the

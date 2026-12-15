@@ -80,7 +80,7 @@ test('a series validates only where no episode is wrong; the rollup is its detai
 });
 
 test('the rules table’s row words are short lower-case terms, no sentence', () => {
-  assert.deepEqual(Object.values(ROW_WORDS), ['blocked', 'can’t be ticked']);
+  assert.deepEqual(Object.values(ROW_WORDS), ['blocked', 'can’t be ticked', 'skip to titles']);
   for (const w of Object.values(ROW_WORDS)) assert.match(w, /^[a-z’]+( [a-z’]+){0,2}$/, w);
 });
 
