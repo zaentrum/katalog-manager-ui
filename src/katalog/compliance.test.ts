@@ -28,6 +28,7 @@ import {
   dispositionName,
   emptyState,
   everChecked,
+  filterJudges,
   filterKey,
   filterVariables,
   findingText,
@@ -1290,6 +1291,40 @@ test('a filter that leaves a ticked title out counts it: by kind, by the rules p
   assert.equal(leavesOut({ ...CLEARED_FILTER, kind: 'MOVIE' }, episode), true);
   // every match ticked: none is hidden
   assert.equal(hiddenCount({ mode: 'matching', key: 'k' }, none, { ...CLEARED_FILTER, kind: 'EPISODE' }), 0);
+});
+
+test('a search the browser and the server may read differently is not counted: the "hidden by filters" fact is left out', () => {
+  const f = (search: string, more: Partial<ComplianceFilter> = {}) => ({ ...CLEARED_FILTER, search, ...more });
+  const cafe = row({ itemId: 'c1', title: 'Café Nord', seriesTitle: null });
+  const plain = row({ itemId: 'p1', title: 'Vellmar Station', seriesTitle: null });
+  const strasse = row({ itemId: 's1', title: 'Grüne Straße', seriesTitle: null });
+  const s = run({ type: 'row', row: cafe, on: true, loaded: [cafe] }, { type: 'row', row: plain, on: true, loaded: [plain] });
+  // ASCII and umlauts agree: judged as before; an uncased mark or digit too
+  assert.equal(filterJudges(f('vellmar'), plain), 'in');
+  assert.equal(filterJudges(f('pellam'), plain), 'out');
+  assert.equal(filterJudges(f('grüne'), row({ title: 'Grüne Täler', seriesTitle: null })), 'in');
+  assert.equal(filterJudges(f('2019 – 3'), row({ title: 'Nord 2019 – 3', seriesTitle: null })), 'in');
+  // a letter the two may lower-case differently, in the search or in a name: unknown
+  assert.equal(filterJudges(f('café'), cafe), 'unknown');
+  assert.equal(filterJudges(f('nord'), cafe), 'unknown');
+  assert.equal(filterJudges(f('straße'), strasse), 'unknown');
+  assert.equal(filterJudges(f('i'), row({ title: 'İstanbul', seriesTitle: null })), 'unknown');
+  // no search: nothing unknown, whatever the letters
+  assert.equal(filterJudges(f(''), cafe), 'in');
+  // the kind or the rules leave it out whatever the search says
+  assert.equal(filterJudges(f('café', { kind: 'EPISODE' }), cafe), 'out');
+  // the count: known while every judgment is, else null, and the fact goes
+  const onlyPlain = run({ type: 'row', row: plain, on: true, loaded: [plain] });
+  assert.equal(hiddenCount(onlyPlain, [], f('pellam')), 1);
+  assert.equal(hiddenCount(onlyPlain, [], f('station')), 0);
+  assert.equal(hiddenCount(s, [], f('nord')), null);
+  assert.equal(hiddenCount(s, [], f('nord', { kind: 'EPISODE' })), 2);
+  assert.deepEqual(hiddenFacts(2, hiddenCount(s, [], f('nord'))), []);
+  assert.deepEqual(hiddenFacts(1, hiddenCount(onlyPlain, [], f('pellam'))), [{ name: 'hidden by filters', value: '1' }]);
+  // a title the search can't judge is not dropped when the list is read again
+  const kept = select(s, { type: 'loaded', rows: [], filter: f('nord'), complete: true });
+  assert.deepEqual(ids(kept), ['c1', 'p1']);
+  assert.equal(leftCount(kept), 0);
 });
 
 test('the search leaves a title out unless its name alone or its series’ name alone holds it, trimmed, in any case', () => {

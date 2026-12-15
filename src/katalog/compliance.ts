@@ -634,7 +634,7 @@ export function select(s: Selection, a: SelectionAction): Selection {
           // the whole list was read and the filter doesn't leave the row
           // out: the data changed, the title is gone. With rows still to
           // load, or a filter that hides it, it may only be out of sight.
-          if (a.complete && a.filter && !leavesOut(a.filter, r)) {
+          if (a.complete && a.filter && filterJudges(a.filter, r) === 'in') {
             left++;
             return [];
           }
@@ -673,20 +673,50 @@ export function selectedCount(s: Selection, queueable: number): number {
  *  its old findings, that the data has since moved, counts as hidden by
  *  the filter until the filter is cleared. */
 export function leavesOut(f: ComplianceFilter, r: Pick<ComplianceRow, 'kind' | 'findings' | 'title' | 'seriesTitle'>): boolean {
-  if (f.kind && r.kind !== f.kind) return true;
-  if (f.rules.length && !r.findings.some((x) => f.rules.includes(x.rule))) return true;
-  const q = f.search.trim().toLowerCase();
+  return filterJudges(f, r) === 'out';
+}
+
+// A letter the browser and the server lower-case alike: ASCII, an umlaut, or
+// one with no case at all (a digit, a mark, a character of a script without
+// case). Any other cased letter (ß, İ, ς, é, …) the server's database may
+// lower-case differently from the browser, by its locale.
+const UMLAUTS = 'äöüÄÖÜ';
+function lowersAlike(text: string): boolean {
+  return [...text].every((ch) => (ch.codePointAt(0) ?? 0) < 128 || UMLAUTS.includes(ch) || ch.toLowerCase() === ch.toUpperCase());
+}
+
+/** What a filter does with a title, by what the row itself says: leaves it
+ *  out, keeps it, or can't be known, where the search reads a title (or a
+ *  search) with a letter the server may lower-case other than the browser
+ *  does and the kind and the rules don't leave it out already. */
+export function filterJudges(
+  f: ComplianceFilter,
+  r: Pick<ComplianceRow, 'kind' | 'findings' | 'title' | 'seriesTitle'>,
+): 'out' | 'in' | 'unknown' {
+  if (f.kind && r.kind !== f.kind) return 'out';
+  if (f.rules.length && !r.findings.some((x) => f.rules.includes(x.rule))) return 'out';
+  const q = f.search.trim();
+  if (!q) return 'in';
+  const series = r.seriesTitle ?? '';
+  const lower = q.toLowerCase();
   // the server's reading: the title's name alone or its series' name alone
-  return !!q && !(r.title.toLowerCase().includes(q) || (r.seriesTitle ?? '').toLowerCase().includes(q));
+  const found = r.title.toLowerCase().includes(lower) || series.toLowerCase().includes(lower);
+  // a title the search finds in the browser's reading, letter for letter, is
+  // found by the server too only where both lower-case alike
+  return lowersAlike(q) && lowersAlike(r.title) && lowersAlike(series) ? (found ? 'in' : 'out') : 'unknown';
 }
 
 /** The ticked rows the list doesn't show because a filter leaves them out.
  *  A ticked title the filter keeps, but that is further down the list than
- *  the rows loaded (another sort, rows not yet shown), is not counted. */
-export function hiddenCount(s: Selection, loaded: readonly ComplianceRow[], f: ComplianceFilter): number {
+ *  the rows loaded (another sort, rows not yet shown), is not counted. null
+ *  where it can't be known: a search and a title with a letter the server
+ *  may lower-case other than the browser does, on a title no other filter
+ *  leaves out; the fact is left out then. */
+export function hiddenCount(s: Selection, loaded: readonly ComplianceRow[], f: ComplianceFilter): number | null {
   if (s.mode === 'matching') return 0;
   const shown = new Set(loaded.map((r) => r.itemId));
-  return s.rows.filter((r) => !shown.has(r.itemId) && leavesOut(f, r)).length;
+  const gone = s.rows.filter((r) => !shown.has(r.itemId)).map((r) => filterJudges(f, r));
+  return gone.includes('unknown') ? null : gone.filter((j) => j === 'out').length;
 }
 
 /** The header checkbox: none of the rows shown that can be ticked are
@@ -738,9 +768,10 @@ export function selectionFacts(count: number, hidden: number): { name: string; v
 
 /** The fact the selection toolbar shows beside its count: the ticked titles
  *  the filters hide. It is a fact about ticked rows, so with nothing ticked
- *  there is none; with rows ticked a zero is "0". */
-export function hiddenFacts(count: number, hidden: number): { name: string; value: string }[] {
-  return count > 0 ? selectionFacts(count, hidden).filter((f) => f.name === SELECTION_FACTS.hidden) : [];
+ *  there is none; with rows ticked a zero is "0"; where the count can't be
+ *  known (null) it is left out. */
+export function hiddenFacts(count: number, hidden: number | null): { name: string; value: string }[] {
+  return count > 0 && hidden !== null ? selectionFacts(count, hidden).filter((f) => f.name === SELECTION_FACTS.hidden) : [];
 }
 
 /** The rows shown that are ticked, by their ids: the data table's
