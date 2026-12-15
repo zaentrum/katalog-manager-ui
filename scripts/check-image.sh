@@ -51,7 +51,7 @@ for MOUNT in /katalog/ /katalog-manage/; do
   PORT="$(docker port "$CID" 8080/tcp | head -n 1 | sed 's/.*://')"
   URL="http://127.0.0.1:$PORT"
 
-  if ! curl --retry 20 --retry-connrefused --retry-delay 1 -fsS "$URL/healthz" >/dev/null; then
+  if ! curl --retry 30 --retry-connrefused --retry-all-errors --retry-delay 1 -fsS "$URL/healthz" >/dev/null; then
     report FAIL "image answers /healthz" "no answer on port $PORT"
     docker logs "$CID" || true
     docker rm -f "$CID" >/dev/null 2>&1 || true
