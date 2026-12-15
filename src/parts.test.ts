@@ -84,7 +84,8 @@ test('the settings view runs its actions through the one helper, so a failure is
 test('every view that shows an outcome shows its banner, and runs its actions through the helper', () => {
   for (const f of views) {
     const s = read(f);
-    if (!/useOutcome\(\)/.test(s) || f === 'useOutcome.tsx') continue;
+    // the layout's outcome has no action of its own: it is where a left view's failure shows
+    if (!/useOutcome\(\)/.test(s) || f === 'useOutcome.tsx' || f === 'KatalogLayout.tsx') continue;
     assert.match(s, /\{(outcome|page)\.banner\}/, f);
     assert.match(s, /(outcome|page|\w+Dialog|dialog|all)\.(attempt|submit|fail|send)\(/, f);
   }
@@ -138,17 +139,20 @@ function bodyOf(source: string, signature: RegExp): string {
 
 test('a dialog that sends closes only where it was done: through submit, never a close of its own after the send', () => {
   const item = read('ItemDetail.tsx');
-  for (const [fn, close] of [
-    ['submitIdentify', 'setIdentifyOpen(false)'],
-    ['submitEdit', 'setEditOpen(false)'],
-    ['unlockMetadata', 'setEditOpen(false)'],
+  for (const [fn, hook, close] of [
+    ['submitIdentify', 'identifyDialog', 'setIdentifyOpen(false)'],
+    ['submitEdit', 'editDialog', 'setEditOpen(false)'],
+    ['unlockMetadata', 'editDialog', 'setEditOpen(false)'],
+    ['submitReencode', 'reencodeDialog', 'setReOpen(false)'],
   ] as const) {
     const body = bodyOf(item, new RegExp(`async function ${fn}\\(`));
-    assert.match(body, /Out\.submit\(/, fn);
-    assert.equal(body.split(close).length - 1, 1, `${fn}: ${close} once, as submit's close`);
-    // and a dialog left while it sends has its failure on the page (away)
-    assert.ok(body.includes(`() => ${close}, away('${fn === 'submitIdentify' ? 'identify' : 'edit'}'));`), fn);
+    assert.match(body, new RegExp(`${hook}\\.send\\(`), fn);
+    assert.equal(body.split(close).length - 1, 1, `${fn}: ${close} once, as send's close`);
   }
+  // the delete dialog closes and leaves for the list in its close, where it was done
+  const del = bodyOf(item, /async function submitDelete\(/);
+  assert.match(del, /deleteDialog\.send\(/);
+  assert.equal(del.split('setDelOpen(false)').length - 1, 1);
   // the unlock button no longer closes the edit dialog before it has sent
   assert.doesNotMatch(item, /setEditOpen\(false\);\s*void unlockMetadata/);
   // every other dialog sends through the one hook of the view that opens it
@@ -158,7 +162,7 @@ test('a dialog that sends closes only where it was done: through submit, never a
     assert.doesNotMatch(s, /setErr\(e instanceof Error/, `${f}: a dialog's raw error as its text`);
   }
   // each dialog shows its own failure inside itself
-  assert.equal((item.match(/\{(identify|edit|delete|reencode)Out\.banner\}/g) ?? []).length, 4);
+  assert.equal((item.match(/\{(identify|edit|delete|reencode)Dialog\.banner\}/g) ?? []).length, 4);
   assert.match(read('ProcessingView.tsx'), /\{all\.banner\}/);
   assert.match(read('RulesView.tsx'), /banner=\{dialog\.banner\}/);
   assert.match(read('TrackLanguages.tsx'), /banner=\{dialog\.banner\}/);
@@ -177,8 +181,10 @@ test('no dialog shows the raw message as its text, and none closes in a finally'
 
 test('a re-encode that started only some titles is the banner with its counts; the toast only where all started', () => {
   const body = bodyOf(read('ItemDetail.tsx'), /async function submitReencode\(/);
-  assert.match(body, /how === 'partly'\) outcome\.partly\(PARTLY_REENCODED, reencodeFacts\(/);
-  assert.match(body, /else outcome\.show\(true, TOASTS\.reencoding\)/);
+  assert.match(body, /how === 'partly'\) return \{ done: true, text: '', partly: \{ text: PARTLY_REENCODED, facts: reencodeFacts\(/);
+  assert.match(body, /return \{ done: true, text: TOASTS\.reencoding \}/);
+  // none started is a failure, kept in the dialog, with the server's words under details
+  assert.match(body, /how === 'none'\) return \{ done: false, text: '', details: d\.reencodeItem\.message \|\| null \}/);
 });
 
 test('a read that failed names what it could not read, in every view', () => {
@@ -212,29 +218,82 @@ test('the queue dialog stays open where nothing was queued, with the reason in i
   assert.match(read('RulesView.tsx'), /refusedMatching\(r\) \? refusedBanner\(r\) : null/);
 });
 
-test('a title’s dialog that is left while it sends gives its failure to the page', () => {
+test('a title’s four dialogs send through the hook, each its own: no shared busy string, no outcome of its own', () => {
   const item = read('ItemDetail.tsx');
-  assert.equal((item.match(/away\('(identify|edit)'\)/g) ?? []).length, 3);
-  assert.match(item, /sinkFor\(openNow\.current\.reencode, reencodeOut\.sink, outcome\.sink\)\.fail\(/);
-  assert.match(item, /sinkFor\(openNow\.current\.delete, deleteOut\.sink, outcome\.sink\)\.fail\(/);
+  for (const h of ['identifyDialog', 'editDialog', 'deleteDialog', 'reencodeDialog']) {
+    assert.equal((item.match(new RegExp(`const ${h} = useDialog\\(`, 'g')) ?? []).length, 1, h);
+  }
+  // save and unlock are one dialog's: one hook, and each shows its own button as sending
+  assert.equal((item.match(/editDialog\.send\(/g) ?? []).length, 2);
+  assert.match(item, /loading=\{editing === 'save'\} disabled=\{editDialog\.busy\}/);
+  assert.match(item, /loading=\{editing === 'unlock'\}\s*disabled=\{editDialog\.busy\}/);
+  // the page's busy string is for the page's own buttons (enrich, package, validate)
+  assert.doesNotMatch(item, /setBusy\('(identify|edit|unlock|delete|reencode)'\)/);
+  assert.doesNotMatch(item, /busy === '(identify|edit|unlock|delete|reencode)'/);
+  assert.doesNotMatch(item, /useOutcome\(true\)|openNow|away\(/);
+});
+
+test('a dialog sends once and cannot be typed into while it sends: its fields are disabled by its hook’s busy flag', () => {
+  const item = read('ItemDetail.tsx');
+  assert.equal((item.match(/disabled=\{identifyDialog\.busy\}/g) ?? []).length, 2);
+  assert.equal((item.match(/disabled=\{editDialog\.busy\}/g) ?? []).length, 6);
+  assert.equal((item.match(/disabled=\{deleteDialog\.busy\}/g) ?? []).length, 3);
+  const settings = read('SettingsView.tsx');
+  assert.equal((settings.match(/disabled=\{busy\}|disabled=\{!isNew \|\| busy\}/g) ?? []).length, 6);
+  assert.equal((read('TrackLanguages.tsx').match(/disabled=\{busy\}/g) ?? []).length, 2);
+});
+
+test('the key dialog sends through its own hook, as the setting’s dialogs through theirs', () => {
+  const settings = read('SettingsView.tsx');
+  const key = bodyOf(settings, /async function saveSecret\(/);
+  assert.match(key, /secretDialog\.send\(/);
+  assert.doesNotMatch(key, /editDialog|askDialog/);
+  const edit = bodyOf(settings, /async function saveSetting\(/);
+  assert.match(edit, /editDialog\.send\(/);
+  assert.doesNotMatch(edit, /secretDialog|askDialog/);
+  assert.match(bodyOf(settings, /async function act\(/), /askDialog\.send\(/);
+  // each dialog is opened with its own hook's open flag
+  assert.match(settings, /const secretDialog = useDialog\(!!settingSecret, page\.sink\)/);
+});
+
+test('opening a dialog clears the page’s banner as well as its own, in every view', () => {
+  assert.match(read('RulesView.tsx'), /const open = \(p: [^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*dialog\.clear\(\);\s*pageSink\.clear\(\);\s*setProcessing\(/);
+  const settings = read('SettingsView.tsx');
+  for (const [fn, hook] of [['openSecret', 'secretDialog'], ['openEdit', 'editDialog'], ['openAsk', 'askDialog']]) {
+    assert.match(settings, new RegExp(`const ${fn} = \\([^\\n]*\\n\\s*${hook}\\.clear\\(\\);\\s*page\\.clear\\(\\);`), fn);
+  }
+  assert.match(read('TrackLanguages.tsx'), /dialog\.clear\(\);\s*page\.clear\(\);/);
+  const item = read('ItemDetail.tsx');
+  for (const h of ['identifyDialog', 'editDialog', 'deleteDialog', 'reencodeDialog']) {
+    assert.match(item, new RegExp(`${h}\\.clear\\(\\);\\s*outcome\\.clear\\(\\);`), h);
+  }
+});
+
+test('a view that is left reports its dialog’s failure above the views: the layout holds the sink and its banner', () => {
+  const layout = read('KatalogLayout.tsx');
+  assert.match(layout, /<AboveViews\.Provider value=\{above\.sink\}>\s*\{\/\*[^*]*\*\/\}\s*\{above\.banner\}\s*<Outlet \/>/);
+  const hook = read('useOutcome.tsx');
+  assert.match(hook, /useContext\(AboveViews\)/);
+  assert.match(hook, /return pageFor\(mounted\.current, page, above\)/);
 });
 
 test('every dialog sends through the hook of its view, which gives the failure to the page once the dialog was left', () => {
   const n = (f: string, re: RegExp) => (read(f).match(re) ?? []).length;
-  assert.equal(n('ItemDetail.tsx', /useOutcome\(true\)/g), 4);
+  assert.equal(n('ItemDetail.tsx', /useDialog\(/g), 4);
   // the seven dialogs outside the title's page: retry all, queue, a track's language, a key, a setting, clear, delete
   assert.equal(n('ProcessingView.tsx', /useDialog\(/g), 1);
   assert.equal(n('RulesView.tsx', /useDialog\(/g), 1);
   assert.equal(n('TrackLanguages.tsx', /useDialog\(/g), 1);
   assert.equal(n('SettingsView.tsx', /useDialog\(/g), 3);
   // no dialog keeps an outcome of its own any more: it would go with the dialog
-  for (const f of ['ProcessingView.tsx', 'RulesView.tsx', 'TrackLanguages.tsx', 'SettingsView.tsx']) {
+  for (const f of ['ItemDetail.tsx', 'ProcessingView.tsx', 'RulesView.tsx', 'TrackLanguages.tsx', 'SettingsView.tsx']) {
     assert.equal(n(f, /useOutcome\(true\)/g), 0, f);
   }
   const hook = read('useOutcome.tsx');
   assert.match(hook, /if \(inDialog && problem\) holder\.current\?\.focus\(\)/);
   // the hook owns the busy flag and refuses a second send
-  assert.match(hook, /if \(sending\.current\) return false/);
+  assert.match(hook, /gate\.through\(/);
+  assert.match(hook, /return r\.sent \? r\.value : false/);
 });
 
 test('a dismissed banner of a dialog gives the focus to the dialog’s first field, else the dialog', () => {

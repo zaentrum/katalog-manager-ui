@@ -341,7 +341,7 @@ function SetSecret({
       <div className="kat__form">
         {banner}
         <Field label="value">
-          <Input type="password" value={value} autoComplete="new-password" onChange={(e) => setValue(e.target.value)} />
+          <Input type="password" value={value} disabled={busy} autoComplete="new-password" onChange={(e) => setValue(e.target.value)} />
         </Field>
       </div>
     </Modal>
@@ -398,13 +398,14 @@ function EditSetting({
       <div className="kat__form">
         {banner}
         <Field label="key" error={keyErr ?? undefined}>
-          <Input value={key} disabled={!isNew} onChange={(e) => setKey(e.target.value)} />
+          <Input value={key} disabled={!isNew || busy} onChange={(e) => setKey(e.target.value)} />
         </Field>
         {secret ? (
           <Field label="value">
             <Input
               type="password"
               value={valueText}
+              disabled={busy}
               autoComplete="new-password"
               onChange={(e) => setValueText(e.target.value)}
             />
@@ -412,13 +413,13 @@ function EditSetting({
         ) : (
           <>
             <Field label="value">
-              <Input value={valueText} onChange={(e) => setValueText(e.target.value)} />
+              <Input value={valueText} disabled={busy} onChange={(e) => setValueText(e.target.value)} />
             </Field>
             <Field label="type">
-              <Select value={valueType} onChange={(e) => setValueType(e.target.value)} options={TYPES.map((t) => ({ label: t, value: t }))} />
+              <Select value={valueType} disabled={busy} onChange={(e) => setValueType(e.target.value)} options={TYPES.map((t) => ({ label: t, value: t }))} />
             </Field>
             <Field label="description">
-              <Textarea value={description} rows={2} onChange={(e) => setDescription(e.target.value)} />
+              <Textarea value={description} rows={2} disabled={busy} onChange={(e) => setDescription(e.target.value)} />
             </Field>
           </>
         )}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attempt, causeFacts, couldntLoad, failedAs, reasonOf, shownOf, sinkFor, submit, type Sink } from './outcome.ts';
+import { Gate, attempt, causeFacts, couldntLoad, failedAs, pageFor, reasonOf, shownOf, sinkFor, submit, type Sink } from './outcome.ts';
 import { loadFailure, staleFacts } from './compliance.ts';
 import { REASONS } from './words.ts';
 
@@ -99,6 +99,91 @@ test('the one classifier: a status or an error kind is one term, for every term 
   assert.equal(reasonOf('katalog-manager 404').details, 'HTTP 404');
   assert.equal(reasonOf('katalog-manager 403').allowed, false);
   assert.equal(reasonOf(new TypeError('x')).allowed, true);
+});
+
+// a send that waits until the test lets it end
+function slowSend(counter: { n: number }) {
+  let end: () => void = () => {};
+  const waiting = new Promise<void>((r) => (end = r));
+  return {
+    run: async () => {
+      counter.n++;
+      await waiting;
+      return { done: true, text: 'done' };
+    },
+    end: () => end(),
+  };
+}
+
+test('one dialog, one send at a time: send, cancel, another action, open again, send is one request', async () => {
+  const requests = { n: 0 };
+  const identify = new Gate();
+  const validate = new Gate();
+  const page = sink();
+  const dialog = sink();
+  const slow = slowSend(requests);
+  // the first send of the identify dialog
+  const first = identify.through(() => submit(dialog, 'couldn’t match the title', slow.run, () => {}, { open: () => false, page }));
+  assert.equal(identify.busy, true);
+  // the dialog is cancelled, another action runs and ends: its own gate, not the dialog's
+  const other = await validate.through(async () => 'validated');
+  assert.deepEqual(other, { sent: true, value: 'validated' });
+  assert.equal(validate.busy, false);
+  assert.equal(identify.busy, true, 'another action ends: the identify dialog is still sending');
+  // the dialog is opened again and sends: refused, run never called
+  const second = await identify.through(() => submit(dialog, 'couldn’t match the title', slowSend(requests).run, () => {}));
+  assert.deepEqual(second, { sent: false });
+  assert.equal(requests.n, 1);
+  slow.end();
+  assert.deepEqual(await first, { sent: true, value: true });
+  assert.equal(identify.busy, false);
+  // once the answer came, the dialog sends again
+  const again = slowSend(requests);
+  const third = identify.through(() => submit(dialog, 'couldn’t match the title', again.run, () => {}));
+  again.end();
+  assert.deepEqual(await third, { sent: true, value: true });
+  assert.equal(requests.n, 2);
+});
+
+test('save and unlock are one dialog’s sends: one gate, each blocks the other, a failed send frees it', async () => {
+  const requests = { n: 0 };
+  const edit = new Gate();
+  const save = slowSend(requests);
+  const saving = edit.through(save.run);
+  assert.deepEqual(await edit.through(slowSend(requests).run), { sent: false }, 'unlock while save sends');
+  assert.equal(requests.n, 1);
+  save.end();
+  await saving;
+  // a send that throws frees the gate too
+  await assert.rejects(edit.through(async () => { throw new Error('katalog-manager 502'); }));
+  assert.equal(edit.busy, false);
+  const unlock = slowSend(requests);
+  const unlocking = edit.through(unlock.run);
+  assert.deepEqual(await edit.through(save.run), { sent: false }, 'save while unlock sends');
+  unlock.end();
+  await unlocking;
+  assert.equal(requests.n, 2);
+});
+
+test('a dialog whose view was left reports above the views; a view that is there keeps its own page', async () => {
+  const here = sink();
+  const above = sink();
+  assert.equal(pageFor(true, here, above), here);
+  assert.equal(pageFor(false, here, above), above);
+  // outside the layout there is nothing above: the view's own page
+  assert.equal(pageFor(false, here, null), here);
+  // the failure of a send left with its view shows above, not on the page that is gone
+  const dialog = sink();
+  const away = {
+    open: () => false,
+    get page() {
+      return pageFor(false, here, above);
+    },
+  };
+  assert.equal(await submit(dialog, 'couldn’t retry the failed steps', async () => { throw new Error('katalog-manager 502'); }, () => {}, away), false);
+  assert.equal(above.log.some((l) => l.startsWith('fail')), true);
+  assert.equal(here.log.some((l) => l.startsWith('fail')), false);
+  assert.equal(dialog.log.some((l) => l.startsWith('fail')), false);
 });
 
 test('one input, one cause: the error and its message are classified alike in every place that classifies', () => {

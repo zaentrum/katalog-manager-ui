@@ -175,6 +175,7 @@ function TrackLanguageDialog({
         <Field label="language">
           <Select
             value={choice}
+            disabled={busy}
             onChange={(e) => {
               setChoice(e.target.value);
               setErr(null);
@@ -184,7 +185,7 @@ function TrackLanguageDialog({
         </Field>
         {choice === ANOTHER_CODE && (
           <Field label={TRACK_WORDS.codeLabel} error={err ?? undefined}>
-            <Input value={typed} maxLength={3} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
+            <Input value={typed} maxLength={3} disabled={busy} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
           </Field>
         )}
       </div>

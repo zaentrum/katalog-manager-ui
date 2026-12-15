@@ -579,7 +579,10 @@ export function RulesView() {
   const settings = report.processing;
   const fingerprint = report.queueable.fingerprint ?? '';
   const open = (p: Omit<Processing, 'settings' | 'fingerprint'>) => {
+    // the dialog's banner and the page's: the failure of an earlier send that
+    // was left stays on no page behind the dialog opened again
     dialog.clear();
+    pageSink.clear();
     setProcessing({ ...p, settings, fingerprint });
   };
   function processSelection() {

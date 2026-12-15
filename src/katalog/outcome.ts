@@ -76,6 +76,33 @@ export function sinkFor(open: boolean, dialog: Sink, page: Sink): Sink {
   return open ? dialog : page;
 }
 
+// pageFor is the page a left dialog reports to: its view's, or, where the
+// view was left too, the sink that lives above the views (the layout's), so a
+// failure is never reported to a page that is gone.
+export function pageFor(mounted: boolean, page: Sink, above: Sink | null): Sink {
+  return mounted || !above ? page : above;
+}
+
+// A Gate lets one send through at a time. A dialog owns its gate for as long
+// as its view lives, so a send under way is refused, however often its dialog
+// was left and opened again and whatever else ran meanwhile.
+export class Gate {
+  private on = false;
+  get busy(): boolean {
+    return this.on;
+  }
+  // run through the gate: sent is false, and run never called, where one is under way
+  async through<T>(run: () => Promise<T>): Promise<{ sent: false } | { sent: true; value: T }> {
+    if (this.on) return { sent: false };
+    this.on = true;
+    try {
+      return { sent: true, value: await run() };
+    } finally {
+      this.on = false;
+    }
+  }
+}
+
 // submit runs a dialog's send with attempt, and calls close only where it was
 // done: a failed send leaves the dialog open, every field as typed, and its
 // banner is the dialog's own (or the page's, where the dialog was left

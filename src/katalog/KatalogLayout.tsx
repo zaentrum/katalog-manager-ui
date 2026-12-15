@@ -8,6 +8,7 @@ import { BASE_NOSLASH, stripBase } from '../lib/basepath';
 import { useGql } from '../lib/gql';
 import { CONTENT_ID } from '../lib/portal';
 import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
+import { AboveViews, useOutcome } from './useOutcome';
 import './katalog.css';
 
 const ICONS: Record<View['icon'], LucideIcon> = {
@@ -93,6 +94,8 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   const { counts, reread } = useAttentionCounts(app === 'admin');
   const [thing, setThing] = useState<string | null>(null);
   const setThingStable = useCallback((name: string | null) => setThing(name), []);
+  // the outcome that lives above the views: a failure whose view was left
+  const above = useOutcome();
 
   useEffect(() => {
     document.title = windowTitle(app, at?.inside ? thing : at?.view.name);
@@ -135,7 +138,11 @@ export function KatalogLayout({ app }: { app: AppKey }) {
         )}
         <div className="kat__body">
           <Context.Provider value={{ setThing: setThingStable, counts, rereadCounts: reread }}>
-            <Outlet />
+            <AboveViews.Provider value={above.sink}>
+              {/* where a failure shows once the view that sent it was left */}
+              {above.banner}
+              <Outlet />
+            </AboveViews.Provider>
           </Context.Provider>
         </div>
       </main>

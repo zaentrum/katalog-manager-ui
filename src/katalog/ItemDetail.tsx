@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Table,
   DataTable,
@@ -35,8 +35,7 @@ import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } from './deletion';
 import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
 import { TrackLanguages } from './TrackLanguages';
-import { useOutcome } from './useOutcome';
-import { sinkFor, type Away } from './outcome';
+import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading } from './States';
 import { EDIT_FACTS, IDENTIFY_FACT, NOT_IN_CATALOG, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
@@ -162,10 +161,6 @@ function ItemPage({ id }: { id: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   // the page's own outcome; each dialog has its own, so a failure shows inside it
   const outcome = useOutcome();
-  const identifyOut = useOutcome(true);
-  const editOut = useOutcome(true);
-  const deleteOut = useOutcome(true);
-  const reencodeOut = useOutcome(true);
   const [identifyOpen, setIdentifyOpen] = useState(false);
   const [idTitle, setIdTitle] = useState('');
   const [idTmdb, setIdTmdb] = useState('');
@@ -182,11 +177,18 @@ function ItemPage({ id }: { id: string }) {
   const [delTyped, setDelTyped] = useState('');
   const [reOpen, setReOpen] = useState(false);
 
-  // Which dialogs are open now, read where a send ends: a dialog can be left
-  // while its send runs, and then a failure is the page's banner.
-  const openNow = useRef({ identify: false, edit: false, reencode: false, delete: false });
-  openNow.current = { identify: identifyOpen, edit: editOpen, reencode: reOpen, delete: delOpen };
-  const away = (dialog: keyof typeof openNow.current): Away => ({ open: () => openNow.current[dialog], page: outcome.sink });
+  // Every dialog's send is the view's, as in the other views (useDialog): its
+  // own busy flag, which no other action of the page resets, so a dialog left
+  // and opened again still shows the send under way and sends nothing a
+  // second time; its failure in the dialog while it is open, the page's once
+  // it was left. Save and unlock are one dialog's, so they share one hook and
+  // each blocks the other.
+  const identifyDialog = useDialog(identifyOpen, outcome.sink);
+  const editDialog = useDialog(editOpen, outcome.sink);
+  const deleteDialog = useDialog(delOpen, outcome.sink);
+  const reencodeDialog = useDialog(reOpen, outcome.sink);
+  // which of the edit dialog's two buttons is sending (its loading state)
+  const [editing, setEditing] = useState<'save' | 'unlock' | null>(null);
 
   const item = data?.item;
   useThingTitle(item?.title);
@@ -208,29 +210,24 @@ function ItemPage({ id }: { id: string }) {
 
   // Manual match: re-search TMDB with a corrected title and/or pin a TMDB id.
   async function submitIdentify() {
-    setBusy('identify');
-    try {
-      // the dialog closes only where it matched; else it stays as typed, with the failure in it
-      const ok = await identifyOut.submit(couldnt('match', THE_TITLE), async () => {
-        const d = await gql<Record<string, unknown>>(
-          `mutation($id:ID!,$title:String,$tmdbId:Int){ identify(id:$id,title:$title,tmdbId:$tmdbId){ status message } }`,
-          { id, title: idTitle.trim() || null, tmdbId: idTmdb.trim() ? parseInt(idTmdb.trim(), 10) : null },
-        );
-        return enrichAnswer(d.identify as { status: string; message?: string }, TOASTS.matched);
-      }, () => setIdentifyOpen(false), away('identify'));
-      if (ok) refetch();
-    } finally {
-      setBusy(null);
-    }
+    // the dialog closes only where it matched; else it stays as typed, with the failure in it
+    const ok = await identifyDialog.send(couldnt('match', THE_TITLE), async () => {
+      const d = await gql<Record<string, unknown>>(
+        `mutation($id:ID!,$title:String,$tmdbId:Int){ identify(id:$id,title:$title,tmdbId:$tmdbId){ status message } }`,
+        { id, title: idTitle.trim() || null, tmdbId: idTmdb.trim() ? parseInt(idTmdb.trim(), 10) : null },
+      );
+      return enrichAnswer(d.identify as { status: string; message?: string }, TOASTS.matched);
+    }, () => setIdentifyOpen(false));
+    if (ok) refetch();
   }
 
   // Manual metadata edit. Saving locks the item so the enricher never overwrites
   // the operator's own title/year/tagline/description; unlock lets it refresh again.
   async function submitEdit() {
-    setBusy('edit');
-    try {
-      // the dialog closes only where it saved; else it stays as typed, with the failure in it
-      const ok = await editOut.submit(couldnt('save', THE_TITLE), async () => {
+    // the dialog closes only where it saved; else it stays as typed, with the failure in it
+    const ok = await editDialog.send(couldnt('save', THE_TITLE), async () => {
+      setEditing('save');
+      try {
         await gql<Record<string, unknown>>(
           `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
           {
@@ -245,28 +242,28 @@ function ItemPage({ id }: { id: string }) {
           },
         );
         return { done: true, text: TOASTS.saved };
-      }, () => setEditOpen(false), away('edit'));
-      if (ok) refetch();
-    } finally {
-      setBusy(null);
-    }
+      } finally {
+        setEditing(null);
+      }
+    }, () => setEditOpen(false));
+    if (ok) refetch();
   }
 
   async function unlockMetadata() {
-    setBusy('unlock');
-    try {
-      // unlock is a button of the edit dialog: it closes only where it unlocked
-      const ok = await editOut.submit(couldnt('unlock', THE_TITLE), async () => {
+    // unlock is a button of the edit dialog: it closes only where it unlocked
+    const ok = await editDialog.send(couldnt('unlock', THE_TITLE), async () => {
+      setEditing('unlock');
+      try {
         await gql<Record<string, unknown>>(
           `mutation($id:ID!,$input:ItemInput!){ updateItem(id:$id,input:$input){ id } }`,
           { id, input: { metadataLocked: false } },
         );
         return { done: true, text: TOASTS.unlocked };
-      }, () => setEditOpen(false), away('edit'));
-      if (ok) refetch();
-    } finally {
-      setBusy(null);
-    }
+      } finally {
+        setEditing(null);
+      }
+    }, () => setEditOpen(false));
+    if (ok) refetch();
   }
 
   // Remove the item (a series cascades to its episodes), and its files from
@@ -277,19 +274,23 @@ function ItemPage({ id }: { id: string }) {
     if (!item) return;
     const asked = { files: delFiles, packages: delPackages };
     if (deletesFromDisk(asked) && !confirmsTitle(delTyped, item.title)) return;
-    setBusy('delete');
-    deleteOut.clear();
-    try {
-      const d = await gql<{ deleteItem: DeleteResult }>(
-        `mutation($id:ID!,$f:Boolean,$p:Boolean){ deleteItem(id:$id, deleteFiles:$f, deletePackages:$p){ deleted itemsRemoved filesRemoved packagesRemoved errors } }`,
-        { id, f: asked.files, p: asked.packages },
-      );
-      setDelOpen(false);
-      nav('/', { replace: true, state: { deleted: deletionNotice(item.title, asked, d.deleteItem) } });
-    } catch (e) {
-      sinkFor(openNow.current.delete, deleteOut.sink, outcome.sink).fail(e, couldnt('delete', THE_TITLE));
-      setBusy(null);
-    }
+    const deleted: { result: DeleteResult | null } = { result: null };
+    await deleteDialog.send(
+      couldnt('delete', THE_TITLE),
+      async () => {
+        const d = await gql<{ deleteItem: DeleteResult }>(
+          `mutation($id:ID!,$f:Boolean,$p:Boolean){ deleteItem(id:$id, deleteFiles:$f, deletePackages:$p){ deleted itemsRemoved filesRemoved packagesRemoved errors } }`,
+          { id, f: asked.files, p: asked.packages },
+        );
+        deleted.result = d.deleteItem;
+        // the list says what was deleted: no toast here
+        return { done: true, text: '' };
+      },
+      () => {
+        setDelOpen(false);
+        if (deleted.result) nav('/', { replace: true, state: { deleted: deletionNotice(item.title, asked, deleted.result) } });
+      },
+    );
   }
 
   // Encode the title again (a series' episodes) with the instance's current
@@ -298,25 +299,20 @@ function ItemPage({ id }: { id: string }) {
   // page's banner has the counts. None started, or the send failed: the
   // dialog stays open with the failure in it.
   async function submitReencode() {
-    setBusy('reencode');
-    reencodeOut.clear();
-    try {
-      const d = await gql<{ reencodeItem: ReencodeResult }>(REENCODE, { id });
-      const how = reencodeOutcome(d.reencodeItem);
-      if (how === 'none') {
-        // the dialog left meanwhile: the failure is the page's
-        sinkFor(openNow.current.reencode, reencodeOut.sink, outcome.sink).show(false, couldnt('re-encode', THE_TITLE), d.reencodeItem.message || null);
-        return;
-      }
-      setReOpen(false);
-      if (how === 'partly') outcome.partly(PARTLY_REENCODED, reencodeFacts(d.reencodeItem));
-      else outcome.show(true, TOASTS.reencoding);
-      refetch();
-    } catch (e) {
-      sinkFor(openNow.current.reencode, reencodeOut.sink, outcome.sink).fail(e, couldnt('re-encode', THE_TITLE));
-    } finally {
-      setBusy(null);
-    }
+    await reencodeDialog.send(
+      couldnt('re-encode', THE_TITLE),
+      async () => {
+        const d = await gql<{ reencodeItem: ReencodeResult }>(REENCODE, { id });
+        const how = reencodeOutcome(d.reencodeItem);
+        if (how === 'none') return { done: false, text: '', details: d.reencodeItem.message || null };
+        if (how === 'partly') return { done: true, text: '', partly: { text: PARTLY_REENCODED, facts: reencodeFacts(d.reencodeItem) } };
+        return { done: true, text: TOASTS.reencoding };
+      },
+      () => {
+        setReOpen(false);
+        refetch();
+      },
+    );
   }
 
   if (loading && !item) return <Loading what="Loading the title" />;
@@ -409,7 +405,7 @@ function ItemPage({ id }: { id: string }) {
               onClick={() => {
                 setIdTitle(item.title ?? '');
                 setIdTmdb('');
-                identifyOut.clear();
+                identifyDialog.clear();
                 outcome.clear();
                 setIdentifyOpen(true);
               }}
@@ -425,7 +421,7 @@ function ItemPage({ id }: { id: string }) {
                 setEdYear(item.year != null ? String(item.year) : '');
                 setEdTagline(item.tagline ?? '');
                 setEdDescription(item.description ?? '');
-                editOut.clear();
+                editDialog.clear();
                 outcome.clear();
                 setEditOpen(true);
               }}
@@ -444,7 +440,8 @@ function ItemPage({ id }: { id: string }) {
                         variant="ghost"
                         size="sm"
                         leading={<Unlock size={13} />}
-                        loading={busy === 'unlock'}
+                        loading={editing === 'unlock'}
+                        disabled={editDialog.busy}
                         onClick={() => void unlockMetadata()}
                       >
                         unlock
@@ -453,26 +450,26 @@ function ItemPage({ id }: { id: string }) {
                     <Button variant="ghost" size="sm" onClick={() => setEditOpen(false)}>
                       cancel
                     </Button>
-                    <Button size="sm" loading={busy === 'edit'} onClick={submitEdit}>
+                    <Button size="sm" loading={editing === 'save'} disabled={editDialog.busy} onClick={submitEdit}>
                       save
                     </Button>
                   </>
                 }
               >
                 <div className="kat__form">
-                  {editOut.banner}
+                  {editDialog.banner}
                   <Facts items={EDIT_FACTS} aria-label="saving" />
                   <Field label="title">
-                    <Input value={edTitle} onChange={(e) => setEdTitle(e.target.value)} />
+                    <Input value={edTitle} disabled={editDialog.busy} onChange={(e) => setEdTitle(e.target.value)} />
                   </Field>
                   <Field label="year">
-                    <Input value={edYear} onChange={(e) => setEdYear(e.target.value)} inputMode="numeric" placeholder="e.g. 2019" />
+                    <Input value={edYear} disabled={editDialog.busy} onChange={(e) => setEdYear(e.target.value)} inputMode="numeric" placeholder="e.g. 2019" />
                   </Field>
                   <Field label="tagline">
-                    <Input value={edTagline} onChange={(e) => setEdTagline(e.target.value)} />
+                    <Input value={edTagline} disabled={editDialog.busy} onChange={(e) => setEdTagline(e.target.value)} />
                   </Field>
                   <Field label="description">
-                    <Textarea value={edDescription} rows={6} onChange={(e) => setEdDescription(e.target.value)} placeholder="your own synopsis for this show / movie…" />
+                    <Textarea value={edDescription} rows={6} disabled={editDialog.busy} onChange={(e) => setEdDescription(e.target.value)} placeholder="your own synopsis for this show / movie…" />
                   </Field>
                 </div>
               </Modal>
@@ -487,20 +484,20 @@ function ItemPage({ id }: { id: string }) {
                     <Button variant="ghost" size="sm" onClick={() => setIdentifyOpen(false)}>
                       cancel
                     </Button>
-                    <Button size="sm" loading={busy === 'identify'} onClick={submitIdentify}>
+                    <Button size="sm" loading={identifyDialog.busy} onClick={submitIdentify}>
                       match
                     </Button>
                   </>
                 }
               >
                 <div className="kat__form">
-                  {identifyOut.banner}
+                  {identifyDialog.banner}
                   <Facts items={[IDENTIFY_FACT]} aria-label="identify" />
                   <Field label="title">
-                    <Input value={idTitle} onChange={(e) => setIdTitle(e.target.value)} placeholder="Big Buck Bunny" />
+                    <Input value={idTitle} disabled={identifyDialog.busy} onChange={(e) => setIdTitle(e.target.value)} placeholder="Big Buck Bunny" />
                   </Field>
                   <Field label="tmdb id">
-                    <Input value={idTmdb} onChange={(e) => setIdTmdb(e.target.value)} placeholder="e.g. 10378" inputMode="numeric" />
+                    <Input value={idTmdb} disabled={identifyDialog.busy} onChange={(e) => setIdTmdb(e.target.value)} placeholder="e.g. 10378" inputMode="numeric" />
                   </Field>
                 </div>
               </Modal>
@@ -513,7 +510,7 @@ function ItemPage({ id }: { id: string }) {
                 setDelFiles(false);
                 setDelPackages(false);
                 setDelTyped('');
-                deleteOut.clear();
+                deleteDialog.clear();
                 outcome.clear();
                 setDelOpen(true);
               }}
@@ -535,14 +532,14 @@ function ItemPage({ id }: { id: string }) {
                         size="sm"
                         variant="danger"
                         className="kat__btn-destroy"
-                        loading={busy === 'delete'}
+                        loading={deleteDialog.busy}
                         disabled={!confirmsTitle(delTyped, item.title)}
                         onClick={submitDelete}
                       >
                         <Trash2 size={13} /> delete{item.type === 'series' ? ' series + episodes' : ''} + files
                       </Button>
                     ) : (
-                      <Button size="sm" loading={busy === 'delete'} onClick={submitDelete}>
+                      <Button size="sm" loading={deleteDialog.busy} onClick={submitDelete}>
                         <Trash2 size={13} /> delete{item.type === 'series' ? ' series + episodes' : ''}
                       </Button>
                     )}
@@ -556,7 +553,7 @@ function ItemPage({ id }: { id: string }) {
                     undone.
                   </Text>
                   <label style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start' }}>
-                    <Checkbox checked={delFiles} onChange={(e) => setDelFiles(e.target.checked)} />
+                    <Checkbox checked={delFiles} disabled={deleteDialog.busy} onChange={(e) => setDelFiles(e.target.checked)} />
                     <span>
                       <Text variant="ui">delete media file(s) from disk — irreversible</Text>
                       {item.assets.filter((a) => a.kind !== 'packaged').map((a) => (
@@ -570,7 +567,7 @@ function ItemPage({ id }: { id: string }) {
                     </span>
                   </label>
                   <label style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start' }}>
-                    <Checkbox checked={delPackages} onChange={(e) => setDelPackages(e.target.checked)} />
+                    <Checkbox checked={delPackages} disabled={deleteDialog.busy} onChange={(e) => setDelPackages(e.target.checked)} />
                     <span>
                       <Text variant="ui">delete packaged (HLS) files</Text>{' '}
                       <Text variant="dim">regenerable by re-packaging</Text>
@@ -580,11 +577,11 @@ function ItemPage({ id }: { id: string }) {
                     // the label keeps the title's case: it is what must be typed
                     <div className="kat__confirm">
                       <Field label={`type “${item.title}” to delete it and its files`}>
-                        <Input value={delTyped} autoComplete="off" onChange={(e) => setDelTyped(e.target.value)} />
+                        <Input value={delTyped} autoComplete="off" disabled={deleteDialog.busy} onChange={(e) => setDelTyped(e.target.value)} />
                       </Field>
                     </div>
                   )}
-                  {deleteOut.banner}
+                  {deleteDialog.banner}
                 </div>
               </Modal>
             )}
@@ -604,7 +601,7 @@ function ItemPage({ id }: { id: string }) {
                 variant="default"
                 leading={<FileVideo size={14} />}
                 onClick={() => {
-                  reencodeOut.clear();
+                  reencodeDialog.clear();
                   outcome.clear();
                   setReOpen(true);
                 }}
@@ -622,7 +619,7 @@ function ItemPage({ id }: { id: string }) {
                     <Button variant="ghost" size="sm" onClick={() => setReOpen(false)}>
                       cancel
                     </Button>
-                    <Button size="sm" leading={<FileVideo size={13} />} loading={busy === 'reencode'} onClick={() => void submitReencode()}>
+                    <Button size="sm" leading={<FileVideo size={13} />} loading={reencodeDialog.busy} onClick={() => void submitReencode()}>
                       re-encode{item.type === 'series' ? ' episodes' : ''}
                     </Button>
                   </>
@@ -630,7 +627,7 @@ function ItemPage({ id }: { id: string }) {
               >
                 <div className="kat__form">
                   <Facts items={reencodeDialogFacts(item.type, item.title)} aria-label="re-encode" />
-                  {reencodeOut.banner}
+                  {reencodeDialog.banner}
                 </div>
               </Modal>
             )}

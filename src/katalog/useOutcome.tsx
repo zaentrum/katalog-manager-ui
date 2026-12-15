@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Banner, Facts, toast } from '@nalet/design-system';
-import { attempt, failedAs, shownOf, submit, type Away, type Problem, type Sink } from './outcome';
+import { Gate, attempt, failedAs, pageFor, shownOf, submit, type Away, type Problem, type Sink } from './outcome';
 import type { Answer } from './words';
+
+// The sink that lives above the views (the layout's): where a dialog's
+// failure goes once its view was left too, so it shows where the admin is.
+// Null outside the layout.
+export const AboveViews = createContext<Sink | null>(null);
 
 // useOutcome shows an action's answer as the design system does: a toast for
 // what it did, a banner for what could not be done, standing until it is
@@ -91,8 +96,9 @@ export function useDialog(open: boolean, page: Sink): {
   send: (asked: string, run: () => Promise<Answer>, close: () => void) => Promise<boolean>;
 } {
   const out = useOutcome(true);
+  const above = useContext(AboveViews);
   const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
+  const gate = useRef(new Gate()).current;
   const here = useRef(open);
   here.current = open;
   // a view that is gone (a tab left) has no dialog open either
@@ -103,21 +109,31 @@ export function useDialog(open: boolean, page: Sink): {
       mounted.current = false;
     };
   }, []);
-  const away = useMemo<Away>(() => ({ open: () => here.current && mounted.current, page }), [page]);
+  // where a left dialog reports: its view's page, or above the views once
+  // the view is gone too (read when the answer comes, not when the send starts)
+  const away = useMemo<Away>(
+    () => ({
+      open: () => here.current && mounted.current,
+      get page() {
+        return pageFor(mounted.current, page, above);
+      },
+    }),
+    [page, above],
+  );
   const submit = out.submit;
   const send = useCallback(
     async (asked: string, run: () => Promise<Answer>, close: () => void) => {
-      if (sending.current) return false;
-      sending.current = true;
-      setBusy(true);
-      try {
-        return await submit(asked, run, close, away);
-      } finally {
-        sending.current = false;
-        setBusy(false);
-      }
+      const r = await gate.through(async () => {
+        setBusy(true);
+        try {
+          return await submit(asked, run, close, away);
+        } finally {
+          setBusy(false);
+        }
+      });
+      return r.sent ? r.value : false;
     },
-    [submit, away],
+    [gate, submit, away],
   );
   return { busy, banner: out.banner, clear: out.clear, send };
 }
