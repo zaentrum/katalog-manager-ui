@@ -69,7 +69,7 @@ export function StepTimeline({ itemId }: { itemId: string }) {
   }
 
   if (loading && !data) return <Loading what="loading steps…" />;
-  if (error && !data) return <ReadFailed error={error} onRetry={refetch} />;
+  if (error && !data) return <ReadFailed what="the steps" error={error} onRetry={refetch} />;
   const steps = inPipelineOrder(data?.item?.processingSteps ?? []);
   const policy = data?.retryPolicy;
   const max = policy?.available ? policy.maxAttempts : null;

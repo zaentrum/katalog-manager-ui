@@ -1,13 +1,15 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Banner, Facts, toast } from '@nalet/design-system';
-import { attempt, failedAs, shownOf, submit, type Problem } from './outcome';
+import { attempt, failedAs, shownOf, submit, type Away, type Problem, type Sink } from './outcome';
 import type { Answer } from './words';
 
 // useOutcome shows an action's answer as the design system does: a toast for
 // what it did, a banner for what could not be done, standing until it is
-// dismissed or the next answer comes. A dialog has its own, so its failure
-// shows inside it.
-export function useOutcome(): {
+// dismissed or the next answer comes. A dialog has its own (inDialog), so its
+// failure shows inside it, and takes the focus: the button that sent it is
+// disabled while it sends, and the focus would otherwise fall out of the
+// dialog to the page.
+export function useOutcome(inDialog = false): {
   // done: the toast with text; not done: the banner with text
   show: (done: boolean, text: string, details?: string | null) => void;
   // an action that failed on its way: the banner, asked's sentence first
@@ -19,10 +21,18 @@ export function useOutcome(): {
   // couldn't) with details; true where it was done
   attempt: (asked: string, run: () => Promise<Answer>) => Promise<boolean>;
   // a dialog's send: as attempt, and close is called only where it was done
-  submit: (asked: string, run: () => Promise<Answer>, close: () => void) => Promise<boolean>;
+  // (away: where the dialog can be left meanwhile, a failure goes to the page's sink)
+  submit: (asked: string, run: () => Promise<Answer>, close: () => void, away?: Away) => Promise<boolean>;
+  // what an action reports to, for a dialog's away
+  sink: Sink;
   banner: ReactNode;
 } {
   const [problem, setProblem] = useState<Problem | null>(null);
+  const holder = useRef<HTMLDivElement>(null);
+  // a new problem in a dialog takes the focus to the banner, inside the dialog
+  useEffect(() => {
+    if (inDialog && problem) holder.current?.focus();
+  }, [inDialog, problem]);
   const show = useCallback((done: boolean, text: string, details: string | null = null) => {
     const s = shownOf(done, text, details);
     if (s.toast) toast(s.toast, { state: 'success' });
@@ -35,18 +45,21 @@ export function useOutcome(): {
   );
   const clear = useCallback(() => setProblem(null), []);
   const run = useCallback((asked: string, act: () => Promise<Answer>) => attempt({ show, fail, clear }, asked, act), [show, fail, clear]);
+  const sink = useMemo(() => ({ show, fail, clear }), [show, fail, clear]);
   const send = useCallback(
-    (asked: string, act: () => Promise<Answer>, close: () => void) => submit({ show, fail, clear }, asked, act, close),
-    [show, fail, clear],
+    (asked: string, act: () => Promise<Answer>, close: () => void, away?: Away) => submit(sink, asked, act, close, away),
+    [sink],
   );
   const banner = problem ? (
-    <Banner
-      state={problem.state ?? 'error'}
-      details={problem.facts ? <Facts items={problem.facts} aria-label={`${problem.text}, details`} /> : (problem.details ?? undefined)}
-      onDismiss={clear}
-    >
-      {problem.text}
-    </Banner>
+    <div ref={holder} tabIndex={-1} className="kat__banner-holder">
+      <Banner
+        state={problem.state ?? 'error'}
+        details={problem.facts ? <Facts items={problem.facts} aria-label={`${problem.text}, details`} /> : (problem.details ?? undefined)}
+        onDismiss={clear}
+      >
+        {problem.text}
+      </Banner>
+    </div>
   ) : null;
-  return { show, fail, partly, clear, attempt: run, submit: send, banner };
+  return { show, fail, partly, clear, attempt: run, submit: send, sink, banner };
 }

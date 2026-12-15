@@ -102,7 +102,7 @@ export function ActivityView() {
         <Facts className="kat__facts-row" items={[{ name: 'refresh every', value: durationText(POLL_MS / 1000) }]} aria-label="refresh" />
       </Toolbar>
 
-      {error && <ReadFailed error={error} onRetry={refetch} />}
+      {error && <ReadFailed what="the activity" error={error} onRetry={refetch} />}
 
       {loading && !data ? (
         <div className="kat__state">

@@ -40,7 +40,7 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
   const [editing, setEditing] = useState<Track | null>(null);
 
   if (loading && !data) return <Loading what="loading tracks…" />;
-  if (error && !data) return <ReadFailed error={error} onRetry={refetch} />;
+  if (error && !data) return <ReadFailed what="the tracks" error={error} onRetry={refetch} />;
   const tracks = data?.item?.tracks ?? [];
   const none = <span className="kat__muted">—</span>;
   // source and set language drop under the track as the table narrows (TRACKS_POPIN)
@@ -114,7 +114,7 @@ function TrackLanguageDialog({
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const outcome = useOutcome();
+  const outcome = useOutcome(true);
 
   async function submit() {
     const r = languageToSet(choice, typed);

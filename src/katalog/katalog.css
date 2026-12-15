@@ -166,6 +166,12 @@ a.kat__rowlink:focus-visible {
   gap: var(--s-3);
 }
 
+/* the box a banner stands in: a dialog's failure takes the focus here, so
+   it stays inside the dialog; it is no control, so it draws no ring */
+.kat__banner-holder:focus {
+  outline: none;
+}
+
 /* person record: one biography per language */
 .kat__bio {
   display: flex;

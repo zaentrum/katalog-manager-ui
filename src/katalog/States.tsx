@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Banner, Button, EmptyState, Spinner, Text } from '@nalet/design-system';
+import { Banner, Button, EmptyState, Facts, Spinner, Text } from '@nalet/design-system';
 import { RefreshCw } from 'lucide-react';
-import { couldntLoad, reasonOf } from './outcome';
+import { causeFacts, couldntLoad, reasonOf } from './outcome';
+import { couldnt } from './words';
 
 // Loading is a view's loading state: the loader with its one line, which a
 // screen reader hears once.
@@ -50,14 +51,15 @@ export function CouldntLoad({
 }
 
 // ReadFailed is a read that failed in a part the chapter leaves as built:
-// the design system's error banner, the reason by its cause, the details,
-// and try again.
-export function ReadFailed({ error, onRetry, actions }: { error: string; onRetry: () => void; actions?: ReactNode }) {
+// the design system's error banner, what could not be read ("couldn’t
+// refresh the failed steps"), the cause as a term and the server's words
+// under details, and try again.
+export function ReadFailed({ what, error, onRetry, actions }: { what: string; error: string; onRetry: () => void; actions?: ReactNode }) {
   const r = reasonOf(error);
   return (
     <Banner
       state="error"
-      details={r.details}
+      details={<Facts items={causeFacts(error)} aria-label={`${couldnt('refresh', what)}, details`} />}
       actions={
         <>
           <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} onClick={onRetry}>
@@ -67,7 +69,7 @@ export function ReadFailed({ error, onRetry, actions }: { error: string; onRetry
         </>
       }
     >
-      {r.allowed ? r.reason : 'you don’t have access to this'}
+      {r.allowed ? couldnt('refresh', what) : 'you don’t have access to this'}
     </Banner>
   );
 }

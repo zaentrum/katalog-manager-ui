@@ -39,7 +39,7 @@ export function SettingsView() {
   const { data, loading, error, refetch } = useQuery<{ settings: Setting[] }>(Q);
   const [editing, setEditing] = useState<Setting | 'new' | null>(null);
   const [settingSecret, setSettingSecret] = useState<string | null>(null);
-  const outcome = useOutcome();
+  const outcome = useOutcome(true);
   // a delete or a clear, asked first; its failure shows inside the dialog,
   // which closes only where it was done
   const [asking, setAsking] = useState<{ action: 'clear' | 'delete'; setting: Setting } | null>(null);
@@ -136,7 +136,7 @@ export function SettingsView() {
           { id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
         ]}
       />
-      {error && data && <ReadFailed error={error} onRetry={refetch} />}
+      {error && data && <ReadFailed what="the settings" error={error} onRetry={refetch} />}
       {error && !data ? (
         <CouldntLoad what="the settings" error={error} onRetry={refetch} />
       ) : loading && !data ? (
@@ -251,7 +251,7 @@ function SetSecret({ settingKey, onClose, onDone }: { settingKey: string; onClos
   const gql = useGql();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
-  const outcome = useOutcome();
+  const outcome = useOutcome(true);
 
   async function submit() {
     setBusy(true);
@@ -312,7 +312,7 @@ function EditSetting({
   const [description, setDescription] = useState(setting?.description ?? '');
   const [busy, setBusy] = useState(false);
   const [keyErr, setKeyErr] = useState<string | null>(null);
-  const outcome = useOutcome();
+  const outcome = useOutcome(true);
   // a new key that names a credential goes in write-only, as a secret
   const secret = isNew && isSecretKey(key);
 

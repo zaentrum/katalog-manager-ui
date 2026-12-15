@@ -78,7 +78,7 @@ test('a choice sets its language, the source’s clears it, another code is chec
   assert.deepEqual(languageToSet(ANOTHER_CODE, ' TLH '), { language: 'tlh' });
   for (const typed of ['', 'en', 'english', 'e1g']) {
     const r = languageToSet(ANOTHER_CODE, typed);
-    assert.ok('error' in r && /three letters/.test(r.error), typed);
+    assert.deepEqual(r, { error: 'not a three-letter code' }, typed);
   }
 });
 

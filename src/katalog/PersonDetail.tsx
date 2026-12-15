@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, Divider, Heading, Table, Tabs, Text } from '@nalet/design-system';
+import { Badge, Button, Divider, EmptyState, Heading, Table, Tabs, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { ArrowLeft, Lock } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -19,6 +19,7 @@ import { fmtTime } from './status';
 import { fmtCount } from './numbers';
 import { useThingTitle } from './KatalogLayout';
 import { Loading, ReadFailed } from './States';
+import { PERSON_GONE } from './words';
 
 interface Person {
   id: string;
@@ -75,8 +76,21 @@ export function PersonDetail() {
   const person = data?.person;
   useThingTitle(person?.name);
   if (loading && !person) return <Loading what="loading person…" />;
-  if (error && !person) return <ReadFailed error={error} onRetry={refetch} />;
-  if (!person) return <Text variant="muted">person not found.</Text>;
+  if (error && !person) return <ReadFailed what="the person" error={error} onRetry={refetch} />;
+  if (!person) {
+    return (
+      <EmptyState
+        illustration="unknown"
+        size="lg"
+        title={PERSON_GONE}
+        actions={
+          <Button size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(from ? `/item/${from.id}` : '/')}>
+            back
+          </Button>
+        }
+      />
+    );
+  }
 
   const none = <span className="kat__muted">—</span>;
   const ids = externalIdsText(person);
@@ -181,7 +195,7 @@ export function PersonDetail() {
 // Each title links to its item; an episode says which series (linked too) and
 // where in it. episodes only when a credit counts any, as on a title's cast tab.
 function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[] | null; loading: boolean; error: string | null; retry: () => void }) {
-  if (error && !credits) return <ReadFailed error={error} onRetry={retry} />;
+  if (error && !credits) return <ReadFailed what="the credits" error={error} onRetry={retry} />;
   if (!credits) {
     return loading ? (
       <Loading what="loading credits…" />

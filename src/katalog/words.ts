@@ -45,11 +45,39 @@ export const TRACK_WORDS = {
   afterReencode: 'after re-encode',
 } as const;
 
+// Why a read or an action failed, one term of this list (the cause fact of a
+// banner, the reason of an empty state); the server's own words are under
+// details, never in the term.
+export const REASONS = {
+  unreachable: 'server not reachable',
+  busy: 'server busy',
+  problem: 'server problem',
+  rejected: 'rejected',
+  notAllowed: 'not allowed',
+  notFound: 'not found',
+  tooOld: 'server too old',
+} as const;
+
+export type Reason = (typeof REASONS)[keyof typeof REASONS];
+
+// The names of what stands under a failure's details.
+export const FAILURE_FACTS = { cause: 'cause', details: 'details', loaded: 'loaded' } as const;
+
 // The banner where the service cannot retry; its reason is under details.
 export const RETRIES_UNAVAILABLE = 'retries unavailable';
 
 // The banner of an action done in part, its counts under details.
 export const PARTLY_REENCODED = 're-encode partly started';
+export const PARTLY_RETRIED = 'retry partly sent';
+
+// The banner of a list that could not be read again, with what it shows.
+export const STALE_LIST = 'couldn’t refresh the list';
+
+// The empty state of a person the catalog no longer holds.
+export const PERSON_GONE = 'this person isn’t in the catalog anymore';
+
+// What a field says of a language code that is not three letters.
+export const NOT_A_CODE = 'not a three-letter code';
 
 export type ToastWord = (typeof TOASTS)[keyof typeof TOASTS];
 

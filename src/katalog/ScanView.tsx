@@ -63,7 +63,7 @@ export function ScanView() {
         ]}
       />
       {outcome.banner}
-      {error && data && <ReadFailed error={error} onRetry={refetch} />}
+      {error && data && <ReadFailed what="the scans" error={error} onRetry={refetch} />}
       {error && !data ? (
         <CouldntLoad what="the scans" error={error} onRetry={refetch} />
       ) : loading && !data ? (

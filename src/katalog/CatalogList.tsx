@@ -201,7 +201,7 @@ export function CatalogList() {
         </div>
       </div>
 
-      {error && !refused && data && <ReadFailed error={error} onRetry={refetch} />}
+      {error && !refused && data && <ReadFailed what="the titles" error={error} onRetry={refetch} />}
       {error && !refused && !data ? (
         <CouldntLoad what="the titles" error={error} onRetry={refetch} />
       ) : (loading || refused) && !data ? (

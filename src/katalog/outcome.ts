@@ -5,6 +5,8 @@
 // dismissed; a view that couldn't load says so in the design system's empty
 // state, with the reason by its cause. Pure, so npm test runs it under node.
 
+import { FAILURE_FACTS, REASONS, couldnt, type Reason } from './words.ts';
+
 export interface Problem {
   // a few fixed words: what could not be done
   text: string;
@@ -53,16 +55,30 @@ export async function attempt(sink: Sink, asked: string, run: () => Promise<{ do
   }
 }
 
+// A dialog that can be left while its send runs: where it is no longer open
+// when the send fails, the failure goes to the page's own sink, so it is
+// shown somewhere.
+export interface Away {
+  open: () => boolean;
+  page: Sink;
+}
+
 // submit runs a dialog's send with attempt, and calls close only where it was
 // done: a failed send leaves the dialog open, every field as typed, and its
-// banner is the dialog's own. True where it was done.
+// banner is the dialog's own (or the page's, where the dialog was left
+// meanwhile: away). True where it was done.
 export async function submit(
   sink: Sink,
   asked: string,
   run: () => Promise<{ done: boolean; text: string; details?: string | null }>,
   close: () => void,
+  away?: Away,
 ): Promise<boolean> {
-  const done = await attempt(sink, asked, run);
+  const where = (): Sink => (away && !away.open() ? away.page : sink);
+  const routed: Sink = away
+    ? { clear: () => sink.clear(), show: (d, t, x) => (d ? sink : where()).show(d, t, x), fail: (e, a) => where().fail(e, a) }
+    : sink;
+  const done = await attempt(routed, asked, run);
   if (done) close();
   return done;
 }
@@ -74,33 +90,47 @@ export function failureText(e: unknown): string {
 }
 
 // failedAs is the banner of an action that failed on its way: the sentence
-// of what was asked ("Couldn't start the scan."), the server's or network's
-// words under details; without a sentence, those words.
+// of what was asked ("couldn’t start the scan"), and under details the
+// cause as a term of REASONS with the server's or network's own words; without
+// a sentence, those words.
 export function failedAs(asked: string | null, e: unknown): Problem {
   const said = failureText(e);
-  return asked ? { text: asked, details: said || null } : { text: said, details: null };
+  return asked ? { text: asked, details: null, facts: causeFacts(said) } : { text: said, details: null };
 }
 
-// reasonOf is why a read failed, by its cause, in the section Words' words:
-// no answer, the server's problem, a busy server, a request it didn't take.
-export function reasonOf(message: string): { reason: string; details: string; allowed: boolean } {
+// reasonOf is why a read or an action failed, by its cause: one term of
+// REASONS (no answer, the server's problem, a busy server, a request it
+// didn't take, not allowed, not found), and the server's own words for
+// details.
+export function reasonOf(message: string): { reason: Reason; details: string; allowed: boolean } {
   const http = /^katalog-manager (\d{3})$/.exec(message.trim());
   if (http) {
     const status = Number(http[1]);
     const details = `HTTP ${status}`;
-    if (status === 403) return { reason: '', details, allowed: false };
-    if (status === 408) return { reason: 'Can’t reach the server.', details, allowed: true };
-    if (status === 429) return { reason: 'The server is busy.', details, allowed: true };
-    if (status >= 500) return { reason: 'The server ran into a problem.', details, allowed: true };
-    return { reason: 'The server didn’t accept the request. Check for an app update.', details, allowed: true };
+    if (status === 403) return { reason: REASONS.notAllowed, details, allowed: false };
+    if (status === 404) return { reason: REASONS.notFound, details, allowed: true };
+    if (status === 408) return { reason: REASONS.unreachable, details, allowed: true };
+    if (status === 429) return { reason: REASONS.busy, details, allowed: true };
+    if (status >= 500) return { reason: REASONS.problem, details, allowed: true };
+    return { reason: REASONS.rejected, details, allowed: true };
   }
   if (/failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
-    return { reason: 'Can’t reach the server.', details: message, allowed: true };
+    return { reason: REASONS.unreachable, details: message, allowed: true };
   }
   if (/Cannot query field|Unknown (type|argument)/.test(message)) {
-    return { reason: 'The server didn’t accept the request. Check for an app update.', details: message, allowed: true };
+    return { reason: REASONS.rejected, details: message, allowed: true };
   }
-  return { reason: 'The server ran into a problem.', details: message, allowed: true };
+  return { reason: REASONS.problem, details: message, allowed: true };
+}
+
+// causeFacts is what stands under a failure's details, as names and values:
+// the cause (a term of REASONS) and the server's own words, if any.
+export function causeFacts(message: string): { name: string; value: string }[] {
+  const r = reasonOf(message);
+  return [
+    { name: FAILURE_FACTS.cause, value: r.reason },
+    ...(r.details.trim() ? [{ name: FAILURE_FACTS.details, value: r.details }] : []),
+  ];
 }
 
 // couldntLoad is the empty state of a view that couldn't load (what: "the
@@ -109,6 +139,6 @@ export function reasonOf(message: string): { reason: string; details: string; al
 export function couldntLoad(what: string, message: string): { title: string; reason: string; details: string } {
   const r = reasonOf(message);
   return r.allowed
-    ? { title: `couldn’t load ${what}`, reason: r.reason, details: r.details }
+    ? { title: couldnt('load', what), reason: r.reason, details: r.details }
     : { title: 'you don’t have access to this', reason: '', details: r.details };
 }

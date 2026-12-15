@@ -1,6 +1,6 @@
 // Pure helpers for a title's tracks and the language an admin sets for one:
 // no React, no DOM, so `npm test` runs them under node as they are.
-import { TRACK_WORDS } from './words.ts';
+import { NOT_A_CODE, TRACK_WORDS } from './words.ts';
 
 /** A track of a title's source, as katalog-manager's Item.tracks gives it:
  *  its kind and its ordinal, its place among the source's streams of that
@@ -105,7 +105,7 @@ export function languageToSet(choice: string, typed: string): { language: string
   if (choice === AS_THE_SOURCE) return { language: null };
   const code = (choice === ANOTHER_CODE ? typed : choice).trim().toLowerCase();
   if (!isLanguageCode(code)) {
-    return { error: 'a language is an ISO 639-2 code of three letters, such as eng, ger or zxx' };
+    return { error: NOT_A_CODE };
   }
   return { language: code };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
+import { FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, PERSON_GONE, REASONS, RETRIES_UNAVAILABLE, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
 
 test('a toast is one or two words, lower case, no dash and no sentence', () => {
   for (const w of Object.values(TOASTS)) {
@@ -8,6 +8,21 @@ test('a toast is one or two words, lower case, no dash and no sentence', () => {
     assert.doesNotMatch(w, / [—–-] |[.:]/, w);
   }
   assert.equal(Object.values(TOASTS).length, new Set(Object.values(TOASTS)).size);
+});
+
+test('a reason is one term of a fixed list: lower case, no sentence, each different', () => {
+  const terms = Object.values(REASONS);
+  assert.deepEqual(terms, ['server not reachable', 'server busy', 'server problem', 'rejected', 'not allowed', 'not found', 'server too old']);
+  for (const t of terms) assert.match(t, /^[a-z]+( [a-z]+){0,2}$/, t);
+  assert.equal(terms.length, new Set(terms).size);
+});
+
+test('the words of a banner that is not an action’s own are short, lower case and without a full stop', () => {
+  for (const w of [PARTLY_REENCODED, PARTLY_RETRIED, STALE_LIST, PERSON_GONE, NOT_A_CODE, RETRIES_UNAVAILABLE]) {
+    assert.match(w, /^[a-z’ -]+$/, w);
+    assert.doesNotMatch(w, /[.;:]| · /, w);
+  }
+  assert.deepEqual(Object.values(FAILURE_FACTS), ['cause', 'details', 'loaded']);
 });
 
 test('a banner says the action and the thing', () => {
