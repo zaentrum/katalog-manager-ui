@@ -272,7 +272,13 @@ test('opening a dialog clears the page’s banner as well as its own, in every v
 test('a view that is left reports its dialog’s failure above the views: the layout holds the sink and its banner', () => {
   const layout = read('KatalogLayout.tsx');
   assert.match(layout, /<AboveViews\.Provider value=\{above\.sink\}>\s*\{\/\*[^*]*\*\/\}\s*\{above\.banner\}\s*<Outlet \/>/);
+  // it goes at the next change of path, and a dismissed one gives the focus to the main region
+  assert.match(layout, /const above = useOutcome\(false, true\)/);
+  assert.match(layout, /aboveFollows\(shownAt\.current, loc\.pathname, aboveShown\);\s*shownAt\.current = r\.at;\s*if \(r\.clear\) clearAbove\(\);/);
+  assert.match(layout, /<main className="kat" id=\{CONTENT_ID\} tabIndex=\{-1\}>/);
   const hook = read('useOutcome.tsx');
+  assert.match(hook, /requestAnimationFrame\(\(\) => main\.focus\(\)\)/);
+  assert.match(hook, /const clear = useCallback\(\(\) => box\.clear\(dialog, above\)/);
   assert.match(hook, /useContext\(AboveViews\)/);
   assert.match(read('outcome.ts'), /return pageFor\(mounted\(\), page, above\)/);
   // the hook holds one DialogSend for the view's life, not one per render

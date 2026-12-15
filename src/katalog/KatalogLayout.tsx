@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppLayout, EmptyState, Heading, Icon, Spinner, Text } from '@nalet/design-system';
 import type { SideNavGroup } from '@nalet/design-system';
 import { Activity, Film, FolderSearch, Folders, Layers, ListChecks, Settings, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react';
@@ -8,6 +8,7 @@ import { BASE_NOSLASH, stripBase } from '../lib/basepath';
 import { useGql } from '../lib/gql';
 import { CONTENT_ID } from '../lib/portal';
 import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
+import { aboveFollows } from './outcome';
 import { AboveViews, useOutcome } from './useOutcome';
 import './katalog.css';
 
@@ -95,7 +96,16 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   const [thing, setThing] = useState<string | null>(null);
   const setThingStable = useCallback((name: string | null) => setThing(name), []);
   // the outcome that lives above the views: a failure whose view was left
-  const above = useOutcome();
+  const above = useOutcome(false, true);
+  // it stands on the path the admin is on when it shows, and goes at the next change of path
+  const shownAt = useRef<string | null>(null);
+  const aboveShown = above.banner !== null;
+  const clearAbove = above.clear;
+  useEffect(() => {
+    const r = aboveFollows(shownAt.current, loc.pathname, aboveShown);
+    shownAt.current = r.at;
+    if (r.clear) clearAbove();
+  }, [aboveShown, loc.pathname, clearAbove]);
 
   useEffect(() => {
     document.title = windowTitle(app, at?.inside ? thing : at?.view.name);
@@ -126,7 +136,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
         nav(stripBase(new URL(href, window.location.origin).pathname));
       }}
     >
-      <main className="kat" id={CONTENT_ID}>
+      <main className="kat" id={CONTENT_ID} tabIndex={-1}>
         {/* a page about one thing starts with its way back, its own
             heading under it: the app's heading is its views' */}
         {!at?.inside && (

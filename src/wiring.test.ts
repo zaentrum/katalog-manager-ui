@@ -80,7 +80,7 @@ test('the top bar skips to the layout’s content, which is the one skip link, f
   assert.match(app, /message: searchMessage\(answer\)/);
   assert.match(layout, /<AppLayout[\s\S]*skipLink=\{false\}/);
   // both the layout's content and the page for non-administrators carry the target's id
-  assert.match(layout, /<main className="kat" id=\{CONTENT_ID\}>/);
+  assert.match(layout, /<main className="kat" id=\{CONTENT_ID\} tabIndex=\{-1\}>/);
   assert.match(app, /<main className="sh__denied" id=\{CONTENT_ID\}>/);
 });
 

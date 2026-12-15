@@ -215,7 +215,15 @@ export class DialogSend {
         this.changed();
       }
     });
+    // a send that was done takes away a failure still shown above the views
+    if (r.sent && r.value) above?.clear();
     return r.sent ? r.value : false;
+  }
+
+  // opening a dialog, or clearing it: its own banner, and the one above the views
+  clear(dialog: Sink, above: Sink | null): void {
+    dialog.clear();
+    above?.clear();
   }
 
   // a delete's send: once it was done the dialog closes and, with the answer
@@ -247,6 +255,16 @@ export class DialogSend {
       },
     );
   }
+}
+
+// aboveFollows is how long the banner above the views stands: it shows on the
+// path the admin is on when it first appears, and goes at the next change of
+// path. at is where it first showed (null: none shown); returns the new at
+// and whether to clear it now.
+export function aboveFollows(at: string | null, path: string, shown: boolean): { at: string | null; clear: boolean } {
+  if (!shown) return { at: null, clear: false };
+  if (at === null) return { at: path, clear: false };
+  return at === path ? { at, clear: false } : { at: null, clear: true };
 }
 
 // failureText is the words of an action that failed on its way: what the

@@ -15,7 +15,7 @@ export const AboveViews = createContext<Sink | null>(null);
 // failure shows inside it, and takes the focus: the button that sent it is
 // disabled while it sends, and the focus would otherwise fall out of the
 // dialog to the page.
-export function useOutcome(inDialog = false): {
+export function useOutcome(inDialog = false, focusMain = false): {
   // done: the toast with text; not done: the banner with text
   show: (done: boolean, text: string, details?: string | null) => void;
   // an action that failed on its way: the banner, asked's sentence first
@@ -58,16 +58,21 @@ export function useOutcome(inDialog = false): {
   );
   // a banner of a dialog, dismissed: the focus goes to the dialog's first
   // field, else the dialog itself, not to the page behind it
+  // (focusMain: a banner above the views, dismissed: the focus goes to the
+  // main region, not to the body once the button is gone)
   const dismiss = useCallback(() => {
     const dialog = inDialog ? holder.current?.closest<HTMLElement>('[role="dialog"]') : null;
+    const main = focusMain ? holder.current?.closest<HTMLElement>('main') : null;
     clear();
     if (dialog) {
       requestAnimationFrame(() => {
         const field = dialog.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
         (field ?? dialog).focus();
       });
+    } else if (main) {
+      requestAnimationFrame(() => main.focus());
     }
-  }, [inDialog, clear]);
+  }, [inDialog, focusMain, clear]);
   const banner = problem ? (
     <div ref={holder} tabIndex={-1} className="kat__banner-holder">
       <Banner
@@ -132,5 +137,7 @@ export function useDialog(open: boolean, page: Sink): {
     ) => box.sendDelete(dialog, page, above, asked, title, what, run, after),
     [box, dialog, page, above],
   );
-  return { busy, banner: out.banner, clear: out.clear, send, sendDelete };
+  // opening a dialog or clearing it also takes away a failure shown above the views
+  const clear = useCallback(() => box.clear(dialog, above), [box, dialog, above]);
+  return { busy, banner: out.banner, clear, send, sendDelete };
 }

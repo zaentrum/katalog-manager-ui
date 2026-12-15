@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DialogSend, Gate, type Sink } from './outcome.ts';
+import { DialogSend, Gate, aboveFollows, type Sink } from './outcome.ts';
 import type { DeleteResult } from './deletion.ts';
 
 // DialogSend is what useDialog holds: these tests drive it as the hook does.
@@ -145,6 +145,36 @@ test('a done send closes the dialog and its answer is a toast, wherever the dial
   // a send that is not done leaves the dialog open
   assert.equal(await box.send(dialog, page, above, 'couldn’t save', async () => ({ done: false, text: '' }), () => closed++), false);
   assert.equal(closed, 1);
+});
+
+test('a failure shown above the views goes when the same action later succeeds or its dialog is cleared, and not for a failure or a refused send', async () => {
+  const box = new DialogSend(false);
+  const [dialog, page, above] = [sink(), sink(), sink()];
+  const boom = async () => {
+    throw new Error('katalog-manager 502');
+  };
+  await box.send(dialog, page, above, 'couldn’t retry', boom, () => {});
+  assert.equal(above.log.includes('clear'), false, 'a failure leaves what is above alone');
+  const slow = pending({ n: 0 });
+  const sending = box.send(dialog, page, above, 'couldn’t retry', slow.run, () => {});
+  await box.send(dialog, page, above, 'couldn’t retry', async () => ({ done: true, text: 'x' }), () => {});
+  assert.equal(above.log.includes('clear'), false, 'a refused send leaves it alone');
+  slow.end();
+  assert.equal(await sending, true);
+  assert.deepEqual(above.log, ['clear']);
+  // clearing the dialog (every open handler does) takes it away too; with nothing above, only the dialog's own
+  above.log.length = 0;
+  box.clear(dialog, above);
+  assert.deepEqual(above.log, ['clear']);
+  assert.doesNotThrow(() => box.clear(dialog, null));
+});
+
+test('the banner above the views shows on the path it first appeared on and goes at the next change of path', () => {
+  assert.deepEqual(aboveFollows(null, '/a', false), { at: null, clear: false });
+  assert.deepEqual(aboveFollows(null, '/b', true), { at: '/b', clear: false }, 'it appears: stays where it showed');
+  assert.deepEqual(aboveFollows('/b', '/b', true), { at: '/b', clear: false }, 'rendered again on the same path');
+  assert.deepEqual(aboveFollows('/b', '/c', true), { at: null, clear: true }, 'the admin moved on');
+  assert.deepEqual(aboveFollows('/b', '/b', false), { at: null, clear: false }, 'dismissed: nothing to follow');
 });
 
 const result: DeleteResult = { deleted: true, itemsRemoved: 2, filesRemoved: 1, packagesRemoved: 0, errors: ['one'] };
