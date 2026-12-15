@@ -1,6 +1,25 @@
 // The text of a request's GraphQL errors, as the console shows it: no React,
 // so `npm test` runs it under node as it is.
 
+/** What an error's message starts with where the `fetch` call itself rejected
+ *  (a TypeError): the request got no answer, whatever the browser called it.
+ *  The message travels as text through the console, so the mark is in it;
+ *  reasonOf reads it and shows the browser's own words under details. */
+export const NO_ANSWER = 'no answer: ';
+
+/** reaching is the one place a failed request is marked as having no answer:
+ *  wrap the promise `fetch` returns, and only it. A TypeError rejected by the
+ *  call is the network's, whatever its message; one raised later (reading the
+ *  answer) or in the console's own code is not marked. */
+export async function reaching<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error(NO_ANSWER + e.message);
+    throw e;
+  }
+}
+
 /** How many of a request's messages the console shows. */
 export const SHOWN_ERRORS = 3;
 

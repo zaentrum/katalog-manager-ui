@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DialogSend, Gate, aboveFollows, type Sink } from './outcome.ts';
+import { DialogSend, Gate, SendGates, aboveFollows, goesToList, type Sink } from './outcome.ts';
 import type { DeleteResult } from './deletion.ts';
 
 // DialogSend is what useDialog holds: these tests drive it as the hook does.
@@ -195,6 +195,7 @@ test('a delete that was done closes the dialog and goes to the list with what wa
   const calls: string[] = [];
   const after = {
     close: () => calls.push('close'),
+    stillHere: () => true,
     toList: (state: { deleted: { title: string; summary: string; errors: string[] } }) => calls.push(`list ${state.deleted.title} | ${state.deleted.summary} | ${state.deleted.errors.join(',')}`),
   };
   assert.equal(await box.sendDelete(sink(), sink(), null, 'couldn’t delete the title', 'Sample title', { files: true, packages: false }, async () => result, after), true);
@@ -210,4 +211,62 @@ test('a delete that was done closes the dialog and goes to the list with what wa
   assert.deepEqual(calls, []);
   slow.end();
   await one;
+});
+
+test('the gate is kept by what is sent: a second DialogSend of the same key is refused while the first sends, another key is not, and the key frees itself', async () => {
+  const gates = new SendGates();
+  const requests = { n: 0 };
+  const [first, second, other] = [new DialogSend(true, 'identify m1', gates), new DialogSend(true, 'identify m1', gates), new DialogSend(true, 'identify m2', gates)];
+  const slow = pending(requests);
+  const sending = first.send(sink(), sink(), null, 'x', slow.run, () => {});
+  assert.equal(second.busy, true, 'the view entered again sees the send');
+  assert.equal(other.busy, false);
+  assert.equal(await second.send(sink(), sink(), null, 'x', pending(requests).run, () => {}), false);
+  const otherSlow = pending(requests);
+  const otherSending = other.send(sink(), sink(), null, 'x', otherSlow.run, () => {});
+  assert.equal(requests.n, 2);
+  slow.end();
+  otherSlow.end();
+  await sending;
+  await otherSending;
+  assert.equal(second.busy, false);
+  const again = pending(requests);
+  const next = second.send(sink(), sink(), null, 'x', again.run, () => {});
+  again.end();
+  assert.equal(await next, true);
+  assert.equal(requests.n, 3);
+});
+
+test('a delete takes the admin to the list only where the admin is still on that title’s page; elsewhere its outcome shows where the admin is', async () => {
+  assert.equal(goesToList('/katalog/item/m1', '/katalog/item/m1'), true);
+  assert.equal(goesToList('/katalog/item/m1', '/katalog/scans'), false);
+  assert.equal(goesToList('/katalog/item/m1', '/katalog/item/m2'), false);
+  const box = new DialogSend(true, 'delete m1', new SendGates());
+  const calls: string[] = [];
+  const mk = (here: boolean) => ({
+    close: () => calls.push('close'),
+    stillHere: () => here,
+    toList: () => calls.push('list'),
+  });
+  const [dialog, page, above] = [sink(), sink(), sink()];
+  // left the title's page and the view with it: it shows above the views, nothing navigates
+  box.leave();
+  assert.equal(await box.sendDelete(dialog, page, above, 'x', 'Sample title', { files: false, packages: false }, async () => ({ ...result, errors: [] }), mk(false)), true);
+  assert.deepEqual(calls, ['close']);
+  assert.deepEqual(above.log, ['show true deleted “Sample title” -']);
+  assert.deepEqual(page.log, []);
+  // the view is still there (a dialog left only): the page shows it; errors make it a warning
+  calls.length = 0;
+  box.enter();
+  const [dialog2, page2, above2] = [sink(), sink(), sink()];
+  await box.sendDelete(dialog2, page2, above2, 'x', 'Sample title', { files: false, packages: false }, async () => result, mk(false));
+  assert.deepEqual(calls, ['close']);
+  assert.deepEqual(page2.log, ['partly deleted “Sample title”']);
+  assert.deepEqual(above2.log, []);
+  // still on the page: it navigates and shows nothing of its own
+  calls.length = 0;
+  const [dialog3, page3, above3] = [sink(), sink(), sink()];
+  await box.sendDelete(dialog3, page3, above3, 'x', 'Sample title', { files: false, packages: false }, async () => result, mk(true));
+  assert.deepEqual(calls, ['close', 'list']);
+  assert.deepEqual(page3.log, []);
 });

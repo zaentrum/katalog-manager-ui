@@ -24,6 +24,7 @@ import { useMediaQuery } from '../lib/useMediaQuery';
 import { Download, FileVideo, RefreshCw } from 'lucide-react';
 import { KATALOG_BASE, useGql } from '../lib/gql';
 import { useQuery } from '../lib/useQuery';
+import { reaching } from '../lib/errors';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { fmtTime } from './status';
 import { catalogItemHref } from './processing';
@@ -292,7 +293,7 @@ function useDownload() {
   token.current = auth.user?.access_token;
   return useCallback(async (url: string, fallback: string) => {
     const bearer = token.current;
-    const res = await fetch(url, { headers: bearer ? { Authorization: `Bearer ${bearer}` } : {} });
+    const res = await reaching(fetch(url, { headers: bearer ? { Authorization: `Bearer ${bearer}` } : {} }));
     if (!res.ok) throw new Error(`katalog-manager ${res.status}`);
     const href = URL.createObjectURL(await res.blob());
     const a = document.createElement('a');
@@ -354,7 +355,7 @@ export function RulesView() {
   );
   // the queue dialog's send: its busy flag and failure are the page's, so a
   // dialog left and opened again shows the send under way
-  const dialog = useDialog(!!processing, pageSink);
+  const dialog = useDialog(!!processing, pageSink, `queue ${processing?.fingerprint ?? ''}`);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
   // every match refused, as it changed since the confirm: once the list is

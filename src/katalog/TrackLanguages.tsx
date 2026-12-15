@@ -39,7 +39,7 @@ export function TrackLanguages({ itemId, page }: { itemId: string; page: Sink })
   const [editing, setEditing] = useState<Track | null>(null);
   // the dialog's send is the view's: a dialog left and opened again shows it
   // under way; once left, a failure is the page's banner
-  const dialog = useDialog(!!editing, page);
+  const dialog = useDialog(!!editing, page, `track language ${itemId} ${editing?.kind ?? ''} ${editing?.ordinal ?? ''}`);
 
   async function save(track: Track, language: string | null) {
     await dialog.send(

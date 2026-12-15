@@ -35,6 +35,7 @@ import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, type DeleteResult } from './deletion';
 import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
+import { goesToList } from './outcome';
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading } from './States';
@@ -184,10 +185,12 @@ function ItemPage({ id }: { id: string }) {
   // second time; its failure in the dialog while it is open, the page's once
   // it was left. Save and unlock are one dialog's, so they share one hook and
   // each blocks the other.
-  const identifyDialog = useDialog(identifyOpen, outcome.sink);
-  const editDialog = useDialog(editOpen, outcome.sink);
-  const deleteDialog = useDialog(delOpen, outcome.sink);
-  const reencodeDialog = useDialog(reOpen, outcome.sink);
+  // The gate of each is named by its action and this title, and outlives the
+  // view: leaving the page and coming back meets the send still under way.
+  const identifyDialog = useDialog(identifyOpen, outcome.sink, `identify ${id}`);
+  const editDialog = useDialog(editOpen, outcome.sink, `edit ${id}`);
+  const deleteDialog = useDialog(delOpen, outcome.sink, `delete ${id}`);
+  const reencodeDialog = useDialog(reOpen, outcome.sink, `re-encode ${id}`);
   // which of the edit dialog's two buttons is sending (its loading state)
   const [editing, setEditing] = useState<'save' | 'unlock' | null>(null);
 
@@ -282,6 +285,9 @@ function ItemPage({ id }: { id: string }) {
     if (!item) return;
     const asked = { files: delFiles, packages: delPackages };
     if (deletesFromDisk(asked) && !confirmsTitle(delTyped, item.title)) return;
+    // the page the delete is sent from: it takes the admin to the list only
+    // where the admin is still on it when the answer comes
+    const startedOn = window.location.pathname;
     await deleteDialog.sendDelete(
       couldnt('delete', THE_TITLE),
       item.title,
@@ -293,7 +299,11 @@ function ItemPage({ id }: { id: string }) {
         );
         return d.deleteItem;
       },
-      { close: () => setDelOpen(false), toList: (state) => nav('/', { replace: true, state }) },
+      {
+        close: () => setDelOpen(false),
+        toList: (state) => nav('/', { replace: true, state }),
+        stillHere: () => goesToList(startedOn, window.location.pathname),
+      },
     );
   }
 

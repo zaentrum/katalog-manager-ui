@@ -207,7 +207,7 @@ test('a retry of every failed step goes through the dialog hook, its answer chos
   assert.match(body, /return retryAllAnswer\(d\.retryFailed\)/);
   assert.match(body, /\(\) => setConfirmAll\(false\)/);
   // a send of the view is its own: the busy flag and the open flag are the view's
-  assert.match(read('ProcessingView.tsx'), /useDialog\(confirmAll, outcome\.sink\)/);
+  assert.match(read('ProcessingView.tsx'), /useDialog\(confirmAll, outcome\.sink, 'retry all'\)/);
 });
 
 test('the queue dialog stays open where nothing was queued, with the reason in it', () => {
@@ -253,7 +253,7 @@ test('the key dialog sends through its own hook, as the setting’s dialogs thro
   assert.doesNotMatch(edit, /secretDialog|askDialog/);
   assert.match(bodyOf(settings, /async function act\(/), /askDialog\.send\(/);
   // each dialog is opened with its own hook's open flag
-  assert.match(settings, /const secretDialog = useDialog\(!!settingSecret, page\.sink\)/);
+  assert.match(settings, /const secretDialog = useDialog\(!!settingSecret, page\.sink, `set key/);
 });
 
 test('opening a dialog clears the page’s banner as well as its own, in every view', () => {
@@ -281,9 +281,6 @@ test('a view that is left reports its dialog’s failure above the views: the la
   assert.match(hook, /const clear = useCallback\(\(\) => box\.clear\(dialog, above\)/);
   assert.match(hook, /useContext\(AboveViews\)/);
   assert.match(read('outcome.ts'), /return pageFor\(mounted\(\), page, above\)/);
-  // the hook holds one DialogSend for the view's life, not one per render
-  assert.equal((hook.match(/new DialogSend\(/g) ?? []).length, 1);
-  assert.match(hook, /const \[box\] = useState\(\(\) => new DialogSend\(open\)\)/);
 });
 
 test('every dialog sends through the hook of its view, which gives the failure to the page once the dialog was left', () => {
@@ -302,7 +299,7 @@ test('every dialog sends through the hook of its view, which gives the failure t
   assert.match(hook, /if \(inDialog && problem\) holder\.current\?\.focus\(\)/);
   // the hook owns the busy flag and refuses a second send
   assert.match(hook, /box\.send\(/);
-  assert.match(hook, /useSyncExternalStore\(box\.subscribe, \(\) => box\.busy\)/);
+  assert.match(hook, /useSyncExternalStore\(box\.subscribe, \(\) => box\.busy, \(\) => box\.busy\)/);
   assert.match(read('outcome.ts'), /return r\.sent \? r\.value : false/);
 });
 

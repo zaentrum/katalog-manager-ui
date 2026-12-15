@@ -101,7 +101,7 @@ export function useOutcome(inDialog = false, focusMain = false): {
 // and cannot send a second time; and its outcome, which is the dialog's
 // while it is open (open: the view's own flag) and the page's (page: a
 // failure is its banner, a success a toast) once it has been left.
-export function useDialog(open: boolean, page: Sink): {
+export function useDialog(open: boolean, page: Sink, key: string): {
   busy: boolean;
   banner: ReactNode;
   clear: () => void;
@@ -115,21 +115,24 @@ export function useDialog(open: boolean, page: Sink): {
     title: string,
     what: DeleteFiles,
     run: () => Promise<DeleteResult>,
-    after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void },
+    after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void; stillHere: () => boolean },
   ) => Promise<boolean>;
 } {
   const out = useOutcome(true);
   const above = useContext(AboveViews);
   // what needs no React is DialogSend's (outcome.ts): this holds one for as
-  // long as the view lives and mirrors its busy flag
-  const [box] = useState(() => new DialogSend(open));
+  // long as the view lives; the gate is not its own but the console's, by
+  // key (the action and its target), so it outlives the view, and this
+  // mirrors its busy flag
+  const [box] = useState(() => new DialogSend(open, key));
   box.setOpen(open);
+  box.setKey(key);
   // a view that is gone (a tab left) has no dialog open either
   useEffect(() => {
     box.enter();
     return () => box.leave();
   }, [box]);
-  const busy = useSyncExternalStore(box.subscribe, () => box.busy);
+  const busy = useSyncExternalStore(box.subscribe, () => box.busy, () => box.busy);
   const dialog = out.sink;
   const send = useCallback(
     (asked: string, run: () => Promise<Answer>, close: () => void) => box.send(dialog, page, above, asked, run, close),
@@ -141,7 +144,7 @@ export function useDialog(open: boolean, page: Sink): {
       title: string,
       what: DeleteFiles,
       run: () => Promise<DeleteResult>,
-      after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void },
+      after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void; stillHere: () => boolean },
     ) => box.sendDelete(dialog, page, above, asked, title, what, run, after),
     [box, dialog, page, above],
   );

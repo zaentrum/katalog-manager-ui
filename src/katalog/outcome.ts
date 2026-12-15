@@ -5,8 +5,9 @@
 // dismissed; a view that couldn't load says so in the design system's empty
 // state, with the reason by its cause. Pure, so npm test runs it under node.
 
+import { NO_ANSWER } from '../lib/errors.ts';
 import { deletionNotice, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion.ts';
-import { FAILURE_FACTS, REASONS, couldnt, type Answer, type Reason } from './words.ts';
+import { FAILURE_FACTS, REASONS, TOASTS, couldnt, type Answer, type Reason } from './words.ts';
 
 export interface Problem {
   // a few fixed words: what could not be done
@@ -104,6 +105,50 @@ export class Gate {
   }
 }
 
+// SendGates holds the sends under way, by what is sent (the action and its
+// target, as a key): it lives above the views, so a view left and entered
+// again meets the gate of the send its first visit started, and a key frees
+// itself when its send ends.
+export class SendGates {
+  private readonly held = new Set<string>();
+  private readonly listeners = new Set<() => void>();
+
+  busy(key: string): boolean {
+    return this.held.has(key);
+  }
+
+  // for useSyncExternalStore: called when any key is taken or freed
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  // run through the gate of key: sent is false, and run never called, where
+  // a send of that key is under way
+  async through<T>(key: string, run: () => Promise<T>): Promise<{ sent: false } | { sent: true; value: T }> {
+    if (this.held.has(key)) return { sent: false };
+    this.held.add(key);
+    this.listeners.forEach((l) => l());
+    try {
+      return { sent: true, value: await run() };
+    } finally {
+      this.held.delete(key);
+      this.listeners.forEach((l) => l());
+    }
+  }
+}
+
+// the console's gates: one set for every view
+export const sendGates = new SendGates();
+
+// goesToList is whether a finished delete takes the admin to the list: only
+// where the admin is still on the page the delete was sent from.
+export function goesToList(startedOn: string, now: string): boolean {
+  return startedOn === now;
+}
+
 // submit runs a dialog's send with attempt, and calls close only where it was
 // done: a failed send leaves the dialog open, every field as typed, and its
 // banner is the dialog's own (or the page's, where the dialog was left
@@ -144,19 +189,27 @@ export async function submit(
 // whether the view is still there) and where an outcome goes. The hook
 // (useDialog) holds one and mirrors its busy flag.
 export class DialogSend {
-  private readonly gate = new Gate();
+  private static made = 0;
   private isOpen: boolean;
   private isMounted = true;
-  private working = false;
-  private readonly listeners = new Set<() => void>();
+  private key: string;
+  private readonly gates: SendGates;
 
-  constructor(open = false) {
+  // key: what this dialog sends (its action and target), the gate's name in
+  // gates; none: a key of its own
+  constructor(open = false, key: string = `send ${++DialogSend.made}`, gates: SendGates = sendGates) {
     this.isOpen = open;
+    this.key = key;
+    this.gates = gates;
   }
 
-  // true while a send is under way
+  // true while a send of this key is under way, from this view or an earlier visit
   get busy(): boolean {
-    return this.working;
+    return this.gates.busy(this.key);
+  }
+
+  setKey(key: string): void {
+    this.key = key;
   }
 
   // the dialog's own open flag, as the view has it now
@@ -173,15 +226,7 @@ export class DialogSend {
   }
 
   // for useSyncExternalStore: called when busy changes
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-  private changed(): void {
-    this.listeners.forEach((l) => l());
-  }
+  subscribe = (listener: () => void): (() => void) => this.gates.subscribe(listener);
 
   // where a left dialog reports, read when the answer comes: its view's page,
   // or above the views once the view is gone too
@@ -205,16 +250,7 @@ export class DialogSend {
     run: () => Promise<Answer>,
     close: () => void,
   ): Promise<boolean> {
-    const r = await this.gate.through(async () => {
-      this.working = true;
-      this.changed();
-      try {
-        return await submit(dialog, asked, run, close, this.away(page, above));
-      } finally {
-        this.working = false;
-        this.changed();
-      }
-    });
+    const r = await this.gates.through(this.key, () => submit(dialog, asked, run, close, this.away(page, above)));
     return r.sent ? r.value : false;
   }
 
@@ -234,7 +270,7 @@ export class DialogSend {
     title: string,
     what: DeleteFiles,
     run: () => Promise<DeleteResult>,
-    after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void },
+    after: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void; stillHere: () => boolean },
   ): Promise<boolean> {
     let result: DeleteResult | null = null;
     return this.send(
@@ -249,7 +285,17 @@ export class DialogSend {
       },
       () => {
         after.close();
-        if (result) after.toList({ deleted: deletionNotice(title, what, result) });
+        if (!result) return;
+        const notice = deletionNotice(title, what, result);
+        if (after.stillHere()) {
+          after.toList({ deleted: notice });
+          return;
+        }
+        // the admin is elsewhere: the outcome shows there, not the list
+        const where = pageFor(this.isMounted, page, above);
+        const text = `${TOASTS.deleted} “${notice.title}”`;
+        if (notice.errors.length && where.partly) where.partly(text, notice.errors.map((e) => ({ name: 'error', value: e })));
+        else where.show(!notice.errors.length, text, notice.errors.join('; ') || null);
       },
     );
   }
@@ -277,7 +323,8 @@ export function failureText(e: unknown): string {
 // a sentence, those words.
 export function failedAs(asked: string | null, e: unknown): Problem {
   const said = failureText(e);
-  return asked ? { text: asked, details: null, facts: causeFacts(said) } : { text: said, details: null };
+  if (asked) return { text: asked, details: null, facts: causeFacts(said) };
+  return { text: said.startsWith(NO_ANSWER) ? said.slice(NO_ANSWER.length) : said, details: null };
 }
 
 /** True when katalog-manager does not know the report: an older one answers
@@ -291,6 +338,10 @@ export function notCheckedHere(error: string | null | undefined): boolean {
   );
 }
 
+// what the browsers say for a request that got no answer, for a message that
+// was not marked at the fetch call (a test per word: outcome.test.ts)
+export const KNOWN_NETWORK_WORDS = /failed to fetch|networkerror|load failed|network request failed/i;
+
 // reasonOf is why a read or an action failed, by its cause: one term of
 // REASONS (no answer, the server's problem, a busy server, a request it
 // didn't take, not allowed, not found, a server that doesn't know the
@@ -298,9 +349,13 @@ export function notCheckedHere(error: string | null | undefined): boolean {
 // classifier of every read and action; it takes the error or its message.
 export function reasonOf(from: unknown): { reason: Reason; details: string; allowed: boolean } {
   const message = typeof from === 'string' ? from : failureText(from);
-  // the message decides, never the error's class: a fetch that got no answer
-  // says so in its message (below), and any other TypeError (a null read) is
-  // the same problem whether it comes as an error or as its message
+  // The rule for "server not reachable", in this one place: a request the
+  // fetch call itself rejected (marked there, lib/errors reaching), whatever
+  // the browser's words; or, for a message that did not come through that
+  // call, one of the browsers' known words for it. Any other TypeError (a null
+  // read, the answer's body) is the same problem whether it comes as an error
+  // or as its message.
+  if (message.startsWith(NO_ANSWER)) return { reason: REASONS.unreachable, details: message.slice(NO_ANSWER.length), allowed: true };
   if (notCheckedHere(message)) return { reason: REASONS.tooOld, details: `katalog-manager: ${message}`, allowed: true };
   const http = /^katalog-manager (\d{3})$/.exec(message.trim());
   if (http) {
@@ -313,7 +368,7 @@ export function reasonOf(from: unknown): { reason: Reason; details: string; allo
     if (status >= 500) return { reason: REASONS.problem, details, allowed: true };
     return { reason: REASONS.rejected, details, allowed: true };
   }
-  if (/failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+  if (KNOWN_NETWORK_WORDS.test(message)) {
     return { reason: REASONS.unreachable, details: message, allowed: true };
   }
   if (/Cannot query field|Unknown (type|argument)/.test(message)) {

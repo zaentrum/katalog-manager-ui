@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Gate, attempt, causeFacts, couldntLoad, failedAs, pageFor, reasonOf, shownOf, sinkFor, submit, type Sink } from './outcome.ts';
+import { Gate, attempt, causeFacts, couldntLoad, failedAs, failureText, pageFor, reasonOf, shownOf, sinkFor, submit, type Sink } from './outcome.ts';
 import { loadFailure, staleFacts } from './compliance.ts';
+import { reaching } from '../lib/errors.ts';
 import { REASONS } from './words.ts';
 
 test('what an action did is a toast; what it couldn’t do a banner', () => {
@@ -207,6 +208,32 @@ test('one input, one cause: the error and its message are classified alike in ev
   // the TypeError that is no fetch is a server's problem, as its message was
   assert.equal(reasonOf(new TypeError('x')).reason, REASONS.problem);
   assert.equal(reasonOf(new TypeError('Failed to fetch')).reason, REASONS.unreachable);
+});
+
+test('the rule for "server not reachable": one mark where fetch is called, and each known word of the browsers', async () => {
+  // each known message, as an error and as text: unchanged
+  for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed', 'Network request failed']) {
+    assert.equal(reasonOf(new TypeError(m)).reason, REASONS.unreachable, m);
+    assert.equal(reasonOf(m).reason, REASONS.unreachable, m);
+    assert.equal(reasonOf(m).details, m, m);
+  }
+  // a TypeError the fetch call rejects with, whatever its message, is no answer
+  const rejected = await reaching(Promise.reject(new TypeError('something no browser says yet'))).catch((e) => e);
+  assert.equal(reasonOf(rejected).reason, REASONS.unreachable);
+  assert.equal(reasonOf(rejected).details, 'something no browser says yet', 'the browser’s words stay under details');
+  // the mark survives as text, as the console passes it on
+  assert.equal(reasonOf(failureText(rejected)).reason, REASONS.unreachable);
+  assert.equal(causeFacts(failureText(rejected))[0].value, REASONS.unreachable);
+  assert.equal(failedAs(null, rejected).text, 'something no browser says yet');
+  // an error that is not a TypeError passes through as it was
+  const other = new Error('katalog-manager 502');
+  assert.equal(await reaching(Promise.reject(other)).catch((e) => e), other);
+  // a TypeError raised anywhere else (the answer's body, the console's own code) stays a server problem
+  assert.equal(reasonOf(new TypeError('Cannot read properties of null')).reason, REASONS.problem);
+  assert.equal(reasonOf(new TypeError('something no browser says yet')).reason, REASONS.problem);
+  assert.equal(reasonOf('something no browser says yet').reason, REASONS.problem);
+  // an answer is passed through
+  assert.equal(await reaching(Promise.resolve(7)), 7);
 });
 
 test('where a dialog’s failure is shown: in the dialog while it is open, on the page once it has been left', () => {

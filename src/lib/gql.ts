@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useAuth } from 'react-oidc-context';
-import { errorText } from './errors';
+import { errorText, reaching } from './errors';
 
 // GraphQL endpoint of the katalog-manager service. Behind the demo's path-routing
 // the service is published under /api/manage, and the Go service also mounts the
@@ -31,15 +31,17 @@ export function useGql() {
   const token = auth.user?.access_token;
   return useCallback(
     async function gql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
-      const res = await fetch(KATALOG_GQL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ query, variables: variables ?? {} }),
-      });
+      const res = await reaching(
+        fetch(KATALOG_GQL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ query, variables: variables ?? {} }),
+        }),
+      );
       if (!res.ok && res.status !== 200) {
         throw new Error(`katalog-manager ${res.status}`);
       }
