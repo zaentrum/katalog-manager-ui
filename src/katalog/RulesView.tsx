@@ -401,8 +401,8 @@ export function RulesView() {
   // rows read again: ticked rows as they are now
   useEffect(() => {
     // a ticked title the whole list no longer holds, that no filter hides,
-    // is gone from the selection (wholeList: no page left, no check running,
-    // no rule unchecked); the filter is the one the rows were read with
+    // is gone from the selection (wholeList: no page left, no check running;
+    // a rule the server does not judge does not matter); the filter is the one the rows were read with
     dispatch({ type: 'loaded', rows, filter: readWith ?? undefined, complete: wholeList(report) });
     if (reoffer.current) {
       reoffer.current = false;

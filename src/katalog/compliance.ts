@@ -480,11 +480,13 @@ export function readFailed(prev: ReportRead, error: unknown): ReportRead {
   return { ...prev, error };
 }
 
-/** True where a read is the whole list: no next page, the report is not
- *  being checked, and no rule is unchecked. Only then may a title the read
- *  lacks be taken to have left the list. */
-export function wholeList(r: Pick<ComplianceReport, 'nextCursor' | 'evaluating' | 'notEvaluated'> | null): boolean {
-  return !!r && !r.nextCursor && !r.evaluating && r.notEvaluated.length === 0;
+/** True where a read is the whole list: a report, no next page, and not being
+ *  checked. Only then may a title the read lacks be taken to have left the
+ *  list. `notEvaluated` is not looked at: a rule the server does not judge
+ *  (its lines include standing notes, such as a worker that makes no surround
+ *  track) is no sign of a list that is still being read, and would never go. */
+export function wholeList(r: Pick<ComplianceReport, 'nextCursor' | 'evaluating'> | null): boolean {
+  return !!r && !r.nextCursor && !r.evaluating;
 }
 
 // ---- the re-encode queue

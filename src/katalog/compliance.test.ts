@@ -557,12 +557,13 @@ test('"process again" names only the titles still selected: a dropped title is n
   assert.match(view, /filter: readWith \?\? undefined/);
 });
 
-test('a read is the whole list only with no next page, no check running and no rule unchecked: each alone stops a drop', () => {
+test('a read is the whole list only with no next page and no check running; a rule the server does not judge does not stop a drop', () => {
   const whole = { nextCursor: null, evaluating: false, notEvaluated: [] as string[] };
   assert.equal(wholeList(whole), true);
   assert.equal(wholeList({ ...whole, nextCursor: 'c2' }), false);
   assert.equal(wholeList({ ...whole, evaluating: true }), false);
-  assert.equal(wholeList({ ...whole, notEvaluated: ['VIDEO_NOT_HEVC'] }), false);
+  const noted = { ...whole, notEvaluated: ['VIDEO_NOT_HEVC'] };
+  assert.equal(wholeList(noted), true);
   assert.equal(wholeList(null), false);
   // as the selection reads it: a title the read lacks stays unless the read is whole
   const s = run({ type: 'page', on: true, rows: page });
@@ -571,7 +572,7 @@ test('a read is the whole list only with no next page, no check running and no r
   assert.deepEqual(after(whole), ['a', 'c']);
   assert.deepEqual(after({ ...whole, nextCursor: 'c2' }), ['a', 'b', 'c']);
   assert.deepEqual(after({ ...whole, evaluating: true }), ['a', 'b', 'c']);
-  assert.deepEqual(after({ ...whole, notEvaluated: ['VIDEO_NOT_HEVC'] }), ['a', 'b', 'c']);
+  assert.deepEqual(after(noted), ['a', 'c']);
 });
 
 test('a read that fails keeps the rows, the report, the filter they were read with and so the selection; one that answers replaces them with their filter', () => {
