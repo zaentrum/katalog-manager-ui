@@ -560,7 +560,11 @@ export function queueFacts(q: ComplianceQueueCounts): { name: string; count: str
 /** The titles ticked: rows, kept as they were when ticked (a filter may hide
  *  them since), or every title that matches the filter whose key it holds,
  *  the rows not loaded too. */
-export type Selection = { mode: 'rows'; rows: readonly ComplianceRow[] } | { mode: 'matching'; key: string };
+export type Selection =
+  // left: the ticked rows the last read dropped because the list no longer
+  // holds them; absent for none, gone with the next change of the selection
+  | { mode: 'rows'; rows: readonly ComplianceRow[]; left?: number }
+  | { mode: 'matching'; key: string };
 
 export const NO_SELECTION: Selection = { mode: 'rows', rows: [] };
 
@@ -572,7 +576,7 @@ export type SelectionAction =
   | { type: 'matching'; key: string }
   | { type: 'clear' }
   | { type: 'filter'; key: string }
-  | { type: 'loaded'; rows: readonly ComplianceRow[] }
+  | { type: 'loaded'; rows: readonly ComplianceRow[]; filter?: ComplianceFilter; complete?: boolean }
   | { type: 'table'; next: ReadonlySet<string>; loaded: readonly ComplianceRow[] };
 
 // a row that can be ticked: one the queue doesn't hold, that processing
@@ -589,7 +593,11 @@ const pickable = canProcess;
  *  - a change of the filter: ticked rows stay ticked, hidden or not, and
  *    every match of another filter is no selection any more;
  *  - rows read again: a ticked row is kept as it is now, and drops out once
- *    the queue holds it or processing it again can't help;
+ *    the queue holds it or processing it again can't help; one the whole
+ *    list (complete) no longer holds, that the filter doesn't leave out,
+ *    is gone: it drops out too, and is counted in `left`. It is not ticked
+ *    again if it comes back. A row a filter hides, or any row while more
+ *    rows are still to load, stays;
  *  - the data table's new selection of the rows shown (next): every change
  *    it asks for, as selectionActions reads it.
  *  A row unticked while every match is ticked leaves the other rows shown. */
@@ -619,13 +627,26 @@ export function select(s: Selection, a: SelectionAction): Selection {
       if (s.mode === 'matching') return s;
       const now = new Map(a.rows.map((r) => [r.itemId, r]));
       let changed = false;
+      let left = 0;
       const rows = s.rows.flatMap((r) => {
         const n = now.get(r.itemId);
-        if (!n || n === r) return [r];
+        if (!n) {
+          // the whole list was read and the filter doesn't leave the row
+          // out: the data changed, the title is gone. With rows still to
+          // load, or a filter that hides it, it may only be out of sight.
+          if (a.complete && a.filter && !leavesOut(a.filter, r)) {
+            left++;
+            return [];
+          }
+          return [r];
+        }
+        if (n === r) return [r];
         changed = true;
         return pickable(n) ? [n] : [];
       });
-      return changed ? { mode: 'rows', rows } : s;
+      if (left) return { mode: 'rows', rows, left };
+      // a read that drops none leaves the count of the one that did
+      return changed ? { mode: 'rows', rows, ...(s.left ? { left: s.left } : {}) } : s;
     }
     case 'table':
       return selectionActions(s, a.loaded, a.next).reduce(select, s);
@@ -646,7 +667,11 @@ export function selectedCount(s: Selection, queueable: number): number {
 
 /** True for a title the filter leaves out, by what the row itself says: its
  *  kind, its findings against the rules picked, its name against the
- *  search (the series' name and the title's, in any case). */
+ *  search (the series' name and the title's, in any case). A ticked row the
+ *  read lacks is judged by what it said when ticked: its kind and its name
+ *  don't change; its findings may have, so a row the rules filter hides by
+ *  its old findings, that the data has since moved, counts as hidden by
+ *  the filter until the filter is cleared. */
 export function leavesOut(f: ComplianceFilter, r: Pick<ComplianceRow, 'kind' | 'findings' | 'title' | 'seriesTitle'>): boolean {
   if (f.kind && r.kind !== f.kind) return true;
   if (f.rules.length && !r.findings.some((x) => f.rules.includes(x.rule))) return true;
@@ -683,7 +708,19 @@ export function offersMatching(s: Selection, loaded: readonly ComplianceRow[], q
 }
 
 /** The names of the selection's two facts. */
-export const SELECTION_FACTS = { selected: 'selected', hidden: 'hidden by filters' } as const;
+export const SELECTION_FACTS = { selected: 'selected', hidden: 'hidden by filters', left: 'left the list' } as const;
+
+/** The ticked rows the last read dropped, because the list no longer holds
+ *  them; 0 for none. */
+export function leftCount(s: Selection): number {
+  return s.mode === 'rows' ? (s.left ?? 0) : 0;
+}
+
+/** The fact the selection toolbar shows for them: left the list → 3, only
+ *  while above 0. */
+export function leftFacts(left: number): { name: string; value: string }[] {
+  return left > 0 ? [{ name: SELECTION_FACTS.left, value: fmtCount(left) }] : [];
+}
 
 /** The selection toolbar's count, attribute then value: "selected 12". */
 export function selectionText(count: number): string {

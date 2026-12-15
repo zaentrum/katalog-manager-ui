@@ -42,6 +42,8 @@ import {
   isOnlyRule,
   isSelected,
   keepChecked,
+  leftCount,
+  leftFacts,
   loadFailure,
   matchingScope,
   nextOrder,
@@ -474,7 +476,63 @@ test('the fact "hidden by filters" is a fact about ticked rows: none with nothin
   assert.deepEqual(hiddenFacts(3, 1200), [{ name: 'hidden by filters', value: '1,200' }]);
   // the toolbar renders it only while rows are ticked
   const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
-  assert.match(view, /\{count > 0 && <Facts className="kat__nowrap" items=\{hiddenFacts\(count, hidden\)\}/);
+  assert.match(view, /\{\(count > 0 \|\| left > 0\) && \(\s*<Facts className="kat__nowrap" items=\{\[\.\.\.hiddenFacts\(count, hidden\), \.\.\.leftFacts\(left\)\]\}/);
+});
+
+test('the fact "left the list" is the count of ticked rows the last read dropped: only while above 0', () => {
+  assert.deepEqual(leftFacts(0), []);
+  assert.deepEqual(leftFacts(2), [{ name: 'left the list', value: '2' }]);
+  assert.deepEqual(leftFacts(1200), [{ name: 'left the list', value: '1,200' }]);
+  assert.equal(leftCount(NO_SELECTION), 0);
+  assert.equal(leftCount({ mode: 'matching', key: 'k' }), 0);
+});
+
+test('a ticked title the list no longer holds is dropped from the selection when the whole list is read; a filter’s or a missing page’s is kept', () => {
+  const s = run({ type: 'page', on: true, rows: page });
+  const rest = page.filter((r) => r.itemId !== 'b');
+  const whole = { type: 'loaded' as const, rows: rest, filter: DEFAULT_FILTER, complete: true };
+  // b is gone from a whole list no filter shrank: dropped, counted, not selected, not sent
+  const next = select(s, whole);
+  assert.deepEqual(ids(next), ['a', 'c']);
+  assert.equal(leftCount(next), 1);
+  assert.equal(selectedCount(next, 120), 2);
+  assert.equal(hiddenCount(next, rest, DEFAULT_FILTER), 0);
+  // more of the list still to load: b may be further down, it stays and isn't counted
+  assert.deepEqual(ids(select(s, { ...whole, complete: false })), ['a', 'b', 'c']);
+  assert.equal(leftCount(select(s, { ...whole, complete: false })), 0);
+  // no filter or completeness given: as before
+  assert.deepEqual(ids(select(s, { type: 'loaded', rows: rest })), ['a', 'b', 'c']);
+  // a filter that leaves b out hides it: it stays selected, under "hidden by filters"
+  const named = { ...DEFAULT_FILTER, search: 'zzz-not-b' };
+  const hiding = select(s, { ...whole, filter: { ...DEFAULT_FILTER, kind: 'EPISODE' as const }, rows: [] });
+  assert.deepEqual(ids(hiding), ['a', 'b', 'c']);
+  assert.equal(leftCount(hiding), 0);
+  assert.equal(hiddenCount(hiding, [], { ...DEFAULT_FILTER, kind: 'EPISODE' }), 3);
+  assert.deepEqual(ids(select(s, { ...whole, filter: named })), ['a', 'b', 'c']);
+  // the count is the last read's alone; a read that drops none leaves it, any change of the selection takes it away
+  const again = select(next, { type: 'loaded', rows: rest, filter: DEFAULT_FILTER, complete: true });
+  assert.equal(again, next);
+  assert.equal(leftCount(select(next, { type: 'loaded', rows: [row({ itemId: 'a', packageBytes: 1 }), ...rest.slice(1)], filter: DEFAULT_FILTER, complete: true })), 1);
+  assert.equal(leftCount(select(next, { type: 'row', row: b, on: true, loaded: page })), 0);
+  assert.equal(leftCount(select(next, { type: 'clear' })), 0);
+  assert.equal(leftCount(select(next, { type: 'page', on: true, rows: page })), 0);
+  const more = select(next, { type: 'loaded', rows: [rest[0]], filter: DEFAULT_FILTER, complete: true });
+  assert.deepEqual(ids(more), ['a']);
+  assert.equal(leftCount(more), 1);
+  // a row that comes back is not ticked again by itself
+  assert.deepEqual(ids(select(next, { type: 'loaded', rows: page, filter: DEFAULT_FILTER, complete: true })), ['a', 'c']);
+  // every match ticked is the server's count, not rows: nothing to drop
+  const all = run({ type: 'matching', key: filterKey(DEFAULT_FILTER) });
+  assert.equal(select(all, whole), all);
+});
+
+test('"process again" names only the titles still selected: a dropped title is not sent', () => {
+  const s = run({ type: 'page', on: true, rows: page });
+  const next = select(s, { type: 'loaded', rows: page.filter((r) => r.itemId !== 'b'), filter: DEFAULT_FILTER, complete: true });
+  assert.deepEqual(next.mode === 'rows' ? next.rows.map((r) => r.itemId) : [], ['a', 'c']);
+  const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /items: sel\.rows\.map\(\(r\) => r\.itemId\)/);
+  assert.match(view, /dispatch\(\{ type: 'loaded', rows, filter, complete: !!report && !report\.nextCursor \}\)/);
 });
 
 test('every match ticked counts all that match, the rows not loaded too', () => {

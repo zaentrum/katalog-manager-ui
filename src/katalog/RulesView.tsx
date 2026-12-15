@@ -95,6 +95,8 @@ import {
   refusedMatching,
   WITHOUT_ESTIMATE,
   hiddenFacts,
+  leftCount,
+  leftFacts,
   selectionText,
   showQueued,
   signedSizeText,
@@ -383,12 +385,17 @@ export function RulesView() {
   }, [key]);
   // rows read again: ticked rows as they are now
   useEffect(() => {
-    dispatch({ type: 'loaded', rows });
+    // a ticked title the whole list no longer holds, that no filter hides,
+    // is gone from the selection (the list is whole once no page is left)
+    dispatch({ type: 'loaded', rows, filter, complete: !!report && !report.nextCursor });
     if (reoffer.current) {
       reoffer.current = false;
       dispatch({ type: 'clear' });
       dispatch({ type: 'page', on: true, rows });
     }
+    // the rows are the trigger: the filter and the report they were read for
+    // are those of this render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
 
   // read again by itself while a check runs or the queue holds titles
@@ -577,6 +584,7 @@ export function RulesView() {
   const queueable = report.queueable.titles;
   const count = selectedCount(sel, queueable);
   const hidden = hiddenCount(sel, rows, filter);
+  const left = leftCount(sel);
   // the check has looked at a title, of the filter's or another
   const ever = everChecked(report, all.data?.libraryCompliance.checkedTitles, filter);
   const empty = emptyState(report, filter, ever);
@@ -855,7 +863,9 @@ export function RulesView() {
               primaryAction={(n) => (n ? { label: processLabel(n), icon: <FileVideo size={13} />, onSelect: processSelection } : null)}
             >
               {/* the selection's second fact, beside its count: the ticked titles the filters hide */}
-              {count > 0 && <Facts className="kat__nowrap" items={hiddenFacts(count, hidden)} aria-label="selection" />}
+              {(count > 0 || left > 0) && (
+                <Facts className="kat__nowrap" items={[...hiddenFacts(count, hidden), ...leftFacts(left)]} aria-label="selection" />
+              )}
               {/* the view's quiet action, in its toolbar */}
               <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={matching === 0} onClick={() => void saveCsv()}>
                 download <KeepCase>CSV</KeepCase>
