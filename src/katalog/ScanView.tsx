@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { EmptyState, Status, Table, Toolbar } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
+import { DataTable, EmptyState, Status, Toolbar } from '@nalet/design-system';
+import type { DataTableColumn } from '@nalet/design-system';
+import { SCANS_POPIN } from './tables';
 import { RefreshCw, ScanLine } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
@@ -44,13 +45,14 @@ export function ScanView() {
     }
   }
 
-  const cols: TableColumn<ScanJob>[] = [
-    { key: 'source', header: 'source', render: (r) => <span className="kat__mono">{r.source}</span> },
-    { key: 'status', header: 'status', render: (r) => <Status state={statusState(r.status)} text={r.status} /> },
-    { key: 'startedAt', header: 'started', render: (r) => fmtTime(r.startedAt) },
-    { key: 'filesSeen', header: 'files', align: 'right', render: (r) => fmtCount(r.filesSeen ?? 0) },
-    { key: 'itemsInserted', header: 'inserted', align: 'right', render: (r) => fmtCount(r.itemsInserted ?? 0) },
-    { key: 'itemsUpdated', header: 'updated', align: 'right', render: (r) => fmtCount(r.itemsUpdated ?? 0) },
+  // inserted and updated, then files, drop under the source as the table narrows (SCANS_POPIN)
+  const cols: DataTableColumn<ScanJob>[] = [
+    { id: 'source', header: 'source', importance: 'high', cell: (r) => <span className="kat__mono kat__break">{r.source}</span> },
+    { id: 'status', header: 'status', importance: 'high', cell: (r) => <Status state={statusState(r.status)} text={r.status} /> },
+    { id: 'startedAt', header: 'started', importance: 'high', cell: (r) => fmtTime(r.startedAt) },
+    { id: 'filesSeen', header: 'files', align: 'right', importance: 'medium', cell: (r) => fmtCount(r.filesSeen ?? 0) },
+    { id: 'itemsInserted', header: 'inserted', align: 'right', importance: 'low', cell: (r) => fmtCount(r.itemsInserted ?? 0) },
+    { id: 'itemsUpdated', header: 'updated', align: 'right', importance: 'low', cell: (r) => fmtCount(r.itemsUpdated ?? 0) },
   ];
 
   return (
@@ -69,10 +71,12 @@ export function ScanView() {
       ) : loading && !data ? (
         <Loading what="Loading the scans" />
       ) : (
-        <Table
+        <DataTable
           columns={cols}
           rows={data?.scanJobs ?? []}
           rowKey={(r) => r.id}
+          aria-label="scans"
+          popinBelow={SCANS_POPIN}
           dense
           empty={
             <EmptyState

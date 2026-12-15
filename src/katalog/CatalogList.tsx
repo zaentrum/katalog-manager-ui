@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Table, Badge, Banner, Button, EmptyState, Facts, Input, Select, Field, Status } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
+import { DataTable, Badge, Banner, Button, EmptyState, Facts, Input, Select, Field, Status } from '@nalet/design-system';
+import type { DataTableColumn } from '@nalet/design-system';
+import { TITLES_POPIN } from './tables';
 import { Search } from 'lucide-react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { filtered, titlesFilterOf, titlesParamsOf, type ListHandOver, type TitlesFilter } from '../lib/apps';
@@ -12,7 +13,7 @@ import { sizeText } from './compliance';
 import { noticeFrom, type DeletionNotice } from './deletion';
 import { statusState } from './status';
 import { tabCount } from './tabs';
-import { adminViewHref } from './processing';
+import { adminViewHref, episodeStateText } from './processing';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { CouldntLoad, Loading, ReadFailed } from './States';
 
@@ -38,11 +39,12 @@ const GENRES_Q = `{ genres { name } }`;
 // only where katalog-manager says nothing (a series, a season, an album),
 // and the sizes of its originals and of its package as the rules tab writes
 // sizes, numbers to the right in figures of one width, '—' for none.
-const sizeColumns: TableColumn<Item>[] = [
+const sizeColumns: DataTableColumn<Item>[] = [
   {
-    key: 'hasOriginal',
+    id: 'hasOriginal',
     header: 'has original',
-    render: (r) =>
+    importance: 'low',
+    cell: (r) =>
       r.hasOriginal == null ? (
         '—'
       ) : r.hasOriginal ? (
@@ -54,16 +56,18 @@ const sizeColumns: TableColumn<Item>[] = [
       ),
   },
   {
-    key: 'originalBytes',
+    id: 'originalBytes',
     header: 'original',
     align: 'right',
-    render: (r) => <span className="kat__num">{sizeText(r.originalBytes)}</span>,
+    importance: 'low',
+    cell: (r) => <span className="kat__num">{sizeText(r.originalBytes)}</span>,
   },
   {
-    key: 'packageBytes',
+    id: 'packageBytes',
     header: 'package',
     align: 'right',
-    render: (r) => <span className="kat__num">{sizeText(r.packageBytes)}</span>,
+    importance: 'low',
+    cell: (r) => <span className="kat__num">{sizeText(r.packageBytes)}</span>,
   },
 ];
 
@@ -110,25 +114,28 @@ export function CatalogList() {
   useCatalogStream(refresh);
   const genresData = useQuery<{ genres: { name: string }[] }>(GENRES_Q);
 
-  const columns: TableColumn<Item>[] = [
-    { key: 'posterUrl', header: '', width: 40, render: (r) => <Thumb url={r.posterUrl} /> },
+  // the sizes and the year drop under the title as the table narrows (TITLES_POPIN)
+  const columns: DataTableColumn<Item>[] = [
+    { id: 'posterUrl', header: '', popinLabel: '', width: 40, importance: 'high', cell: (r) => <Thumb url={r.posterUrl} /> },
     {
-      key: 'title',
+      id: 'title',
       header: 'title',
+      importance: 'high',
       // a real link: reachable by keyboard, and it opens in a new tab
-      render: (r) => (
-        <Link className="kat__rowlink" to={`/item/${r.id}`} state={{ list: loc.search } satisfies ListHandOver}>
+      cell: (r) => (
+        <Link className="kat__rowlink kat__break" to={`/item/${r.id}`} state={{ list: loc.search } satisfies ListHandOver}>
           {r.title}
         </Link>
       ),
     },
-    { key: 'type', header: 'type', render: (r) => <span className="kat__mono">{r.type}</span> },
-    { key: 'year', header: 'year', align: 'right', render: (r) => r.year ?? '—' },
+    { id: 'type', header: 'type', importance: 'medium', cell: (r) => <span className="kat__mono">{r.type}</span> },
+    { id: 'year', header: 'year', align: 'right', importance: 'medium', cell: (r) => r.year ?? '—' },
     ...(sized ? sizeColumns : []),
     {
-      key: 'isPackaged',
+      id: 'isPackaged',
       header: 'packaged',
-      render: (r) =>
+      importance: 'medium',
+      cell: (r) =>
         r.isPackaged ? (
           <Badge tone="green" dot>
             ready
@@ -138,11 +145,12 @@ export function CatalogList() {
         ),
     },
     {
-      key: 'id',
+      id: 'status',
       header: 'status',
-      render: (r) => {
+      importance: 'high',
+      cell: (r) => {
         const s = r.overallStatus?.overallStatus ?? 'unknown';
-        return <Status state={statusState(s)} text={s} />;
+        return <Status state={statusState(s)} text={episodeStateText(s)} />;
       },
     },
   ];
@@ -207,10 +215,12 @@ export function CatalogList() {
       ) : (loading || refused) && !data ? (
         <Loading what="Loading the titles" />
       ) : (
-        <Table
+        <DataTable
           columns={columns}
           rows={data?.items ?? []}
           rowKey={(r) => r.id}
+          aria-label="titles"
+          popinBelow={TITLES_POPIN}
           dense
           empty={
             filtered(filter) ? (

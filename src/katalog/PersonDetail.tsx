@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Badge, Button, Divider, EmptyState, Facts, Heading, Table, Tabs, Text } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
+import { Badge, Button, DataTable, Divider, EmptyState, Facts, Heading, Tabs, Text } from '@nalet/design-system';
+import type { DataTableColumn } from '@nalet/design-system';
+import { CREDITS_POPIN } from './tables';
 import { ArrowLeft, Lock } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useArtwork } from '../lib/artwork';
@@ -209,20 +210,23 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
   }
   const none = <span className="kat__muted">—</span>;
   const rows = credits.map(creditRow);
-  const cols: TableColumn<CreditRow>[] = [
+  // series, episode, year, job, character and episodes drop under the title as the table narrows (CREDITS_POPIN)
+  const cols: DataTableColumn<CreditRow>[] = [
     {
-      key: 'title',
+      id: 'title',
       header: 'title',
-      render: (r) => (
+      importance: 'high',
+      cell: (r) => (
         <Link className="kat__rowlink kat__break" to={`/item/${r.itemId}`}>
           {r.title}
         </Link>
       ),
     },
     {
-      key: 'series',
+      id: 'series',
       header: 'series',
-      render: (r) =>
+      importance: 'medium',
+      cell: (r) =>
         r.series ? (
           <Link className="kat__rowlink kat__break" to={`/item/${r.series.id}`}>
             {r.series.title}
@@ -231,14 +235,24 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
           none
         ),
     },
-    { key: 'episode', header: 'episode', render: (r) => (r.episode ? <span className="kat__mono">{r.episode}</span> : none) },
-    { key: 'year', header: 'year', align: 'right', render: (r) => r.year ?? none },
-    { key: 'role', header: 'role', render: (r) => <span className="kat__mono">{r.role}</span> },
-    { key: 'job', header: 'job', render: (r) => r.job || none },
-    { key: 'character', header: 'character', render: (r) => r.character || none },
+    { id: 'episode', header: 'episode', importance: 'medium', cell: (r) => (r.episode ? <span className="kat__mono">{r.episode}</span> : none) },
+    { id: 'year', header: 'year', align: 'right', importance: 'low', cell: (r) => r.year ?? none },
+    { id: 'role', header: 'role', importance: 'high', cell: (r) => <span className="kat__mono">{r.role}</span> },
+    { id: 'job', header: 'job', importance: 'low', cell: (r) => r.job || none },
+    { id: 'character', header: 'character', importance: 'low', cell: (r) => (r.character ? <span className="kat__break">{r.character}</span> : none) },
   ];
   if (hasEpisodeCounts(rows)) {
-    cols.push({ key: 'episodeCount', header: 'episodes', align: 'right', render: (r) => (r.episodeCount != null ? fmtCount(r.episodeCount) : none) });
+    cols.push({ id: 'episodeCount', header: 'episodes', align: 'right', importance: 'low', cell: (r) => (r.episodeCount != null ? fmtCount(r.episodeCount) : none) });
   }
-  return <Table columns={cols} rows={rows} rowKey={(r) => r.id} dense empty={<Text variant="muted">no credits.</Text>} />;
+  return (
+    <DataTable
+      columns={cols}
+      rows={rows}
+      rowKey={(r) => r.id}
+      aria-label="credits"
+      popinBelow={CREDITS_POPIN}
+      dense
+      empty={<Text variant="muted">no credits.</Text>}
+    />
+  );
 }

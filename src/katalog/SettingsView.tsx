@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { ActionMenu, Facts, Table, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
+import { ActionMenu, DataTable, Facts, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
+import type { DataTableColumn } from '@nalet/design-system';
+import { SETTINGS_POPIN } from './tables';
 import { Plus, Pencil, Trash2, KeyRound, Eraser, RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
@@ -152,22 +153,25 @@ export function SettingsView() {
     else if (stored) openAsk('clear', stored);
   };
 
-  const cols: TableColumn<Setting>[] = [
-    { key: 'key', header: 'key', render: (r) => <span className="kat__mono">{r.key}</span> },
+  // description and type drop under the key as the table narrows (SETTINGS_POPIN)
+  const cols: DataTableColumn<Setting>[] = [
+    { id: 'key', header: 'key', importance: 'high', cell: (r) => <span className="kat__mono kat__break">{r.key}</span> },
     {
-      key: 'valueText',
+      id: 'valueText',
       header: 'value',
-      render: (r) =>
-        r.isSecret ? <SecretStatus setting={r} /> : <span className="kat__mono">{r.valueText || '—'}</span>,
+      importance: 'high',
+      cell: (r) =>
+        r.isSecret ? <SecretStatus setting={r} /> : <span className="kat__mono kat__break">{r.valueText || '—'}</span>,
     },
-    { key: 'valueType', header: 'type', render: (r) => <Badge tone="neutral">{r.valueType}</Badge> },
-    { key: 'description', header: 'description', render: (r) => r.description || <span className="kat__muted">—</span> },
+    { id: 'valueType', header: 'type', importance: 'medium', cell: (r) => <Badge tone="neutral">{r.valueType}</Badge> },
+    { id: 'description', header: 'description', importance: 'low', cell: (r) => (r.description ? <span className="kat__break">{r.description}</span> : <span className="kat__muted">—</span>) },
     {
-      key: 'id',
+      id: 'id',
       header: '',
       align: 'right',
+      importance: 'high',
       // a row's actions in its menu, the design system's action menu
-      render: (r) => (
+      cell: (r) => (
         <ActionMenu
           label={`actions for ${r.key}`}
           size="sm"
@@ -197,10 +201,12 @@ export function SettingsView() {
       ) : loading && !data ? (
         <Loading what="Loading the settings" />
       ) : (
-        <Table
+        <DataTable
           columns={cols}
           rows={data?.settings ?? []}
           rowKey={(r) => r.id}
+          aria-label="settings"
+          popinBelow={SETTINGS_POPIN}
           dense
           empty={<Text variant="muted">no settings.</Text>}
         />

@@ -395,7 +395,9 @@ const catalog = [
 
 // items(type, genre, year, search, hasOriginal, limit): the fields the
 // query asks for what each has on disk, none where it doesn't
-function itemsOf(query, vars) {
+function itemsOf(query, vars, scenario) {
+  // ?mock=empty: a catalog that holds no title yet
+  if (scenario === 'empty') return [];
   const search = (vars.search ?? '').trim().toLowerCase();
   const sized = /\boriginalBytes\b/.test(query);
   return catalog
@@ -826,7 +828,7 @@ function answer(query, vars, scenario, mode = null) {
         ],
       };
     }
-    data.items = itemsOf(query, vars);
+    data.items = itemsOf(query, vars, scenario);
   }
   if (/\bitem\s*\(id:/.test(query)) {
     // a title's page: one of the made-up titles, with a little of each tab
@@ -846,10 +848,13 @@ function answer(query, vars, scenario, mode = null) {
         { kind: 'audio', ordinal: 0, sourceLanguage: 'eng', languageOverride: null, effectiveLanguage: 'eng', title: null, format: 'ac3', forced: false, reported: true },
         { kind: 'audio', ordinal: 1, sourceLanguage: 'ger', languageOverride: 'fra', effectiveLanguage: 'fra', title: 'commentary', format: 'aac', forced: false, reported: true },
         { kind: 'subtitle', ordinal: 0, sourceLanguage: null, languageOverride: null, effectiveLanguage: 'und', title: null, format: 'srt', forced: false, reported: true },
+        { kind: 'subtitle', ordinal: 1, sourceLanguage: null, languageOverride: 'ger', effectiveLanguage: 'ger', title: 'Director’s notes', format: 'ass', forced: true, reported: false },
       ],
       assets: [{ path: `/library/${r.itemId}/original.mkv`, kind: 'original', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 }],
       segments: [], chapters: [{ ordinal: 1, title: 'Opening', startMs: 0, endMs: 300000 }], trailerLinks: [],
-      genres: [{ name: 'drama' }], people: [], tags: [], externalIds: [], diagnostics: { sourcePath: `/library/${r.itemId}`, sourceSize: 8_600_000_000, notes: [] },
+      genres: [{ name: 'drama' }],
+      people: [{ id: 'pc1', role: 'cast', job: null, character: 'Dr. Vane', order: 1, episodeCount: null, person: { id: 'p1', name: 'Ilse Marwick' } }],
+      tags: [], externalIds: [], diagnostics: { sourcePath: `/library/${r.itemId}`, sourceSize: 8_600_000_000, notes: [] },
     };
   }
   if (/\bitem\s*\(id:/.test(query) && !data.item && SERIES.some((x) => x.id === vars.id)) {
@@ -868,6 +873,21 @@ function answer(query, vars, scenario, mode = null) {
       id: `${x.id}e${k}`, title: `Episode ${k + 1}`, seasonNumber: 1 + (k % x.seasons), episodeNumber: 1 + Math.floor(k / x.seasons),
       isPackaged: k % 3 === 0, overallStatus: { overallStatus: states[k % states.length], failedCount: 0 },
     }));
+  }
+  // a person and their credits, made up: an episode of a series, and a movie
+  // whose title is one word with no space
+  if (/\bperson\s*\(id:/.test(query)) {
+    const longWord = 'Unbroken'.padEnd(52, 'x');
+    data.person = vars.id === 'none' ? null : {
+      id: vars.id, name: 'Ilse Marwick', sortName: 'Marwick, Ilse', alsoKnownAs: [], birthDate: '1970-04-02', deathDate: null,
+      birthPlace: null, biography: [], tmdbPersonId: '4412', imdbId: null, knownForDepartment: 'acting', metadataLocked: false,
+      lockedFields: [], tmdbFetchedAt: ago(500), modifiedAt: ago(100),
+      credits: [
+        { id: 'cr1', role: 'cast', job: null, character: 'Dr. Vane', episodeCount: 12, item: { id: 's1e1', title: 'Chapter 2', year: 2019, seasonNumber: 1, episodeNumber: 2, parent: { id: 's1', title: 'Pellam Bay' } } },
+        { id: 'cr2', role: 'cast', job: null, character: 'The Ferryman', episodeCount: null, item: { id: 'm001', title: longWord, year: 2011, seasonNumber: null, episodeNumber: null, parent: null } },
+        { id: 'cr3', role: 'crew', job: 'director', character: null, episodeCount: null, item: { id: 'm002', title: 'Vellmar Station', year: 2019, seasonNumber: null, episodeNumber: null, parent: null } },
+      ],
+    };
   }
   if (/\bgenres\b/.test(query)) data.genres = [];
   if (/\bsettings\b/.test(query)) data.settings = SETTINGS;

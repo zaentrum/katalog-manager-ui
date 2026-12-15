@@ -144,6 +144,8 @@ test('an episode’s state is a term of the fixed list, sharing a step’s terms
   const raw = ['complete', 'processing', 'queued', 'pending', 'failed', 'partial_failure', 'not_applicable', 'unknown'];
   assert.deepEqual(raw.map(episodeStateText), ['done', 'running', 'waiting', 'waiting', 'failed', 'partly failed', 'not applicable', 'unknown']);
   for (const t of raw) assert.ok((EPISODE_STATES as readonly string[]).includes(episodeStateText(t)), t);
+  // the other words the server's overall status goes by, for a title's list: the same terms
+  assert.deepEqual(['completed', 'done', 'in_progress'].map(episodeStateText), ['done', 'done', 'running']);
   // a state outside the list, an empty one, and none: unknown
   assert.equal(episodeStateText('half_done'), 'unknown');
   assert.equal(episodeStateText(''), 'unknown');

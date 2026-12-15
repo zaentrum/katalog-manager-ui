@@ -15,11 +15,11 @@ import {
   SelectionToolbar,
   Spinner,
   Status,
-  Table,
   Text,
   toast,
 } from '@nalet/design-system';
-import type { DataTableColumn, Illustration, TableColumn } from '@nalet/design-system';
+import type { DataTableColumn, Illustration } from '@nalet/design-system';
+import { BY_RULE_POPIN, RESULTS_POPIN } from './tables';
 import { Download, FileVideo, RefreshCw } from 'lucide-react';
 import { KATALOG_BASE, useGql } from '../lib/gql';
 import { useQuery } from '../lib/useQuery';
@@ -842,6 +842,7 @@ export function RulesView() {
                   rows={rows}
                   rowKey={(r) => r.itemId}
                   dense
+                  popinBelow={RESULTS_POPIN}
                   stickyHeader={false}
                   loading={loading === 'first'}
                   {...table}
@@ -968,26 +969,40 @@ function SummaryTable({
   describedBy?: string;
   onPick: (rule: ComplianceRule) => void;
 }) {
-  const cols: TableColumn<ComplianceSummary>[] = [
+  // now and after drop under the rule as the table narrows (BY_RULE_POPIN)
+  const cols: DataTableColumn<ComplianceSummary>[] = [
     {
-      key: 'rule',
+      id: 'rule',
       header: 'rule',
-      render: (s) => (
+      importance: 'high',
+      cell: (s) => (
         <button type="button" className="kat__rulebtn" aria-pressed={isOnlyRule(rules, s.rule)} onClick={() => onPick(s.rule)}>
           {ruleTag(s.rule)}
         </button>
       ),
     },
-    { key: 'titles', header: 'titles', align: 'right', render: (s) => (s.titles ? fmtCount(s.titles) : <span className="kat__muted">0</span>) },
-    { key: 'packageBytes', header: 'now', align: 'right', render: (s) => <span className="kat__num">{sizeText(s.packageBytes)}</span> },
+    { id: 'titles', header: 'titles', align: 'right', importance: 'high', cell: (s) => (s.titles ? fmtCount(s.titles) : <span className="kat__muted">0</span>) },
+    { id: 'packageBytes', header: 'now', align: 'right', importance: 'medium', cell: (s) => <span className="kat__num">{sizeText(s.packageBytes)}</span> },
     {
-      key: 'estimatedBytes',
+      id: 'estimatedBytes',
       header: ESTIMATE.after,
+      popinLabel: ESTIMATE.after,
       align: 'right',
-      render: (s) => <span className="kat__num">{sizeText(s.estimatedBytes)}</span>,
+      importance: 'low',
+      cell: (s) => <span className="kat__num">{sizeText(s.estimatedBytes)}</span>,
     },
   ];
-  return <Table columns={cols} rows={inRuleOrder(summary)} rowKey={(s) => s.rule} dense aria-label="titles by rule" aria-describedby={describedBy} />;
+  return (
+    <DataTable
+      columns={cols}
+      rows={inRuleOrder(summary)}
+      rowKey={(s) => s.rule}
+      dense
+      popinBelow={BY_RULE_POPIN}
+      aria-label="titles by rule"
+      aria-describedby={describedBy}
+    />
+  );
 }
 
 // the empty state's picture for each kind of empty

@@ -268,6 +268,9 @@ export function stepStatusText(status: string): (typeof STEP_STATUSES)[number] |
 
 const EPISODE_STATE: Record<string, EpisodeState> = {
   complete: 'done',
+  completed: 'done',
+  done: 'done',
+  in_progress: 'running',
   processing: 'running',
   queued: 'waiting',
   pending: 'waiting',

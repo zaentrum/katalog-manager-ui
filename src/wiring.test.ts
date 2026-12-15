@@ -105,7 +105,7 @@ test('the rules table’s reason is in the row’s details, not drawn under the 
   assert.doesNotMatch(rules, /kat__status|kat__disclosure|kat__rowdetails/);
   assert.doesNotMatch(read('src/katalog/katalog.css'), /kat__status|kat__disclosure|kat__rowdetails/);
   const list = read('src/katalog/CatalogList.tsx');
-  assert.match(list, /<Table\s+columns=\{columns\}\s+rows=\{data\?\.items \?\? \[\]\}[\s\S]*empty=\{/);
+  assert.match(list, /<DataTable\s+columns=\{columns\}\s+rows=\{data\?\.items \?\? \[\]\}[\s\S]*popinBelow=\{TITLES_POPIN\}[\s\S]*empty=\{/);
   assert.doesNotMatch(list, /empty state alone/);
 });
 

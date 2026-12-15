@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   Table,
+  DataTable,
   Badge,
   Button,
   Heading,
@@ -16,7 +17,8 @@ import {
   EmptyState,
   Facts,
 } from '@nalet/design-system';
-import type { Fact, TableColumn } from '@nalet/design-system';
+import type { DataTableColumn, Fact, TableColumn } from '@nalet/design-system';
+import { ASSETS_POPIN } from './tables';
 import { ArrowLeft, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { backToList, tabOf, tabParamsOf } from '../lib/apps';
@@ -704,15 +706,26 @@ function TabCount({ tab, of }: { tab: CountedTab; of: readonly unknown[] }) {
 }
 
 function AssetsTab({ assets }: { assets: Asset[] }) {
-  const cols: TableColumn<Asset>[] = [
-    { key: 'kind', header: 'kind', render: (r) => <span className="kat__mono">{r.kind ?? 'primary'}</span> },
-    { key: 'path', header: 'path', render: (r) => <span className="kat__mono kat__muted">{r.path}</span> },
-    { key: 'codec', header: 'codec', render: (r) => r.codec ?? '—' },
-    { key: 'resolution', header: 'res', render: (r) => r.resolution ?? '—' },
-    { key: 'sizeMB', header: 'mb', align: 'right', render: (r) => r.sizeMB ?? '—' },
-    { key: 'audioCodec', header: 'audio', render: (r) => (r.audioCodec ? `${r.audioCodec} ${r.audioChannels ?? ''}ch` : '—') },
+  // codec, resolution and audio drop under the path as the table narrows (ASSETS_POPIN)
+  const cols: DataTableColumn<Asset>[] = [
+    { id: 'kind', header: 'kind', importance: 'high', cell: (r) => <span className="kat__mono">{r.kind ?? 'primary'}</span> },
+    { id: 'path', header: 'path', importance: 'high', cell: (r) => <span className="kat__mono kat__muted kat__break">{r.path}</span> },
+    { id: 'codec', header: 'codec', importance: 'low', cell: (r) => r.codec ?? '—' },
+    { id: 'resolution', header: 'res', popinLabel: 'res', importance: 'low', cell: (r) => r.resolution ?? '—' },
+    { id: 'sizeMB', header: 'mb', align: 'right', importance: 'medium', cell: (r) => r.sizeMB ?? '—' },
+    { id: 'audioCodec', header: 'audio', importance: 'medium', cell: (r) => (r.audioCodec ? `${r.audioCodec} ${r.audioChannels ?? ''}ch` : '—') },
   ];
-  return <Table columns={cols} rows={assets} rowKey={(r) => r.path} dense empty={<Text variant="muted">no assets.</Text>} />;
+  return (
+    <DataTable
+      columns={cols}
+      rows={assets}
+      rowKey={(r) => r.path}
+      aria-label="assets"
+      popinBelow={ASSETS_POPIN}
+      dense
+      empty={<Text variant="muted">no assets.</Text>}
+    />
+  );
 }
 
 function SegmentsTab({ segments }: { segments: Segment[] }) {

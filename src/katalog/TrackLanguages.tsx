@@ -7,6 +7,7 @@ import { useGql } from '../lib/gql';
 import { Loading, ReadFailed } from './States';
 import { EMPTY, TOASTS, TRACK_WORDS, couldnt } from './words';
 import { useDialog } from './useOutcome';
+import { TRACKS_POPIN } from './tables';
 import type { Sink } from './outcome';
 import {
   ANOTHER_CODE,
@@ -27,10 +28,6 @@ const TRACKS_Q = `query ItemTracks($id: ID!) {
     tracks { kind ordinal sourceLanguage languageOverride effectiveLanguage title format forced reported }
   }
 }`;
-// the table widths (px) at and below which its low columns, then its medium one,
-// drop under the track, measured in the harness: every column drawn needs
-// 576 px, without details and source 427 px
-const TRACKS_POPIN = { low: 577, medium: 428 } as const;
 const SET_LANGUAGE = `mutation($i:ID!,$k:String!,$o:Int!,$l:String){ setTrackLanguage(itemId:$i, kind:$k, ordinal:$o, language:$l){ id } }`;
 
 // TrackLanguages lists the audio and subtitle tracks of a title's source,
