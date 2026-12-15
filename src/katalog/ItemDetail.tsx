@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
+import { sendsOnEnter } from './keys';
 import {
   Table,
   DataTable,
@@ -207,6 +208,13 @@ function ItemPage({ id }: { id: string }) {
       setBusy(null);
     }
   }
+
+  // Enter in a one-line field of a dialog sends it, as its send button does.
+  const enterSends = (busy: boolean, send: () => void) => (e: KeyboardEvent<HTMLElement>) => {
+    if (!sendsOnEnter(e.nativeEvent, busy)) return;
+    e.preventDefault();
+    send();
+  };
 
   // Manual match: re-search TMDB with a corrected title and/or pin a TMDB id.
   async function submitIdentify() {
@@ -456,13 +464,13 @@ function ItemPage({ id }: { id: string }) {
                   {editDialog.banner}
                   <Facts items={EDIT_FACTS} aria-label="saving" />
                   <Field label="title">
-                    <Input value={edTitle} disabled={editDialog.busy} onChange={(e) => setEdTitle(e.target.value)} />
+                    <Input value={edTitle} disabled={editDialog.busy} onChange={(e) => setEdTitle(e.target.value)} onKeyDown={enterSends(editDialog.busy, submitEdit)} />
                   </Field>
                   <Field label="year">
-                    <Input value={edYear} disabled={editDialog.busy} onChange={(e) => setEdYear(e.target.value)} inputMode="numeric" placeholder="e.g. 2019" />
+                    <Input value={edYear} disabled={editDialog.busy} onChange={(e) => setEdYear(e.target.value)} onKeyDown={enterSends(editDialog.busy, submitEdit)} inputMode="numeric" placeholder="e.g. 2019" />
                   </Field>
                   <Field label="tagline">
-                    <Input value={edTagline} disabled={editDialog.busy} onChange={(e) => setEdTagline(e.target.value)} />
+                    <Input value={edTagline} disabled={editDialog.busy} onChange={(e) => setEdTagline(e.target.value)} onKeyDown={enterSends(editDialog.busy, submitEdit)} />
                   </Field>
                   <Field label="description">
                     <Textarea value={edDescription} rows={6} disabled={editDialog.busy} onChange={(e) => setEdDescription(e.target.value)} placeholder="your own synopsis for this show / movie…" />
@@ -490,10 +498,10 @@ function ItemPage({ id }: { id: string }) {
                   {identifyDialog.banner}
                   <Facts items={[IDENTIFY_FACT]} aria-label="identify" />
                   <Field label="title">
-                    <Input value={idTitle} disabled={identifyDialog.busy} onChange={(e) => setIdTitle(e.target.value)} placeholder="Big Buck Bunny" />
+                    <Input value={idTitle} disabled={identifyDialog.busy} onChange={(e) => setIdTitle(e.target.value)} onKeyDown={enterSends(identifyDialog.busy, submitIdentify)} placeholder="Big Buck Bunny" />
                   </Field>
                   <Field label="tmdb id" hint={OPTIONAL}>
-                    <Input value={idTmdb} disabled={identifyDialog.busy} onChange={(e) => setIdTmdb(e.target.value)} placeholder="e.g. 10378" inputMode="numeric" />
+                    <Input value={idTmdb} disabled={identifyDialog.busy} onChange={(e) => setIdTmdb(e.target.value)} onKeyDown={enterSends(identifyDialog.busy, submitIdentify)} placeholder="e.g. 10378" inputMode="numeric" />
                   </Field>
                 </div>
               </Modal>
