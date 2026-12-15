@@ -667,7 +667,13 @@ function failedSteps(scenario) {
   if (scenario === 'empty' || scenario === 'never') return [];
   const hour = new Date();
   hour.setMinutes(0, 0, 0);
-  return library
+  const widest = {
+    itemId: 'wide', itemTitle: 'An Equally Long Episode Title For The Widest Case Here', itemType: 'episode',
+    seriesTitle: 'The Extraordinarily Long Name Of A Made-Up Series', seasonNumber: 12, episodeNumber: 104, step: 'chromaprint',
+    failures: 3, lastError: 'a long made-up error that only the details of the row hold: the worker stopped reading the file after the first hour',
+    failedAt: new Date(hour.getTime() - 60_000).toISOString(), nextRetryAt: new Date(hour.getTime() + 2 * 3600_000).toISOString(),
+  };
+  return [widest, ...library
     .filter((_, i) => i % 37 === 3)
     .slice(0, 14)
     .map((r, i) => ({
@@ -682,8 +688,22 @@ function failedSteps(scenario) {
       lastError: ERRORS[i % ERRORS.length],
       failedAt: new Date(hour.getTime() - i * 47 * 60_000).toISOString(),
       nextRetryAt: i % 3 === 2 ? null : new Date(hour.getTime() + (i + 1) * 15 * 60_000).toISOString(),
-    }));
+    }))];
 }
+
+// the pipeline's counts per step
+const STEP_COUNTS = ['scan', 'tmdb', 'chapter', 'transcode', 'package'].map((step, i) => ({
+  step, pending: 3 * i, inProgress: i % 2, done: 1200 + 40 * i, failed: i === 3 ? 2 : 0, skipped: 5, notApplicable: 0, retrying: 0, stalled: 0,
+  timeoutSeconds: [900, 900, 1800, 7200, 5400][i],
+}));
+const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
+const ACTIVITY = [
+  { id: 'a1', itemId: 'm001', itemTitle: 'Dunmarch', itemType: 'movie', step: 'tmdb', status: 'done', attempts: 1, error: null },
+  { id: 'a2', itemId: 'm002', itemTitle: 'The Ressel Line', itemType: 'series', step: 'transcode', status: 'in_progress', attempts: 1, error: null },
+  { id: 'a3', itemId: 'm003', itemTitle: 'Galdmere', itemType: 'episode', step: 'package', status: 'failed', attempts: 3, error: 'the packager timed out after 3600 s' },
+  { id: 'a4', itemId: 'm004', itemTitle: 'Halvord', itemType: 'episode', step: 'subtitle', status: 'pending', attempts: 0, error: null },
+  { id: 'a5', itemId: 'wide', itemTitle: 'An Equally Long Episode Title For The Widest Case Here', itemType: 'episode', step: 'blackframe', status: 'not_applicable', attempts: 0, error: null },
+].map((e, i) => ({ ...e, startedAt: ago(30 * (i + 1)), finishedAt: ago(30 * (i + 1) - 5), updatedAt: ago(30 * (i + 1) - 5) }));
 
 function answer(query, vars, scenario) {
   const data = {};
@@ -761,22 +781,50 @@ function answer(query, vars, scenario) {
       id: r.itemId, type: r.kind === 'MOVIE' ? 'movie' : 'episode', title: r.title, year: r.year, tagline: null, rating: null,
       description: 'A made-up title of the harness.', posterUrl: null, runtimeMin: 96, isPackaged: true, metadataLocked: false,
       overallStatus: { overallStatus: 'done', doneCount: 5, totalSteps: 5 },
-      processingSteps: STEPS.map((step) => ({ step, status: 'done', attempts: 1, error: null, finishedAt: evaluatedAt })),
+      processingSteps: [
+        { step: 'transcode', status: 'failed', attempts: 3, error: null, finishedAt: ago(40), updatedAt: ago(40), failures: 2, lastError: 'ffmpeg exited with status 1: invalid data found when processing input', nextRetryAt: new Date(Date.now() + 25 * 60_000).toISOString(), dispatchedAt: null, startedAt: ago(50) },
+        { step: 'package', status: 'in_progress', attempts: 1, error: null, finishedAt: null, updatedAt: ago(5), failures: 0, lastError: null, nextRetryAt: null, dispatchedAt: ago(9), startedAt: ago(8) },
+        { step: 'analyze', status: 'pending', attempts: 0, error: null, finishedAt: null, updatedAt: ago(3), failures: 0, lastError: null, nextRetryAt: null, dispatchedAt: ago(2), startedAt: null },
+        { step: 'subtitles', status: 'done', attempts: 2, error: null, finishedAt: ago(90), updatedAt: ago(90), failures: 1, lastError: 'the first try timed out', nextRetryAt: null, dispatchedAt: null, startedAt: ago(100) },
+        { step: 'verify', status: 'done', attempts: 1, error: null, finishedAt: evaluatedAt, updatedAt: evaluatedAt, failures: 0, lastError: null, nextRetryAt: null, dispatchedAt: null, startedAt: null },
+      ],
+      tracks: [
+        { kind: 'audio', ordinal: 0, sourceLanguage: 'eng', languageOverride: null, effectiveLanguage: 'eng', title: null, format: 'ac3', forced: false, reported: true },
+        { kind: 'audio', ordinal: 1, sourceLanguage: 'ger', languageOverride: 'fra', effectiveLanguage: 'fra', title: 'commentary', format: 'aac', forced: false, reported: true },
+        { kind: 'subtitle', ordinal: 0, sourceLanguage: null, languageOverride: null, effectiveLanguage: 'und', title: null, format: 'srt', forced: false, reported: true },
+      ],
       assets: [{ path: `/library/${r.itemId}/original.mkv`, kind: 'original', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 }],
       segments: [], chapters: [{ ordinal: 1, title: 'Opening', startMs: 0, endMs: 300000 }], trailerLinks: [],
       genres: [{ name: 'drama' }], people: [], tags: [], externalIds: [], diagnostics: { sourcePath: `/library/${r.itemId}`, sourceSize: 8_600_000_000, notes: [] },
     };
+  }
+  if (/\bitem\s*\(id:/.test(query) && !data.item && SERIES.some((x) => x.id === vars.id)) {
+    const x = SERIES.find((y) => y.id === vars.id);
+    data.item = { id: x.id, type: 'series', title: x.title, year: 2017, tagline: null, rating: null, description: 'A made-up series of the harness.',
+      posterUrl: null, runtimeMin: null, isPackaged: false, metadataLocked: false, overallStatus: { overallStatus: 'processing', doneCount: 3, totalSteps: 5 },
+      processingSteps: [], tracks: [], assets: [], segments: [], chapters: [], trailerLinks: [], genres: [], people: [], tags: [], externalIds: [],
+      diagnostics: { sourcePath: `/library/${x.id}`, sourceSize: 0, notes: [] } };
+  }
+  if (/\bepisodes\s*\(seriesId:/.test(query)) {
+    const x = SERIES.find((y) => y.id === vars.id) ?? SERIES[0];
+    // a series with no episodes yet
+    if (vars.id === 's4') return { data: { episodes: [] } };
+    const states = ['complete', 'failed', 'processing', 'queued', 'complete', 'partial_failure', 'not_applicable', 'complete', 'pending', 'complete'];
+    data.episodes = Array.from({ length: x.episodes }, (_, k) => ({
+      id: `${x.id}e${k}`, title: `Episode ${k + 1}`, seasonNumber: 1 + (k % x.seasons), episodeNumber: 1 + Math.floor(k / x.seasons),
+      isPackaged: k % 3 === 0, overallStatus: { overallStatus: states[k % states.length], failedCount: 0 },
+    }));
   }
   if (/\bgenres\b/.test(query)) data.genres = [];
   if (/\bsettings\b/.test(query)) data.settings = SETTINGS;
   if (/\bretryPolicy\b/.test(query)) data.retryPolicy = POLICY;
   if (/\bprocessingOverview\b/.test(query)) {
     const failed = failedSteps(scenario);
-    data.processingOverview = { steps: [], failed: failed.slice(0, vars.limit ?? 100), failedTotal: failed.length, retry: POLICY, reencodeQueue: reencodeQueue() };
+    data.processingOverview = { steps: scenario === 'empty' ? [] : STEP_COUNTS, failed: failed.slice(0, vars.limit ?? 100), failedTotal: failed.length, retry: POLICY, reencodeQueue: reencodeQueue() };
   }
   // the other tabs read, empty: enough for each to render beside this one
   if (/\bscanJobs\b/.test(query)) data.scanJobs = [];
-  if (/\bactivity\b/.test(query)) data.activity = [];
+  if (/\bactivity\b/.test(query)) data.activity = scenario === 'empty' ? [] : ACTIVITY;
   return { data };
 }
 
