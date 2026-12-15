@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Table, Badge, Banner, Button, EmptyState, Input, Select, Field, Status, Text } from '@nalet/design-system';
+import { Table, Badge, Banner, Button, EmptyState, Facts, Input, Select, Field, Status } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Search } from 'lucide-react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -11,7 +11,7 @@ import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, listVariables, withoutSiz
 import { sizeText } from './compliance';
 import { noticeFrom, type DeletionNotice } from './deletion';
 import { statusState } from './status';
-import { fmtCount } from './numbers';
+import { tabCount } from './tabs';
 import { adminViewHref } from './processing';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { CouldntLoad, Loading, ReadFailed } from './States';
@@ -197,7 +197,7 @@ export function CatalogList() {
         )}
         <div className="kat__spacer" />
         <div className="kat__filter-end">
-          {!loading && data && <Text variant="dim">{fmtCount(data.items.length)} items</Text>}
+          {!loading && data && <Facts items={tabCount('items', data.items.length)} aria-label="items" />}
         </div>
       </div>
 
@@ -219,7 +219,6 @@ export function CatalogList() {
                 size="sm"
                 headingLevel={3}
                 title="no matches"
-                description="Nothing in this list fits the search and filters."
                 actions={
                   <Button size="sm" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
                     clear filters
@@ -232,7 +231,6 @@ export function CatalogList() {
                 size="sm"
                 headingLevel={3}
                 title="no titles yet"
-                description="The catalog lists a title for every movie and episode a scan takes in."
                 actions={
                   <a className="kat__more-link" href={adminViewHref(BASE_NOSLASH, 'scans')}>
                     open scans

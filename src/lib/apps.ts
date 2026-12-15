@@ -10,15 +10,13 @@ export type AppKey = 'catalog' | 'admin';
 export interface App {
   key: AppKey;
   // name: the app's heading, the word of its tile on the home page and of the
-  // top bar
+  // top bar (no line under it: the heading says it)
   name: string;
-  // about: the words under the heading, the tile's
-  about: string;
 }
 
 export const APPS: Record<AppKey, App> = {
-  catalog: { key: 'catalog', name: 'catalog', about: 'Every title and its files' },
-  admin: { key: 'admin', name: 'catalog admin', about: 'Scans, processing and rules' },
+  catalog: { key: 'catalog', name: 'catalog' },
+  admin: { key: 'admin', name: 'catalog admin' },
 };
 
 // The product's name, as the window's title and the top bar end with it.

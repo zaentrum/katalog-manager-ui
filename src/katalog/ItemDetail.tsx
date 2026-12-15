@@ -30,13 +30,14 @@ import { fromItem, hasEpisodeCounts } from './people';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } from './deletion';
-import { canReencode, reencodeExplainer, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
+import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
 import { TrackLanguages } from './TrackLanguages';
 import { useOutcome } from './useOutcome';
 import { sinkFor, type Away } from './outcome';
 import { CouldntLoad, Loading } from './States';
-import { NOT_IN_CATALOG, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { EDIT_FACT, NOT_IN_CATALOG, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
+import { COUNTED_TABS, countedTabFact, type CountedTab } from './tabs';
 
 interface Step {
   step: string;
@@ -335,13 +336,13 @@ function ItemPage({ id }: { id: string }) {
   const TABS = [
     { value: 'overview', label: 'overview' },
     ...(item.type === 'series' ? [{ value: 'episodes', label: 'episodes' }] : []),
-    { value: 'steps', label: `steps (${fmtCount(item.processingSteps.length)})` },
-    { value: 'assets', label: `assets (${fmtCount(item.assets.length)})` },
+    { value: 'steps', label: COUNTED_TABS.steps },
+    { value: 'assets', label: COUNTED_TABS.assets },
     ...(hasTracks(item.type) ? [{ value: 'tracks', label: 'tracks' }] : []),
-    { value: 'media', label: `segments (${fmtCount(item.segments.length)})` },
-    { value: 'chapters', label: `chapters (${fmtCount(item.chapters.length)})` },
-    { value: 'trailers', label: `trailers (${fmtCount(item.trailerLinks.length)})` },
-    { value: 'cast', label: `cast (${fmtCount(item.people.length)})` },
+    { value: 'media', label: COUNTED_TABS.media },
+    { value: 'chapters', label: COUNTED_TABS.chapters },
+    { value: 'trailers', label: COUNTED_TABS.trailers },
+    { value: 'cast', label: COUNTED_TABS.cast },
     { value: 'diagnostics', label: 'diagnostics' },
   ];
   // the tab is in the address, by the section's name: a link opens the page
@@ -457,10 +458,7 @@ function ItemPage({ id }: { id: string }) {
               >
                 <div className="kat__form">
                   {editOut.banner}
-                  <Text variant="dim">
-                    saving locks this item — enrichment will no longer overwrite your title / year /
-                    tagline / description. use unlock to let it refresh again.
-                  </Text>
+                  <Facts items={[EDIT_FACT]} aria-label="saving" />
                   <Field label="title">
                     <Input value={edTitle} onChange={(e) => setEdTitle(e.target.value)} />
                   </Field>
@@ -494,10 +492,10 @@ function ItemPage({ id }: { id: string }) {
               >
                 <div className="kat__form">
                   {identifyOut.banner}
-                  <Field label="title" hint="re-search TMDB with this title (fixes filename-derived names)">
+                  <Field label="title">
                     <Input value={idTitle} onChange={(e) => setIdTitle(e.target.value)} placeholder="Big Buck Bunny" />
                   </Field>
-                  <Field label="tmdb id" hint="optional — pin an exact match; overrides the title search">
+                  <Field label="tmdb id">
                     <Input value={idTmdb} onChange={(e) => setIdTmdb(e.target.value)} placeholder="e.g. 10378" inputMode="numeric" />
                   </Field>
                 </div>
@@ -627,11 +625,7 @@ function ItemPage({ id }: { id: string }) {
                 }
               >
                 <div className="kat__form">
-                  {reencodeExplainer(item.type, item.title).map((p) => (
-                    <Text key={p} variant="muted">
-                      {p}
-                    </Text>
-                  ))}
+                  <Facts items={reencodeDialogFacts(item.type, item.title)} aria-label="re-encode" />
                   {reencodeOut.banner}
                 </div>
               </Modal>
@@ -661,12 +655,18 @@ function ItemPage({ id }: { id: string }) {
       <div className="kat__facet">
         {tab === 'overview' && <Overview item={item} />}
         {tab === 'episodes' && item.type === 'series' && <SeriesStructure seriesId={item.id} from={{ id: item.id, title: item.title }} />}
+        {tab === 'steps' && <TabCount tab="steps" of={item.processingSteps} />}
         {tab === 'steps' && <StepTimeline itemId={item.id} />}
+        {tab === 'assets' && <TabCount tab="assets" of={item.assets} />}
         {tab === 'assets' && <AssetsTab assets={item.assets} />}
         {tab === 'tracks' && hasTracks(item.type) && <TrackLanguages itemId={item.id} page={outcome.sink} />}
+        {tab === 'media' && <TabCount tab="media" of={item.segments} />}
         {tab === 'media' && <SegmentsTab segments={item.segments} />}
+        {tab === 'chapters' && <TabCount tab="chapters" of={item.chapters} />}
         {tab === 'chapters' && <ChaptersTab chapters={item.chapters} />}
+        {tab === 'trailers' && <TabCount tab="trailers" of={item.trailerLinks} />}
         {tab === 'trailers' && <TrailersTab trailers={item.trailerLinks} />}
+        {tab === 'cast' && <TabCount tab="cast" of={item.people} />}
         {tab === 'cast' && <CastTab people={item.people} from={{ id: item.id, title: item.title }} />}
         {tab === 'diagnostics' && <DiagnosticsTab item={item} />}
       </div>
@@ -696,6 +696,11 @@ function Overview({ item }: { item: Item }) {
   return (
     <Facts items={overviewFacts(item)} aria-label="overview" />
   );
+}
+
+// A counted tab's one fact: what it lists and how many rows it holds.
+function TabCount({ tab, of }: { tab: CountedTab; of: readonly unknown[] }) {
+  return <Facts items={countedTabFact(tab, of.length)} aria-label={`${COUNTED_TABS[tab]}, count`} />;
 }
 
 function AssetsTab({ assets }: { assets: Asset[] }) {

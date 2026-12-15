@@ -11,6 +11,7 @@ import {
   adminViewHref,
   catalogItemHref,
   episodeState,
+  failedName,
   failedTitle,
   inPipelineOrder,
   durationText,
@@ -19,6 +20,7 @@ import {
   seriesFacts,
   stepFacts,
   stepStatusText,
+  episodeStateText,
   STEP_STATUSES,
   seasonsOf,
   stepLabel,
@@ -27,7 +29,17 @@ import {
   timeoutText,
   type EpisodeRow,
 } from './processing.ts';
+import { EPISODE_STATES } from './words.ts';
 
+test('a failed step’s item is three facts, a title, a series and a place, none joined', () => {
+  assert.deepEqual(
+    failedName({ itemTitle: 'Earthfall', seriesTitle: 'Pioneer One', seasonNumber: 12, episodeNumber: 104 }),
+    { title: 'Earthfall', series: 'Pioneer One', place: 'S12E104' },
+  );
+  assert.deepEqual(failedName({ itemTitle: 'Sintel' }), { title: 'Sintel', series: null, place: null });
+  assert.deepEqual(failedName({ itemTitle: ' ', seriesTitle: ' ', seasonNumber: null, episodeNumber: 1 }), { title: '(untitled)', series: null, place: 'E01' });
+  for (const part of Object.values(failedName({ itemTitle: 'A', seriesTitle: 'B', seasonNumber: 1, episodeNumber: 2 }))) assert.ok(!String(part).includes('·'));
+});
 
 test('every step has a short label, and an unknown one keeps its name', () => {
   assert.deepEqual(
@@ -122,7 +134,23 @@ test('a step’s status is a term of the fixed list', () => {
     ['done', 'running', 'waiting', 'failed', 'skipped', 'not applicable'],
   );
   for (const t of ['done', 'in_progress', 'pending', 'failed', 'skipped', 'not_applicable']) assert.ok((STEP_STATUSES as readonly string[]).includes(stepStatusText(t)), t);
-  assert.equal(stepStatusText('half_done'), 'half done');
+  // a status outside the list is "unknown", never its raw name
+  assert.equal(stepStatusText('half_done'), 'unknown');
+  assert.equal(stepStatusText(''), 'unknown');
+  assert.equal(stepStatusText('constructor'), 'unknown');
+});
+
+test('an episode’s state is a term of the fixed list, sharing a step’s terms where the meaning is the same', () => {
+  const raw = ['complete', 'processing', 'queued', 'pending', 'failed', 'partial_failure', 'not_applicable', 'unknown'];
+  assert.deepEqual(raw.map(episodeStateText), ['done', 'running', 'waiting', 'waiting', 'failed', 'partly failed', 'not applicable', 'unknown']);
+  for (const t of raw) assert.ok((EPISODE_STATES as readonly string[]).includes(episodeStateText(t)), t);
+  // a state outside the list, an empty one, and none: unknown
+  assert.equal(episodeStateText('half_done'), 'unknown');
+  assert.equal(episodeStateText(''), 'unknown');
+  assert.equal(episodeStateText(null), 'unknown');
+  assert.equal(episodeStateText('toString'), 'unknown');
+  // the step list's terms stay in the episode list
+  for (const t of ['done', 'running', 'waiting', 'failed', 'not applicable']) assert.ok((EPISODE_STATES as readonly string[]).includes(t), t);
 });
 
 const run = { status: 'done', failures: 0, updatedAt: null, dispatchedAt: null, finishedAt: null };

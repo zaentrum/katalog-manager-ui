@@ -6,7 +6,7 @@ import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState } from './status';
 import { episodeLabel } from './people';
-import { episodeState, seasonFacts, seasonsOf, seriesFacts, type EpisodeRow } from './processing';
+import { episodeState, episodeStateText, seasonFacts, seasonsOf, seriesFacts, type EpisodeRow } from './processing';
 import { Loading, ReadFailed } from './States';
 import { EMPTY } from './words';
 
@@ -116,7 +116,7 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
                             packaged
                           </Badge>
                         )}
-                        <Status state={statusState(state)} text={state.replace(/_/g, ' ')} />
+                        <Status state={statusState(state)} text={episodeStateText(state)} />
                       </li>
                     );
                   })}

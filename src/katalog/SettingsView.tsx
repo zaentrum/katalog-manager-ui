@@ -391,7 +391,7 @@ function EditSetting({
     >
       <div className="kat__form">
         {banner}
-        <Field label="key" hint={isNew ? undefined : 'read-only after create'} error={keyErr ?? undefined}>
+        <Field label="key" error={keyErr ?? undefined}>
           <Input value={key} disabled={!isNew} onChange={(e) => setKey(e.target.value)} />
         </Field>
         {secret ? (

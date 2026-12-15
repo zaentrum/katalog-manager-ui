@@ -112,7 +112,6 @@ export function NeedsAttention() {
           illustration="empty"
           headingLevel={3}
           title="nothing needs attention"
-          description="No processing step has failed, and every title keeps the rules."
           actions={
             <Button size="sm" onClick={() => nav('/scans')}>
               open scans

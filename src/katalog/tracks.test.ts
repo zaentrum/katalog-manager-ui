@@ -10,7 +10,7 @@ import {
   languageOptions,
   languageText,
   languageToSet,
-  trackDetails,
+  trackFacts,
   trackName,
 } from './tracks.ts';
 
@@ -85,10 +85,28 @@ test('a choice sets its language, the source’s clears it, another code is chec
 test('a track is named by its kind and ordinal, and described by what it says', () => {
   assert.equal(trackName({ kind: 'audio', ordinal: 0 }), 'audio 0');
   assert.equal(trackName({ kind: 'subtitle', ordinal: 2 }), 'subtitle 2');
-  assert.equal(trackDetails({ title: ' Commentary ', format: null, forced: false, reported: true }), 'Commentary');
-  assert.equal(trackDetails({ title: null, format: 'webvtt', forced: true, reported: true }), 'webvtt · forced');
-  assert.equal(trackDetails({ title: '', format: null, forced: false, reported: false }), 'no package reported it');
-  assert.equal(trackDetails({ title: null, format: null, forced: false, reported: true }), '');
+  // one fact to a column: the title tag, the format, forced, the package's status
+  assert.deepEqual(trackFacts({ title: ' Commentary ', format: null, forced: false, reported: true }), {
+    tag: 'Commentary',
+    format: null,
+    forced: null,
+    package: 'reported',
+  });
+  assert.deepEqual(trackFacts({ title: null, format: 'webvtt', forced: true, reported: true }), {
+    tag: null,
+    format: 'webvtt',
+    forced: 'forced',
+    package: 'reported',
+  });
+  assert.deepEqual(trackFacts({ title: '', format: ' ', forced: false, reported: false }), {
+    tag: null,
+    format: null,
+    forced: null,
+    package: 'not reported',
+  });
+  // no fact joins another
+  const all = trackFacts({ title: 'Director', format: 'ass', forced: true, reported: false });
+  for (const v of Object.values(all)) assert.ok(!String(v).includes('·'));
 });
 
 test('a movie and an episode have tracks, nothing else', () => {

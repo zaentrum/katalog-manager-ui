@@ -27,6 +27,12 @@
   font-size: 0.8125rem;
   color: var(--fg-dim);
 }
+/* a title's own place in a table cell, a line under its name: its series, its
+   season and episode, one fact to a line */
+.kat__place {
+  font-size: 0.75rem;
+  color: var(--fg-dim);
+}
 .kat__head + .kat__body {
   margin-top: var(--s-5);
 }

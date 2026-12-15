@@ -2,7 +2,7 @@
 // runs them under node as they are.
 
 import { fmtCount } from './numbers.ts';
-import { FAILURE_FACTS } from './words.ts';
+import { FAILURE_FACTS, REENCODE_WORDS } from './words.ts';
 
 /** What katalog-manager's reencodeItem answers. */
 export interface ReencodeResult {
@@ -20,34 +20,17 @@ export function canReencode(type: string): boolean {
   return type === 'movie' || type === 'episode' || type === 'series';
 }
 
-/** What plays while a title is encoded again, as the confirms say it: of one
- *  title, or of each of several (`each` names them: "episode", "title"). */
-export function meanwhileText(each?: string): string {
-  if (each) {
-    return `each ${each}’s current package plays while it is encoded. once its packaging starts it plays by ` +
-      'on-demand transcoding until the new package is complete, and anyone watching it then has to start again.';
-  }
-  return 'its current package plays while it is encoded. once packaging starts it plays by on-demand transcoding ' +
-    'until the new package is complete, and anyone watching it then has to start again.';
-}
-
-/** What the confirm says a re-encode of the title does, a paragraph each:
- *  what it encodes and with what, what plays meanwhile, and what it leaves
- *  alone. */
-export function reencodeExplainer(type: string, title: string): string[] {
-  if (type === 'series') {
-    return [
-      `encodes every episode of “${title}” that has a file again with this instance’s current pipeline settings ` +
-        '(the transcoder’s ladder and encoder, then the packager’s), and packages each again.',
-      meanwhileText('episode'),
-      'an episode whose transcode or package is running is left alone.',
-    ];
-  }
+/** What the confirm says a re-encode of the title does, as facts, a name and
+ *  its value each: the title, what it encodes (a series: each episode with a
+ *  file), what plays meanwhile, what viewers do when packaging starts, and
+ *  what is left alone. The values are REENCODE_WORDS'. */
+export function reencodeDialogFacts(type: string, title: string): { name: string; value: string }[] {
   return [
-    `encodes “${title}” again with this instance’s current pipeline settings (the transcoder’s ladder and ` +
-      'encoder, then the packager’s), and packages it again.',
-    meanwhileText(),
-    'a transcode or package of it that is running is left alone.',
+    { name: 'title', value: title },
+    { name: REENCODE_WORDS.encodes, value: type === 'series' ? REENCODE_WORDS.eachEpisode : REENCODE_WORDS.theTitle },
+    { name: REENCODE_WORDS.meanwhile, value: REENCODE_WORDS.currentPackage },
+    { name: REENCODE_WORDS.packagingStarts, value: REENCODE_WORDS.viewersRestart },
+    { name: REENCODE_WORDS.running, value: REENCODE_WORDS.leftAlone },
   ];
 }
 

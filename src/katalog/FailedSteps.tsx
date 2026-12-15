@@ -4,7 +4,7 @@ import { RotateCcw } from 'lucide-react';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { Time } from './Time';
 import { retryLabel, retryTerm } from './attention';
-import { FAILED_POPIN, attemptsText, catalogItemHref, failedTitle, stepLabel } from './processing';
+import { FAILED_POPIN, attemptsText, catalogItemHref, failedName, stepLabel } from './processing';
 import { EMPTY } from './words';
 
 export interface FailedStep {
@@ -48,11 +48,18 @@ export function FailedStepsTable({
       id: 'itemTitle',
       header: 'title',
       importance: 'high',
-      cell: (r) => (
-        <a className="kat__rowlink kat__break" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
-          {failedTitle(r)}
-        </a>
-      ),
+      cell: (r) => {
+        const n = failedName(r);
+        return (
+          <div className="kat__titlecell">
+            <a className="kat__rowlink kat__break" href={catalogItemHref(BASE_NOSLASH, r.itemId)}>
+              {n.title}
+            </a>
+            {n.series && <span className="kat__place kat__break">{n.series}</span>}
+            {n.place && <span className="kat__place">{n.place}</span>}
+          </div>
+        );
+      },
     },
     { id: 'step', header: 'step', importance: 'high', cell: (r) => stepLabel(r.step) },
     {

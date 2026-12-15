@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { found, matches, personOf, searchMessage, SEARCH_UNREACHABLE, userMenuLabel } from './portal.ts';
+import { deniedFacts, found, matches, personOf, searchMessage, SEARCH_UNREACHABLE, userMenuLabel } from './portal.ts';
+
+test('the page for a user without the role states who and which role, as facts', () => {
+  assert.deepEqual(deniedFacts('Ada Example', 'catalog-admin'), [
+    { name: 'signed in as', value: 'Ada Example' },
+    { name: 'missing role', value: 'catalog-admin' },
+  ]);
+  // a token that names nobody: no value, a dash
+  assert.deepEqual(deniedFacts('you', 'catalog-admin')[0], { name: 'signed in as', value: null });
+});
 
 test('the person in the top bar: the name as written, else the account’s, the address under it', () => {
   assert.deepEqual(personOf({ name: 'Ada Example', email: 'ada@example.org' }), { name: 'Ada Example', email: 'ada@example.org' });

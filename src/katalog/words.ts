@@ -81,6 +81,38 @@ export const NOT_IN_CATALOG = 'not in catalog';
 // and value.
 export const RUNNING_STEPS = { name: 'running steps', value: 'left alone' } as const;
 
+// The words of the re-encode dialog's facts: the names and the values, one
+// fixed list.
+export const REENCODE_WORDS = {
+  encodes: 'encodes',
+  theTitle: 'the title',
+  eachEpisode: 'each episode with a file',
+  meanwhile: 'plays meanwhile',
+  currentPackage: 'current package',
+  packagingStarts: 'when packaging starts',
+  viewersRestart: 'viewers start again',
+  running: 'running transcode or package',
+  leftAlone: 'left alone',
+} as const;
+
+// The edit dialog's one fact: what saving does.
+export const EDIT_FACT = { name: 'saving', value: 'locks the item' } as const;
+
+// What a status shows where it is outside the list its view knows: the term,
+// never the server's raw name.
+export const UNKNOWN_STATUS = 'unknown';
+
+// An episode's state, the fixed list the series' episodes show. It shares its
+// terms with a step's status where the meaning is the same (done, running,
+// waiting, failed, not applicable); a failure in part is its own term.
+export const EPISODE_STATES = ['done', 'running', 'waiting', 'failed', 'partly failed', 'not applicable', UNKNOWN_STATUS] as const;
+export type EpisodeState = (typeof EPISODE_STATES)[number];
+
+// The tracks table's package status: a package reported the track, or none did
+// (only an admin's language names it).
+export const TRACK_REPORT = { reported: 'reported', notReported: 'not reported' } as const;
+export const FORCED = 'forced';
+
 // What a field says of a language code that is not three letters.
 export const NOT_A_CODE = 'not a three-letter code';
 

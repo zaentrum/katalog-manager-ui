@@ -23,8 +23,8 @@ import {
 } from './apps.ts';
 
 test('the two apps by the words of their tiles, each by its mount', () => {
-  assert.deepEqual(APPS.catalog, { key: 'catalog', name: 'catalog', about: 'Every title and its files' });
-  assert.deepEqual(APPS.admin, { key: 'admin', name: 'catalog admin', about: 'Scans, processing and rules' });
+  assert.deepEqual(APPS.catalog, { key: 'catalog', name: 'catalog' });
+  assert.deepEqual(APPS.admin, { key: 'admin', name: 'catalog admin' });
   assert.equal(appKeyOf('/katalog/'), 'catalog');
   assert.equal(appKeyOf('/katalog-manage/'), 'admin');
   // H.C8: the narrowest tile holds 15 characters of a name

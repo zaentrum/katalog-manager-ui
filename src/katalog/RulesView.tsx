@@ -81,6 +81,7 @@ import {
   rowControlNames,
   rowDetails,
   rowName,
+  rowPlace,
   rowStatus,
   rowTitle,
   rowsScope,
@@ -90,6 +91,9 @@ import {
   selectedCount,
   refusedBanner,
   refusedMatching,
+  SELECTION_FACTS,
+  WITHOUT_ESTIMATE,
+  selectionFacts,
   selectionText,
   showQueued,
   signedSizeText,
@@ -520,7 +524,6 @@ export function RulesView() {
       <Heading level={2} id="rules-title">
         rules
       </Heading>
-      <Text variant="muted">Titles that break a rule the transcoder or the packager reports.</Text>
     </header>
   );
 
@@ -604,6 +607,7 @@ export function RulesView() {
           <a className="kat__rowlink kat__cell-title" href={catalogItemHref(BASE_NOSLASH, r.itemId)} title={full !== name ? full : undefined}>
             {name}
           </a>
+          {rowPlace(r) && <span className="kat__place">{rowPlace(r)}</span>}
         </div>
       );
     },
@@ -659,7 +663,7 @@ export function RulesView() {
   };
   // estimates: the mark once, in the header
   const headers: Record<string, ReactNode> = {
-    after: <span title={ESTIMATE.tip}>{ESTIMATE.after}</span>,
+    after: ESTIMATE.after,
     SAVING: <span title={`package − ${ESTIMATE.after}`}>{ESTIMATE.saving}</span>,
   };
   const cols: DataTableColumn<ComplianceRow>[] = RESULT_COLUMNS.map((c) => ({ ...c, header: headers[c.id] ?? c.header, cell: cells[c.id] }));
@@ -724,15 +728,15 @@ export function RulesView() {
             <SummaryTable
               summary={summary}
               rules={rules}
-              describedBy={note ? 'rules-summary-note' : undefined}
+              describedBy={note.length > 0 ? 'rules-summary-note' : undefined}
               onPick={(rule) => setRules(pickRule(rules, rule))}
             />
           </ScrollEdges>
           {/* the titles its packages now and after leave out */}
-          {note && (
-            <p id="rules-summary-note" className="kat__summary-note">
-              {note}
-            </p>
+          {note.length > 0 && (
+            <div id="rules-summary-note" className="kat__summary-note">
+              <Facts items={note} aria-label={WITHOUT_ESTIMATE} />
+            </div>
           )}
           <Facts
             className="kat__facts-row"
@@ -780,7 +784,7 @@ export function RulesView() {
               illustration={EMPTY_PICTURE[empty.kind]}
               headingLevel={3}
               title={empty.title}
-              description={empty.text}
+              description={empty.text ?? undefined}
               actions={
                 empty.kind === 'nomatch' ? (
                   <Button variant="ghost" size="sm" onClick={clearFilters}>
@@ -803,7 +807,7 @@ export function RulesView() {
               label="titles"
               heading={titlesOf(kind, matching)}
               selectedCount={count}
-              formatSelected={(n) => selectionText(n, hidden)}
+              formatSelected={selectionText}
               onClearSelection={() => {
                 dispatch({ type: 'clear' });
                 toolbar.current?.focus();
@@ -822,6 +826,8 @@ export function RulesView() {
               }
               primaryAction={(n) => (n ? { label: processLabel(n), icon: <FileVideo size={13} />, onSelect: processSelection } : null)}
             >
+              {/* the selection's second fact, beside its count: the ticked titles the filters hide */}
+              <Facts items={selectionFacts(count, hidden).filter((f) => f.name === SELECTION_FACTS.hidden)} aria-label="selection" />
               {/* the view's quiet action, in its toolbar */}
               <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={matching === 0} onClick={() => void saveCsv()}>
                 download <KeepCase>CSV</KeepCase>
@@ -976,7 +982,7 @@ function SummaryTable({
     { key: 'packageBytes', header: 'now', align: 'right', render: (s) => <span className="kat__num">{sizeText(s.packageBytes)}</span> },
     {
       key: 'estimatedBytes',
-      header: <span title={ESTIMATE.tip}>{ESTIMATE.after}</span>,
+      header: ESTIMATE.after,
       align: 'right',
       render: (s) => <span className="kat__num">{sizeText(s.estimatedBytes)}</span>,
     },

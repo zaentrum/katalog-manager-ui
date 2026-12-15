@@ -10,6 +10,16 @@ export const PORTAL_SETTINGS = '/portal/spaces/settings';
 // The launchpad's answer, from portal-api with the admin's own sign-in.
 export const LAUNCHPAD_URL = '/api/portal/launchpad';
 
+// What the page for a user without the admin role states, as facts: who is
+// signed in (no value where the token names nobody) and the role that is
+// missing.
+export function deniedFacts(name: string, role: string): { name: string; value: string | null }[] {
+  return [
+    { name: 'signed in as', value: name === 'you' ? null : name },
+    { name: 'missing role', value: role },
+  ];
+}
+
 // The search's name; the bar's placeholder is the name with an ellipsis.
 export const SEARCH_LABEL = 'search apps';
 

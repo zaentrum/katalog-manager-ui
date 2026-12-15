@@ -4,7 +4,7 @@
 import { episodeLabel } from './people.ts';
 import { fmtCount } from './numbers.ts';
 import { fmtTime } from './status.ts';
-import { FAILURE_FACTS, PARTLY_RETRIED, RUNNING_STEPS, TOASTS, type Answer } from './words.ts';
+import { FAILURE_FACTS, PARTLY_RETRIED, RUNNING_STEPS, TOASTS, UNKNOWN_STATUS, type Answer, type EpisodeState } from './words.ts';
 
 /** The steps in the order the pipeline runs them, as katalog-manager knows
  *  them. */
@@ -140,6 +140,22 @@ export function failedTitle(f: {
   return parts.join(' · ') || '(untitled)';
 }
 
+/** A failed step's item as three facts, each its own place in the cell: the
+ *  title, the series it belongs to and its place in it ("S12E104"); null for
+ *  a fact it has not (a movie has no series and no place). */
+export function failedName(f: {
+  itemTitle: string;
+  seriesTitle?: string | null;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+}): { title: string; series: string | null; place: string | null } {
+  return {
+    title: f.itemTitle.trim() || '(untitled)',
+    series: f.seriesTitle?.trim() || null,
+    place: episodeLabel(f.seasonNumber, f.episodeNumber) || null,
+  };
+}
+
 /** The path of an item's page in the catalog app, from the base the console
  *  runs under: the management app ("/katalog-manage") links to the catalog
  *  app beside it ("/katalog"); the catalog app to itself. */
@@ -245,9 +261,25 @@ const STEP_STATUS: Record<string, (typeof STEP_STATUSES)[number]> = {
 };
 
 /** A step's status as the screen says it; a status the console does not know
- *  keeps its name, without underscores. */
-export function stepStatusText(status: string): string {
-  return STEP_STATUS[status] ?? status.replace(/_/g, ' ');
+ *  is "unknown", not its raw name. */
+export function stepStatusText(status: string): (typeof STEP_STATUSES)[number] | typeof UNKNOWN_STATUS {
+  return Object.hasOwn(STEP_STATUS, status) ? STEP_STATUS[status] : UNKNOWN_STATUS;
+}
+
+const EPISODE_STATE: Record<string, EpisodeState> = {
+  complete: 'done',
+  processing: 'running',
+  queued: 'waiting',
+  pending: 'waiting',
+  failed: 'failed',
+  partial_failure: 'partly failed',
+  not_applicable: 'not applicable',
+};
+
+/** An episode's state as the screen says it, a term of EPISODE_STATES; a state
+ *  the console does not know, or none, is "unknown". */
+export function episodeStateText(state: string | null | undefined): EpisodeState {
+  return state && Object.hasOwn(EPISODE_STATE, state) ? EPISODE_STATE[state] : UNKNOWN_STATUS;
 }
 
 /** What a step's facts say of it, each a name and a value: the attempts

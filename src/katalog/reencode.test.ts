@@ -1,27 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canReencode, reencodeExplainer, reencodeFacts, reencodeOutcome, reencodeStarted, type ReencodeResult } from './reencode.ts';
+import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, reencodeStarted, type ReencodeResult } from './reencode.ts';
 
 test('a movie, an episode and a series are encoded again, nothing else', () => {
   for (const type of ['movie', 'episode', 'series']) assert.equal(canReencode(type), true, type);
   for (const type of ['album', 'track', 'season', 'person', '']) assert.equal(canReencode(type), false, type);
 });
 
-test('the confirm says it encodes with the current settings, what plays meanwhile and what it leaves alone', () => {
-  const film = reencodeExplainer('movie', 'Sintel').join(' ');
-  assert.match(film, /^encodes “Sintel” again with this instance’s current pipeline settings/);
-  assert.match(film, /the transcoder’s ladder and encoder, then the packager’s/);
-  assert.match(film, /its current package plays while it is encoded/);
-  assert.match(film, /plays by on-demand transcoding until the new package is complete/);
-  assert.match(film, /has to start again/);
-  assert.match(film, /running is left alone/);
-  assert.deepEqual(reencodeExplainer('episode', 'Pilot'), reencodeExplainer('movie', 'Pilot'));
-
-  const series = reencodeExplainer('series', 'Pioneer One');
-  assert.equal(series.length, 3);
-  assert.match(series[0], /^encodes every episode of “Pioneer One” that has a file again with this instance’s current pipeline settings/);
-  assert.match(series[1], /each episode’s current package plays while it is encoded/);
-  assert.match(series[2], /^an episode whose transcode or package is running is left alone/);
+test('the confirm is facts: the title, what it encodes, what plays meanwhile, what viewers do, what is left alone', () => {
+  assert.deepEqual(reencodeDialogFacts('movie', 'Sintel'), [
+    { name: 'title', value: 'Sintel' },
+    { name: 'encodes', value: 'the title' },
+    { name: 'plays meanwhile', value: 'current package' },
+    { name: 'when packaging starts', value: 'viewers start again' },
+    { name: 'running transcode or package', value: 'left alone' },
+  ]);
+  assert.deepEqual(reencodeDialogFacts('episode', 'Pilot'), reencodeDialogFacts('movie', 'Pilot').map((f) => (f.name === 'title' ? { ...f, value: 'Pilot' } : f)));
+  // a series encodes each episode with a file; the title is data and stays as it is
+  const series = reencodeDialogFacts('series', 'Pioneer One');
+  assert.deepEqual(series[0], { name: 'title', value: 'Pioneer One' });
+  assert.deepEqual(series[1], { name: 'encodes', value: 'each episode with a file' });
+  // no fact is a sentence
+  for (const f of series.slice(1)) assert.ok(!/[.;,—]/.test(f.value), f.value);
 });
 
 const result = (r: Partial<ReencodeResult>): ReencodeResult => ({

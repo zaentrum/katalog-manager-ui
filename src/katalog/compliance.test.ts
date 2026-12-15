@@ -45,7 +45,6 @@ import {
   nextOrder,
   notCheckedHere,
   notQueuedBanner,
-  nowAndAfter,
   offersMatching,
   orderOf,
   outcomeTag,
@@ -60,6 +59,7 @@ import {
   rowControlNames,
   rowDetails,
   rowName,
+  rowPlace,
   queueReason,
   rowStatus,
   rowTitle,
@@ -70,6 +70,7 @@ import {
   selectedCount,
   selectedKeys,
   selectionActions,
+  selectionFacts,
   selectionText,
   showQueued,
   signedSizeText,
@@ -241,10 +242,19 @@ test('a movie reads with its year, an episode with its series and place, the tab
   assert.equal(rowTitle(row({ title: ' ', year: null })), '(untitled)');
   const episode = row({ kind: 'EPISODE', title: 'Chapter 2', seriesTitle: 'Pellam Bay', season: 1, episode: 2 });
   assert.equal(rowTitle(episode), 'Pellam Bay · S01E02 · Chapter 2');
-  assert.equal(rowName(episode), 'Pellam Bay · S01E02');
+  // the series and its place are two places, not one joined name
+  assert.equal(rowName(episode), 'Pellam Bay');
+  assert.equal(rowPlace(episode), 'S01E02');
   assert.equal(rowName(row({})), 'Vellmar Station (2019)');
-  // an episode with nothing to place it: its own title
+  assert.equal(rowPlace(row({})), null);
+  // an episode with a place but no series: its own title, and the place
+  const loose = { ...episode, seriesTitle: ' ' };
+  assert.equal(rowName(loose), 'Chapter 2');
+  assert.equal(rowPlace(loose), 'S01E02');
+  // an episode with nothing to place it: its own title, no place
   assert.equal(rowName({ ...episode, seriesTitle: null, season: null, episode: null }), 'Chapter 2');
+  assert.equal(rowPlace({ ...episode, season: null, episode: null }), null);
+  for (const e of [episode, loose]) assert.ok(!rowName(e).includes('·'));
 });
 
 test('the measures in figures: bit rates in Mbit/s, an estimated one marked, the cap, the saving', () => {
@@ -267,7 +277,7 @@ test('the measures in figures: bit rates in Mbit/s, an estimated one marked, the
   assert.equal(signedSizeText(0), `0${NB}MB`);
   assert.equal(signedSizeText(null), '—');
   // the estimates are marked once, in their headers, not in their cells
-  assert.deepEqual(ESTIMATE, { after: `≈${NB}after`, saving: `≈${NB}saving`, tip: 'Estimated: the package’s size after processing again' });
+  assert.deepEqual(ESTIMATE, { after: `≈${NB}after`, saving: `≈${NB}saving` });
 });
 
 test('a finding in words for the row’s details: katalog-manager’s sentence, else what was measured against the limit', () => {
@@ -287,13 +297,12 @@ test('a row’s details: each finding’s words and technical part by its tag, w
   assert.deepEqual(rowDetails(row({ findings: [h264, size], queue: 'failed', queueDetail: 'ffmpeg exited 1' })), [
     { label: 'size > cap', text: 'The original is larger than the 16.1 GB the transcoder allows for a movie.', detail: null },
     { label: 'not HEVC', text: 'The video is H.264, and the transcoder makes every video HEVC.', detail: 'avc1.640028' },
-    { label: 'status', text: 'Processing failed.', detail: null },
     { label: 'status detail', text: '', detail: 'ffmpeg exited 1' },
     { label: 'original audio', text: '7.1 TrueHD', detail: null },
   ]);
-  // the queue's reason, the sentence under the status, is the status line's words
+  // the queue's reason, the server's sentence, is under the status line's details; the status is a term
   assert.deepEqual(rowDetails(row({ findings: [], queue: 'queued', queueReason: 'It is waiting for the transcoder.', originalAudio: null })), [
-    { label: 'status', text: 'It is waiting for the transcoder.', detail: null },
+    { label: 'status', text: 'queued', detail: 'It is waiting for the transcoder.' },
   ]);
   // processing again can't help: why, by "blocked"
   assert.deepEqual(rowDetails(row({ findings: breaking('PACKAGING_FAILED'), reworkBlocked: 'its file is a disc image', originalAudio: null })), [
@@ -365,8 +374,9 @@ test('the queue’s reason is katalog-manager’s sentence as it is, for a row t
   assert.equal(queueReason('queued', 'It is waiting for the transcoder.'), 'It is waiting for the transcoder.');
   assert.equal(queueReason('sent', ' The packager is working on it. '), 'The packager is working on it.');
   assert.equal(queueReason('failed', 'The transcoder failed.'), 'The transcoder failed.');
-  assert.equal(queueReason('failed', '  '), 'Processing failed.');
-  assert.equal(queueReason('failed'), 'Processing failed.');
+  // told no reason: none, not a sentence of the console's own
+  assert.equal(queueReason('failed', '  '), null);
+  assert.equal(queueReason('failed'), null);
   assert.equal(queueReason('queued'), null);
   assert.equal(queueReason('done', 'The transcoder failed.'), null);
   assert.equal(queueReason(null, 'x'), null);
@@ -390,9 +400,13 @@ test('the queue is four facts, each a name and its count; a zero is "0"', () => 
 test('a row’s status is two facts: the queue’s reason, and its technical part apart', () => {
   const lines = rowDetails(row({ findings: [], queue: 'failed', queueReason: 'The transcoder failed.', queueDetail: 'exit 1', originalAudio: null }));
   assert.deepEqual(lines, [
-    { label: 'status', text: 'The transcoder failed.', detail: null },
+    { label: 'status', text: 'needs attention', detail: 'The transcoder failed.' },
     { label: 'status detail', text: '', detail: 'exit 1' },
   ]);
+  // each status is a term of the one list the column uses: queued, processing, needs attention
+  for (const [queue, term] of [['queued', 'queued'], ['sent', 'processing'], ['failed', 'needs attention']] as const) {
+    assert.equal(rowDetails(row({ findings: [], queue, queueReason: 'words', originalAudio: null }))[0].text, term, queue);
+  }
   // a status with no technical part is one fact; no status, none
   assert.equal(rowDetails(row({ findings: [], queue: 'queued', queueReason: 'It is waiting.', queueDetail: '  ', originalAudio: null })).length, 1);
   // a technical part with no reason is still its own fact
@@ -444,7 +458,11 @@ test('every match ticked counts all that match, the rows not loaded too', () => 
   const s = run({ type: 'page', on: true, rows: page }, { type: 'matching', key });
   assert.deepEqual(s, { mode: 'matching', key });
   assert.equal(selectedCount(s, 248), 248);
-  assert.equal(selectionText(selectedCount(s, 248), hiddenCount(s, page)), '248 selected');
+  assert.deepEqual(selectionFacts(selectedCount(s, 248), hiddenCount(s, page)), [
+    { name: 'selected', value: '248' },
+    { name: 'hidden by filters', value: '0' },
+  ]);
+  assert.equal(selectionText(selectedCount(s, 248)), 'selected 248');
   assert.equal(isSelected(s, row({ itemId: 'loaded later' })), true);
   assert.equal(isSelected(s, q), false);
   assert.equal(pageState(s, page), 'all');
@@ -461,7 +479,10 @@ test('a filter change keeps the ticked rows, counting those hidden; every match 
   // the new filter shows only b and a new row
   const shown = [b, row({ itemId: 'd' })];
   assert.equal(hiddenCount(kept, shown), 1);
-  assert.equal(selectionText(selectedCount(kept, 99), hiddenCount(kept, shown)), '2 selected · 1 hidden by filters');
+  assert.deepEqual(selectionFacts(selectedCount(kept, 99), hiddenCount(kept, shown)), [
+    { name: 'selected', value: '2' },
+    { name: 'hidden by filters', value: '1' },
+  ]);
   const all = run({ type: 'matching', key: filterKey(DEFAULT_FILTER) });
   assert.deepEqual(select(all, { type: 'filter', key: other }), NO_SELECTION);
   assert.equal(select(all, { type: 'filter', key: filterKey(DEFAULT_FILTER) }), all);
@@ -488,7 +509,10 @@ test('every way of selecting leaves out a title processing again can’t help, a
   // the header checkbox ticks the others, and shows a tick once they are all ticked
   const s = run({ type: 'page', on: true, rows: shown });
   assert.deepEqual(ids(s), ['a', 'b']);
-  assert.equal(selectionText(selectedCount(s, 250), hiddenCount(s, shown)), '2 selected');
+  assert.deepEqual(selectionFacts(selectedCount(s, 250), hiddenCount(s, shown)), [
+    { name: 'selected', value: '2' },
+    { name: 'hidden by filters', value: '0' },
+  ]);
   assert.equal(pageState(s, shown), 'all');
   assert.equal(isSelected(s, disc), false);
   // select all is offered while the queue would take more than the 2 on screen (queueable leaves it out)
@@ -550,11 +574,17 @@ test('unticking the last ticked row shown keeps the ticked rows a filter hides',
     { type: 'row', row: c, on: true, loaded: page },
   );
   const shown = [a];
-  assert.equal(selectionText(selectedCount(s, 248), hiddenCount(s, shown)), '3 selected · 2 hidden by filters');
+  assert.deepEqual(selectionFacts(selectedCount(s, 248), hiddenCount(s, shown)), [
+    { name: 'selected', value: '3' },
+    { name: 'hidden by filters', value: '2' },
+  ]);
   // its checkbox unticked: the data table hands over no ticked row, as its header would
   const after = select(s, { type: 'table', next: new Set(), loaded: shown });
   assert.deepEqual(ids(after), ['b', 'c']);
-  assert.equal(selectionText(selectedCount(after, 248), hiddenCount(after, shown)), '2 selected · 2 hidden by filters');
+  assert.deepEqual(selectionFacts(selectedCount(after, 248), hiddenCount(after, shown)), [
+    { name: 'selected', value: '2' },
+    { name: 'hidden by filters', value: '2' },
+  ]);
   // the same among rows that can't be ticked
   assert.deepEqual(ids(select(s, { type: 'table', next: new Set(), loaded: [a, q, row({ itemId: 'x', outcome: 'BLOCKED' })] })), ['b', 'c']);
   // with two rows shown and ticked, the header's untick still clears
@@ -669,26 +699,39 @@ test('the queue’s window, in the viewer’s time, before the first sentence’
 test('the confirm’s facts, in the UX session’s words: the packages now and about after, and those with no estimate', () => {
   assert.deepEqual(confirmFacts(rowsScope([row({ packageBytes: 78.8 * GB, estimatedBytes: 11.9 * GB })])), [
     { label: 'title', value: 'Vellmar Station (2019)' },
-    { label: 'package', value: `78.8${NB}GB now, about 11.9${NB}GB after` },
+    { label: 'package now', value: `78.8${NB}GB` },
+    { label: 'package after', value: `≈${NB}11.9${NB}GB` },
   ]);
   // now and after over the same titles, those with an estimate, as the report's totals are
   const two = rowsScope([a, row({ itemId: 'b', packageBytes: 41 * GB, estimatedBytes: null })]);
   assert.deepEqual(two, { titles: 2, name: null, packageBytes: 59 * GB, estimatedBytes: 12 * GB, withoutEstimate: 1 });
-  assert.deepEqual(confirmFacts(two), [{ label: 'packages', value: `59${NB}GB now, about 12${NB}GB after; 1 title has no estimate` }]);
-  // none with an estimate: no sizes to compare, how many have none
-  assert.deepEqual(confirmFacts(rowsScope([row({ itemId: 'c', estimatedBytes: null }), row({ itemId: 'd', estimatedBytes: null })])), [
-    { label: 'packages', value: '2 titles have no estimate' },
+  assert.deepEqual(confirmFacts(two), [
+    { label: 'packages now', value: `59${NB}GB` },
+    { label: 'packages after', value: `≈${NB}12${NB}GB` },
+    { label: 'without estimate', value: '1' },
   ]);
+  // none with an estimate: no sizes to compare, how many have none (a fact, not a sentence)
+  const none = confirmFacts(rowsScope([row({ itemId: 'c', estimatedBytes: null }), row({ itemId: 'd', estimatedBytes: null })]));
+  assert.deepEqual(none.at(-1), { label: 'without estimate', value: '2' });
+  assert.ok(none.every((f) => !/have no estimate|has no estimate/.test(f.value)));
   // every match: the report's totals over all of them the queue would take
   const all = matchingScope({ titles: 248, originalBytes: 9e12, packageBytes: 5.93e12, estimatedBytes: 1.3e12, withoutEstimate: 3, fingerprint: 'x' });
   assert.equal(all.titles, 248);
-  assert.deepEqual(confirmFacts(all), [{ label: 'packages', value: `5.9${NB}TB now, about 1.3${NB}TB after; 3 titles have no estimate` }]);
-  assert.deepEqual(confirmFacts({ ...all, withoutEstimate: 0 }), [{ label: 'packages', value: `5.9${NB}TB now, about 1.3${NB}TB after` }]);
-  // no package: about after only; no estimate: now, and none
-  assert.deepEqual(confirmFacts(rowsScope([row({ packageBytes: null, estimatedBytes: 7.1 * GB })])).at(-1), { label: 'package', value: `about 7.1${NB}GB after` });
-  assert.deepEqual(confirmFacts(rowsScope([row({ packageBytes: 78.8 * GB, estimatedBytes: null })])).at(-1), { label: 'package', value: `78.8${NB}GB now; no estimate` });
-  assert.equal(nowAndAfter(59 * GB, null), `59${NB}GB now`);
-  assert.equal(nowAndAfter(null, null), '');
+  assert.deepEqual(confirmFacts(all), [
+    { label: 'packages now', value: `5.9${NB}TB` },
+    { label: 'packages after', value: `≈${NB}1.3${NB}TB` },
+    { label: 'without estimate', value: '3' },
+  ]);
+  assert.deepEqual(confirmFacts({ ...all, withoutEstimate: 0 }), [
+    { label: 'packages now', value: `5.9${NB}TB` },
+    { label: 'packages after', value: `≈${NB}1.3${NB}TB` },
+  ]);
+  // no package: the size after only; no estimate: now, and how many have none (1)
+  assert.deepEqual(confirmFacts(rowsScope([row({ packageBytes: null, estimatedBytes: 7.1 * GB })])).slice(1), [{ label: 'package after', value: `≈${NB}7.1${NB}GB` }]);
+  assert.deepEqual(confirmFacts(rowsScope([row({ packageBytes: 78.8 * GB, estimatedBytes: null })])).slice(1), [
+    { label: 'package now', value: `78.8${NB}GB` },
+    { label: 'without estimate', value: '1' },
+  ]);
   assert.deepEqual(confirmFacts({ titles: 3, name: null, packageBytes: 0, estimatedBytes: null, withoutEstimate: 0 }), []);
 });
 
@@ -705,19 +748,19 @@ test('under the summary, in the confirm’s words, the titles its packages now a
   const summary = [by('NO_SURROUND', 3), by('VIDEO_NOT_HEVC', 2), by('OVER_SIZE_CAP', 0)];
   assert.equal(summaryWithoutEstimate(null, { withoutEstimate: 4 }, undefined), 4);
   assert.equal(summaryWithoutEstimate([], { withoutEstimate: 4 }, undefined), 4);
-  assert.equal(summaryNote(summary, 4), '4 titles have no estimate');
-  assert.equal(summaryNote(summary, 1), '1 title has no estimate');
-  assert.equal(summaryNote(summary, 2409), '2,409 titles have no estimate');
+  assert.deepEqual(summaryNote(summary, 4), [{ name: 'without estimate', value: '4' }]);
+  assert.deepEqual(summaryNote(summary, 1), [{ name: 'without estimate', value: '1' }]);
+  assert.deepEqual(summaryNote(summary, 2409), [{ name: 'without estimate', value: '2,409' }]);
   // a rule picked lists its titles alone, the summary stays every rule's:
   // the read of every rule's beside the report counts them
   assert.equal(summaryWithoutEstimate(['VIDEO_NOT_HEVC'], { withoutEstimate: 2 }, { withoutEstimate: 4 }), 4);
   assert.equal(summaryWithoutEstimate(['VIDEO_NOT_HEVC'], { withoutEstimate: 2 }, undefined), null);
-  assert.equal(summaryNote(summary, null), '');
-  // none left out: no line
-  assert.equal(summaryNote([by('NO_SURROUND', 0), by('VIDEO_NOT_HEVC', 0)], 0), '');
-  assert.equal(summaryNote([by('NO_SURROUND', 0)], 3), '');
-  assert.equal(summaryNote(summary, 0), '');
-  assert.equal(summaryNote([], 0), '');
+  assert.deepEqual(summaryNote(summary, null), []);
+  // none left out: no fact
+  assert.deepEqual(summaryNote([by('NO_SURROUND', 0), by('VIDEO_NOT_HEVC', 0)], 0), []);
+  assert.deepEqual(summaryNote([by('NO_SURROUND', 0)], 3), []);
+  assert.deepEqual(summaryNote(summary, 0), []);
+  assert.deepEqual(summaryNote([], 0), []);
 });
 
 const result = (r: Partial<Parameters<typeof queuedToasts>[0]>) => ({
@@ -789,37 +832,38 @@ test('titles the queue didn’t take are a warning banner in katalog-manager’s
   assert.deepEqual(
     notQueuedBanner(result({ queued: 9, skipped: 2, skippedTitles: [ruddlow, tarsby], notQueuedText: '2 titles weren’t queued: their originals were deleted after packaging.' })),
     {
-      text: '2 titles weren’t queued: their originals were deleted after packaging.',
-      detail: 'Ruddlow Hill (1991): its original was deleted after packaging\nTarsby Road (2008): its original was deleted after packaging',
+      text: 'couldn’t queue 2 titles',
+      detail:
+        '2 titles weren’t queued: their originals were deleted after packaging.\nRuddlow Hill (1991): its original was deleted after packaging\nTarsby Road (2008): its original was deleted after packaging',
     },
   );
-  // nothing queued at all, for want of a title: the banner says so, with nothing under details
+  // nothing queued at all, for want of a title: the console's words as the banner, the server's under details
   assert.deepEqual(notQueuedBanner(result({ notQueuedText: 'Nothing was queued: no title was selected.' })), {
-    text: 'Nothing was queued: no title was selected.',
-    detail: '',
+    text: 'couldn’t queue the titles',
+    detail: 'Nothing was queued: no title was selected.',
   });
   assert.deepEqual(notQueuedBanner(result({ notQueuedText: 'Nothing was queued: no title fits the filter anymore.' })), {
-    text: 'Nothing was queued: no title fits the filter anymore.',
-    detail: '',
+    text: 'couldn’t queue the titles',
+    detail: 'Nothing was queued: no title fits the filter anymore.',
   });
   assert.equal(notQueuedBanner(result({ queued: 4, queuedText: '4 titles queued to be processed again' })), null);
   assert.equal(notQueuedBanner(result({ notQueuedText: ' ' })), null);
 });
 
-test('a server that counts titles skipped without saying it gets a sentence from the count', () => {
+test('a server that counts titles skipped without saying it gets the banner from the count', () => {
   assert.deepEqual(notQueuedBanner(result({ skipped: 1, skippedTitles: [{ ...ruddlow, reason: 'its original was deleted after packaging.' }] })), {
-    text: '1 title wasn’t queued: its original was deleted after packaging.',
+    text: 'couldn’t queue the title',
     detail: 'Ruddlow Hill (1991): its original was deleted after packaging',
   });
   const disc = { itemId: 'e1', title: 'Pellam Bay · S01E02 · Chapter 2', reason: 'its file is a disc image' };
   assert.deepEqual(notQueuedBanner(result({ queued: 9, skipped: 3, skippedTitles: [ruddlow, tarsby, disc] })), {
-    text: '3 titles weren’t queued.',
+    text: 'couldn’t queue 3 titles',
     detail:
       'Ruddlow Hill (1991): its original was deleted after packaging\nTarsby Road (2008): its original was deleted after packaging\nPellam Bay · S01E02 · Chapter 2: its file is a disc image',
   });
   // a count without the titles: katalog-manager's message under details
   assert.deepEqual(notQueuedBanner(result({ skipped: 2, message: '2 titles skipped: they have no file.' })), {
-    text: '2 titles weren’t queued.',
+    text: 'couldn’t queue 2 titles',
     detail: '2 titles skipped: they have no file.',
   });
   assert.equal(notQueuedBanner(result({ queued: 4 })), null);
@@ -1052,7 +1096,7 @@ test('a search that matches no title has no check time of its own, and the check
   assert.deepEqual(emptyState(none, search, true), {
     kind: 'nomatch',
     title: 'no matches',
-    text: 'Nothing in this list matches the search and filters.',
+    text: null,
   });
   // a kind none of whose titles was checked: no matches too
   assert.equal(emptyState(none, DEFAULT_FILTER, true)?.kind, 'nomatch');
@@ -1073,7 +1117,7 @@ test('before the check has looked at any title, the tab is its not-checked state
   assert.deepEqual(emptyState(none, DEFAULT_FILTER, false), {
     kind: 'unknown',
     title: 'not checked',
-    text: 'The titles haven’t been checked against the rules.',
+    text: null,
   });
   // until the unfiltered read is in, and no search was typed: never
   assert.equal(everChecked(none, null, DEFAULT_FILTER), false);
@@ -1097,13 +1141,13 @@ test('with no title listed, the table’s place says which kind of empty it is',
   assert.deepEqual(emptyState(checked, { ...DEFAULT_FILTER, search: 'pine' }), {
     kind: 'nomatch',
     title: 'no matches',
-    text: 'Nothing in this list matches the search and filters.',
+    text: null,
   });
   assert.equal(emptyState(checked, { ...DEFAULT_FILTER, rules: ['NO_SURROUND'] })?.kind, 'nomatch');
   assert.deepEqual(emptyState({ ...checked, evaluatedAt: null }, DEFAULT_FILTER), {
     kind: 'unknown',
     title: 'not checked',
-    text: 'The titles haven’t been checked against the rules.',
+    text: null,
   });
   // the first check runs: the facts line says so, nothing more
   assert.equal(emptyState({ ...checked, evaluatedAt: null, evaluating: true }, DEFAULT_FILTER), null);

@@ -14,7 +14,7 @@ import {
   languageOptions,
   languageText,
   languageToSet,
-  trackDetails,
+  trackFacts,
   trackName,
   type Track,
 } from './tracks';
@@ -65,7 +65,10 @@ export function TrackLanguages({ itemId, page }: { itemId: string; page: Sink })
   // source and set language drop under the track as the table narrows (TRACKS_POPIN)
   const cols: DataTableColumn<Track>[] = [
     { id: 'kind', header: 'track', importance: 'high', cell: (t) => <span className="kat__mono">{trackName(t)}</span> },
-    { id: 'title', header: 'details', importance: 'low', cell: (t) => (trackDetails(t) ? <span className="kat__break">{trackDetails(t)}</span> : none) },
+    { id: 'title', header: 'title tag', importance: 'low', cell: (t) => (trackFacts(t).tag ? <span className="kat__break">{trackFacts(t).tag}</span> : none) },
+    { id: 'format', header: 'format', importance: 'low', cell: (t) => trackFacts(t).format ?? none },
+    { id: 'forced', header: 'forced', importance: 'low', cell: (t) => trackFacts(t).forced ?? none },
+    { id: 'package', header: 'package', importance: 'low', cell: (t) => trackFacts(t).package },
     { id: 'sourceLanguage', header: 'source', importance: 'low', cell: (t) => (t.sourceLanguage ? languageText(t.sourceLanguage) : none) },
     {
       id: 'languageOverride',

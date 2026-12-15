@@ -202,7 +202,7 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
   assert.match(read('src/katalog/deletion.ts'), /\$\{fmtCount\(n\)\}/);
   // each count the review found bare is wrapped
   assert.match(read('src/katalog/ScanView.tsx'), /fmtCount\(r\.filesSeen \?\? 0\)[\s\S]*fmtCount\(r\.itemsInserted \?\? 0\)[\s\S]*fmtCount\(r\.itemsUpdated \?\? 0\)/);
-  assert.match(read('src/katalog/CatalogList.tsx'), /\{fmtCount\(data\.items\.length\)\} items/);
+  assert.match(read('src/katalog/CatalogList.tsx'), /<Facts items=\{tabCount\('items', data\.items\.length\)\}/);
   // the retry-all dialog's count is a fact, through fmtCount
   assert.match(processing, /<Facts items=\{retryAllDialogFacts\(total, step \|\| null\)\}/);
   assert.match(read('src/katalog/processing.ts'), /\{ name: 'failed steps', value: fmtCount\(failed\) \}/);
@@ -216,17 +216,23 @@ test('a date and its time are two parts, the date kept with its comma', () => {
   assert.match(read('src/katalog/Time.tsx'), /<span className="kat__nowrap">\{date\},<\/span> <span className="kat__nowrap">\{time\}<\/span>/);
 });
 
-test('the tabs of a title are lower case in the source and write their count with fmtCount', () => {
+test('the tabs of a title are lower case in the source, the name alone; a count is a fact inside the tab', () => {
   const item = read('src/katalog/ItemDetail.tsx');
   const tabs = item.slice(item.indexOf('const TABS = ['), item.indexOf('const tab = tabOf'));
   for (const m of tabs.matchAll(/label: ([^}]*?) \}/g)) {
     const label = m[1];
     assert.doesNotMatch(label, /'[A-Z]|`[A-Z]/, label);
-    if (/\.length/.test(label)) assert.match(label, /\(\$\{fmtCount\([\w.]+\.length\)\}\)/, label);
+    // no count joined to a name
+    assert.doesNotMatch(label, /length|fmtCount|\(\$\{/, label);
   }
   assert.match(tabs, /label: 'episodes'/);
   assert.match(tabs, /label: 'tracks'/);
-  assert.match(tabs, /label: `steps \(\$\{fmtCount\(item\.processingSteps\.length\)\}\)`/);
+  assert.match(tabs, /label: COUNTED_TABS\.steps/);
+  // each counted tab shows its count as a fact, through fmtCount (tabs.ts)
+  assert.match(item, /<TabCount tab="steps" of=\{item\.processingSteps\} \/>/);
+  assert.match(item, /<TabCount tab="cast" of=\{item\.people\} \/>/);
+  assert.match(read('src/katalog/tabs.ts'), /fmtCount\(n, lang\)/);
+  assert.match(read('src/katalog/PersonDetail.tsx'), /label: COUNTED_TABS\.credits/);
 });
 
 test('the language dialog says that a set language reaches the package after a re-encode, in the console’s words', () => {

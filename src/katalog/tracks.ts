@@ -1,6 +1,6 @@
 // Pure helpers for a title's tracks and the language an admin sets for one:
 // no React, no DOM, so `npm test` runs them under node as they are.
-import { NOT_A_CODE, TRACK_WORDS } from './words.ts';
+import { FORCED, NOT_A_CODE, TRACK_REPORT, TRACK_WORDS } from './words.ts';
 
 /** A track of a title's source, as katalog-manager's Item.tracks gives it:
  *  its kind and its ordinal, its place among the source's streams of that
@@ -115,15 +115,22 @@ export function trackName(t: Pick<Track, 'kind' | 'ordinal'>): string {
   return `${t.kind} ${t.ordinal}`;
 }
 
-/** What else the table says of a track: its title tag, a subtitle's format
- *  and whether it is forced, and that no package reported it. */
-export function trackDetails(t: Pick<Track, 'title' | 'format' | 'forced' | 'reported'>): string {
-  const facts: string[] = [];
-  if (t.title?.trim()) facts.push(t.title.trim());
-  if (t.format) facts.push(t.format);
-  if (t.forced) facts.push('forced');
-  if (!t.reported) facts.push('no package reported it');
-  return facts.join(' · ');
+/** What else the table says of a track, one fact to a column: its title tag
+ *  (data, as the source wrote it), a subtitle's format, "forced" for a forced
+ *  one, and whether a package reported it (a term of TRACK_REPORT). A fact it
+ *  has not is null. */
+export function trackFacts(t: Pick<Track, 'title' | 'format' | 'forced' | 'reported'>): {
+  tag: string | null;
+  format: string | null;
+  forced: typeof FORCED | null;
+  package: (typeof TRACK_REPORT)[keyof typeof TRACK_REPORT];
+} {
+  return {
+    tag: t.title?.trim() || null,
+    format: t.format?.trim() || null,
+    forced: t.forced ? FORCED : null,
+    package: t.reported ? TRACK_REPORT.reported : TRACK_REPORT.notReported,
+  };
 }
 
 /** True for the titles whose source has tracks to set: a movie and an

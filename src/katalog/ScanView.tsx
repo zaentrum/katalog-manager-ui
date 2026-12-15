@@ -80,7 +80,6 @@ export function ScanView() {
               size="sm"
               headingLevel={3}
               title="no scans yet"
-              description="A scan reads a library’s folders for new, changed and missing files."
             />
           }
         />

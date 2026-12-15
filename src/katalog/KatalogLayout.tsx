@@ -131,7 +131,6 @@ export function KatalogLayout({ app }: { app: AppKey }) {
             <Heading level={1} chevron>
               {APPS[app].name}
             </Heading>
-            <span className="kat__sub">{APPS[app].about}</span>
           </div>
         )}
         <div className="kat__body">
@@ -162,6 +161,6 @@ export function OpensOnAttention() {
 // NotYet is a view the catalog has no data for yet: the design system's
 // empty state with the words of its section. It offers nothing to press,
 // for nothing yet does what the section's button would.
-export function NotYet({ title, description }: { title: string; description: string }) {
-  return <EmptyState illustration="empty" size="lg" headingLevel={2} title={title} description={description} />;
+export function NotYet({ title }: { title: string }) {
+  return <EmptyState illustration="empty" size="lg" headingLevel={2} title={title} />;
 }

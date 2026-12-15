@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, Divider, EmptyState, Heading, Table, Tabs, Text } from '@nalet/design-system';
+import { Badge, Button, Divider, EmptyState, Facts, Heading, Table, Tabs, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { ArrowLeft, Lock } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -17,6 +17,7 @@ import {
 } from './people';
 import { fmtTime } from './status';
 import { fmtCount } from './numbers';
+import { COUNTED_TABS, countedTabFact } from './tabs';
 import { useThingTitle } from './KatalogLayout';
 import { Loading, ReadFailed } from './States';
 import { NOT_IN_CATALOG } from './words';
@@ -135,12 +136,15 @@ export function PersonDetail() {
       <Tabs
         items={[
           { value: 'overview', label: 'overview' },
-          { value: 'credits', label: credits.data?.person ? `credits (${fmtCount(credits.data.person.credits.length)})` : 'credits' },
+          { value: 'credits', label: COUNTED_TABS.credits },
         ]}
         value={tab}
         onChange={setTab}
       />
       <div className="kat__facet">
+        {tab === 'credits' && credits.data?.person && (
+          <Facts items={countedTabFact('credits', credits.data.person.credits.length)} aria-label="credits, count" />
+        )}
         {tab === 'credits' && (
           <CreditsTab retry={credits.refetch} credits={credits.data?.person?.credits ?? null} loading={credits.loading} error={credits.error} />
         )}
@@ -210,22 +214,24 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
       key: 'title',
       header: 'title',
       render: (r) => (
-        <>
-          <Link className="kat__rowlink" to={`/item/${r.itemId}`}>
-            {r.title}
-          </Link>
-          {r.series && (
-            <span className="kat__muted">
-              {' · '}
-              <Link className="kat__rowlink" to={`/item/${r.series.id}`}>
-                {r.series.title}
-              </Link>
-              {r.episode && ` ${r.episode}`}
-            </span>
-          )}
-        </>
+        <Link className="kat__rowlink kat__break" to={`/item/${r.itemId}`}>
+          {r.title}
+        </Link>
       ),
     },
+    {
+      key: 'series',
+      header: 'series',
+      render: (r) =>
+        r.series ? (
+          <Link className="kat__rowlink kat__break" to={`/item/${r.series.id}`}>
+            {r.series.title}
+          </Link>
+        ) : (
+          none
+        ),
+    },
+    { key: 'episode', header: 'episode', render: (r) => (r.episode ? <span className="kat__mono">{r.episode}</span> : none) },
     { key: 'year', header: 'year', align: 'right', render: (r) => r.year ?? none },
     { key: 'role', header: 'role', render: (r) => <span className="kat__mono">{r.role}</span> },
     { key: 'job', header: 'job', render: (r) => r.job || none },

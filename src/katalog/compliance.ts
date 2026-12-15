@@ -279,13 +279,17 @@ export function summaryWithoutEstimate(
   return rules?.length ? (everyRule?.withoutEstimate ?? null) : matching.withoutEstimate;
 }
 
-/** The line under the summary while its packages now and after leave out
- *  titles with no estimate, in the confirm's words: "3 titles have no
- *  estimate", of n, the titles counted once (summaryWithoutEstimate); ''
- *  while no rule's row counts one, or n isn't known. */
-export function summaryNote(summary: readonly ComplianceSummary[], n: number | null | undefined): string {
-  if (n == null || n <= 0 || !summary.some((s) => s.withoutEstimate > 0)) return '';
-  return PROCESS_WORDS.noEstimate(n);
+/** The name of the fact of the titles with no estimate, in the summary and in
+ *  the confirm. */
+export const WITHOUT_ESTIMATE = 'without estimate';
+
+/** The fact under the summary while its packages now and after leave out
+ *  titles with no estimate: without estimate → 3, of n, the titles counted
+ *  once (summaryWithoutEstimate); none while no rule's row counts one, or n
+ *  isn't known. */
+export function summaryNote(summary: readonly ComplianceSummary[], n: number | null | undefined): { name: string; value: string }[] {
+  if (n == null || n <= 0 || !summary.some((s) => s.withoutEstimate > 0)) return [];
+  return [{ name: WITHOUT_ESTIMATE, value: fmtCount(n) }];
 }
 
 /** The summary's rules the check holds the titles against: a rule it can't
@@ -324,12 +328,20 @@ export function rowTitle(r: Pick<ComplianceRow, 'title' | 'year' | 'kind' | 'ser
 }
 
 /** A row's title as the table's first column names it: a movie with its
- *  year, "Vellmar Station (2019)"; an episode by its series and its place in
- *  it, "Pellam Bay · S01E02". */
+ *  year, "Vellmar Station (2019)"; an episode by its series, "Pellam Bay";
+ *  its place in the series is rowPlace's, a place of its own. */
 export function rowName(r: Pick<ComplianceRow, 'title' | 'year' | 'kind' | 'seriesTitle' | 'season' | 'episode'>): string {
   if (r.kind !== 'EPISODE') return rowTitle(r);
-  const parts = [r.seriesTitle?.trim(), episodeLabel(r.season, r.episode)].filter((p): p is string => !!p);
-  return parts.length ? parts.join(' · ') : rowTitle(r);
+  const series = r.seriesTitle?.trim();
+  if (series) return series;
+  return rowPlace(r) ? r.title.trim() || '(untitled)' : rowTitle(r);
+}
+
+/** An episode's place in its series, "S01E02", shown apart from its name; null
+ *  for a movie and for an episode that says none. */
+export function rowPlace(r: Pick<ComplianceRow, 'kind' | 'season' | 'episode'>): string | null {
+  if (r.kind !== 'EPISODE') return null;
+  return episodeLabel(r.season, r.episode) || null;
 }
 
 /** A finding in words, as the row's details give it: katalog-manager's
@@ -409,11 +421,10 @@ export function signedSizeText(n: number | null | undefined): string {
 }
 
 /** The headers of the estimates, marked once, there, and not in their
- *  cells, the mark kept with its word; the tooltip of the size after's. */
+ *  cells, the mark kept with its word. No tip sentence: the mark says it. */
 export const ESTIMATE = {
   after: '≈\u00a0after',
   saving: '≈\u00a0saving',
-  tip: 'Estimated: the package’s size after processing again',
 };
 
 /** rows, then those of more not among them (a page loaded after). */
@@ -482,11 +493,12 @@ export function rowStatus(queue: string | null | undefined): { state: 'informati
 
 /** The queue's reason for a row's status, as katalog-manager says it: what
  *  the title waits for, or why it failed ("It is waiting for the transcoder.",
- *  "The transcoder failed."); "Processing failed." for a failure told no
- *  reason; null where the row has no status. */
+ *  "The transcoder failed."); null for none, and where the row has no
+ *  status. It is the server's own words: only ever under the row's details,
+ *  never as a status. */
 export function queueReason(queue: string | null | undefined, reason?: string | null): string | null {
   if (!rowStatus(queue)) return null;
-  return reason?.trim() || (queue === 'failed' ? 'Processing failed.' : null);
+  return reason?.trim() || null;
 }
 
 /** A line of a row's details: what it is about (a rule's tag, "blocked",
@@ -514,8 +526,10 @@ export function rowDetails(
   if (reason || isBlocked(r)) lines.push({ label: 'blocked', text: reason ?? '', detail: null });
   const why = queueReason(r.queue, r.queueReason);
   const queued = rowStatus(r.queue) ? r.queueDetail?.trim() || null : null;
-  // the reason and the technical part are two facts, each a line of its own
-  if (why) lines.push({ label: 'status', text: why, detail: null });
+  // the status is a term of the fixed list (the column's); the server's words
+  // for it are under its details; the technical part is a fact of its own
+  const status = rowStatus(r.queue);
+  if (status && why) lines.push({ label: 'status', text: status.text, detail: why });
   if (queued) lines.push({ label: 'status detail', text: '', detail: queued });
   const audio = r.originalAudio?.trim();
   if (audio) lines.push({ label: 'original audio', text: audio, detail: null });
@@ -647,10 +661,21 @@ export function offersMatching(s: Selection, loaded: readonly ComplianceRow[], q
   return s.mode === 'rows' && pageState(s, loaded) === 'all' && queueable > loaded.filter(pickable).length;
 }
 
-/** The selection toolbar's count: "12 selected", "8 selected · 3 hidden by
- *  filters". */
-export function selectionText(count: number, hidden: number): string {
-  return hidden ? `${fmtCount(count)} selected · ${fmtCount(hidden)} hidden by filters` : `${fmtCount(count)} selected`;
+/** The names of the selection's two facts. */
+export const SELECTION_FACTS = { selected: 'selected', hidden: 'hidden by filters' } as const;
+
+/** The selection toolbar's count, attribute then value: "selected 12". */
+export function selectionText(count: number): string {
+  return `${SELECTION_FACTS.selected} ${fmtCount(count)}`;
+}
+
+/** The selection's two facts, each its own: selected → 12, hidden by filters
+ *  → 3 (a zero is "0"). */
+export function selectionFacts(count: number, hidden: number): { name: string; value: string }[] {
+  return [
+    { name: SELECTION_FACTS.selected, value: fmtCount(count) },
+    { name: SELECTION_FACTS.hidden, value: fmtCount(hidden) },
+  ];
 }
 
 /** The rows shown that are ticked, by their ids: the data table's
@@ -727,7 +752,7 @@ export function processLabel(titles: number): string {
  *    is complete, or says something the console doesn't know (no word on
  *    the original then);
  *  - noEstimate: what the facts say of the titles with no estimate, and of
- *    the one title they name; the summary's line, of its titles. */
+ *    the one title they name (now a fact, WITHOUT_ESTIMATE). */
 export const PROCESS_WORDS = {
   pace: (inflight: number | null | undefined): string => (inflight != null && inflight >= 1 ? `, ${fmtCount(inflight)} at a time` : ''),
   when: (between: string): string => (between ? `, ${between}` : ''),
@@ -749,8 +774,6 @@ export const PROCESS_WORDS = {
     several: (pace: string, when: string) =>
       `Each title is processed again from its original, with today’s settings${pace}${when}. Its current version keeps playing until the new one is ready.`,
   },
-  noEstimate: (n: number, titles?: number): string =>
-    titles === 1 ? 'no estimate' : `${fmtCount(n)} ${n === 1 ? 'title has' : 'titles have'} no estimate`,
 };
 
 /** The queue's window as the viewer reads it, "between 01:00 and 06:00":
@@ -842,23 +865,17 @@ export function matchingScope(m: ComplianceTotals): ProcessScope {
 
 /** A package's size now and estimated after, in words: "5.9 TB now, about
  *  1.3 TB after", "59 GB now", "about 12 GB after"; '' with neither. */
-export function nowAndAfter(now: number | null | undefined, after: number | null | undefined): string {
-  return [now != null && now > 0 ? `${fmtBytes(now)} now` : '', after != null && after > 0 ? `about ${fmtBytes(after)} after` : '']
-    .filter(Boolean)
-    .join(', ');
-}
-
-/** The confirm's facts under its sentence: the title, when it is one, and
- *  the packages now and about after, with those that have no estimate:
- *  "5.9 TB now, about 1.3 TB after; 3 titles have no estimate", "78.8 GB
- *  now; no estimate". */
+/** The confirm's facts under its sentence, one to a line: the title, when it
+ *  is one; the packages now and, about, after; and how many of the titles
+ *  have no estimate ("without estimate" → 64, "1" for the one title that has
+ *  none). A size that is not known is no line. */
 export function confirmFacts(s: ProcessScope): { label: string; value: string }[] {
   const facts: { label: string; value: string }[] = [];
+  const what = s.titles === 1 ? 'package' : 'packages';
   if (s.name) facts.push({ label: 'title', value: s.name });
-  const sizes = nowAndAfter(s.packageBytes, s.estimatedBytes);
-  const missing = s.withoutEstimate > 0 ? PROCESS_WORDS.noEstimate(s.withoutEstimate, s.titles) : '';
-  const value = [sizes, missing].filter(Boolean).join('; ');
-  if (value) facts.push({ label: s.titles === 1 ? 'package' : 'packages', value });
+  if (s.packageBytes != null && s.packageBytes > 0) facts.push({ label: `${what} now`, value: fmtBytes(s.packageBytes) });
+  if (s.estimatedBytes != null && s.estimatedBytes > 0) facts.push({ label: `${what} after`, value: `≈${NBSP}${fmtBytes(s.estimatedBytes)}` });
+  if (s.withoutEstimate > 0) facts.push({ label: WITHOUT_ESTIMATE, value: fmtCount(s.withoutEstimate) });
   return facts;
 }
 
@@ -897,24 +914,23 @@ export function showQueued(r: ComplianceQueued, show: (text: string, o: { state:
 }
 
 /** The warning banner for the titles the queue didn't take, or for nothing
- *  queued at all ("Nothing was queued: no title was selected."), in
- *  katalog-manager's words, with each title it didn't take and why for
- *  under details; null when it says nothing of the kind. A server that
- *  counts titles skipped without saying it gets a sentence from the count. */
+ *  queued at all: the console's words, "couldn’t queue 2 titles" (or "the
+ *  titles" where it counts none), and under details katalog-manager's own
+ *  words ("Nothing was queued: no title was selected."), then each title it
+ *  didn't take and why; null when it says nothing of the kind. */
 export function notQueuedBanner(
   r: Pick<ComplianceQueued, 'skipped' | 'skippedTitles' | 'message' | 'notQueuedText'>,
 ): { text: string; detail: string } | null {
   const skips = r.skippedTitles ?? [];
   const n = Math.max(r.skipped, skips.length);
   const why = (reason: string) => reason.trim().replace(/\.$/, '');
-  const detail = skips.length ? skips.map((x) => `${x.title}: ${why(x.reason)}`).join('\n') : n ? r.message.trim() : '';
-  const text = said(r.notQueuedText);
-  if (text) return { text, detail };
-  if (n === 0) return null;
-  if (n === 1) {
-    return { text: skips[0]?.reason.trim() ? `1 title wasn’t queued: ${why(skips[0].reason)}.` : '1 title wasn’t queued.', detail };
-  }
-  return { text: `${fmtCount(n)} titles weren’t queued.`, detail };
+  const list = skips.length ? skips.map((x) => `${x.title}: ${why(x.reason)}`).join('\n') : n ? r.message.trim() : '';
+  // the server's own words are only ever under details, first; the banner's
+  // words are the console's: what could not be done, to how many
+  const words = said(r.notQueuedText);
+  if (!words && n === 0) return null;
+  const what = n === 1 ? 'the title' : n > 1 ? `${fmtCount(n)} titles` : 'the titles';
+  return { text: couldnt('queue', what), detail: [words, list].filter(Boolean).join('\n') };
 }
 
 /** What the queue dialog says where the answer queued nothing and held
@@ -931,8 +947,7 @@ export function queueFailure(
 ): { text: string; details: string | null } | null {
   if (r.queued > 0 || r.alreadyQueued > 0) return null;
   if (matching && refusedMatching(r)) return null;
-  const why = notQueuedBanner(r);
-  const details = why ? [why.text, why.detail].filter(Boolean).join('\n') : r.message.trim();
+  const details = notQueuedBanner(r)?.detail || r.message.trim();
   return { text: couldnt('queue', titles === 1 ? 'the title' : 'the titles'), details: details || null };
 }
 
@@ -943,8 +958,7 @@ export function queueFailure(
 export function refusedBanner(
   r: Pick<ComplianceQueued, 'skipped' | 'skippedTitles' | 'message' | 'notQueuedText'>,
 ): { text: string; facts: { name: string; value: string }[] } {
-  const why = notQueuedBanner(r);
-  const details = why ? [why.text, why.detail].filter(Boolean).join('\n') : r.message.trim();
+  const details = notQueuedBanner(r)?.detail || r.message.trim();
   return {
     text: couldnt('queue', 'the titles'),
     facts: [
@@ -1204,12 +1218,12 @@ export function emptyState(
   r: Pick<ComplianceReport, 'evaluating' | 'evaluatedAt' | 'notEvaluated'>,
   f: ComplianceFilter,
   ever = !!r.evaluatedAt,
-): { kind: 'unknown' | 'nomatch' | 'done'; title: string; text: string } | null {
+): { kind: 'unknown' | 'nomatch' | 'done'; title: string; text: string | null } | null {
   if (!ever) {
-    return r.evaluating ? null : { kind: 'unknown', title: 'not checked', text: 'The titles haven’t been checked against the rules.' };
+    return r.evaluating ? null : { kind: 'unknown', title: 'not checked', text: null };
   }
   if (!r.evaluatedAt || f.search.trim() || f.rules.length) {
-    return { kind: 'nomatch', title: 'no matches', text: 'Nothing in this list matches the search and filters.' };
+    return { kind: 'nomatch', title: 'no matches', text: null };
   }
   const every = f.kind === 'MOVIE' ? 'Every movie' : f.kind === 'EPISODE' ? 'Every episode' : 'Every title';
   return {

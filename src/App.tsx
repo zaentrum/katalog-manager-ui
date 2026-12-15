@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Heading, Text, Toaster, TopBar, UserMenu } from '@nalet/design-system';
+import { Facts, Heading, Toaster, TopBar, UserMenu } from '@nalet/design-system';
+import { REASONS } from './katalog/words';
 import type { TopBarResultGroup, TopBarSearch } from '@nalet/design-system';
 import { ADMIN_ROLE, isAdmin } from './auth/admin';
 import { APPS, PRODUCT, REDIRECTS, appKeyOf, returnTo, type AppKey } from './lib/apps';
-import { CONTENT_ID, LAUNCHPAD_URL, PORTAL_HOME, PORTAL_SETTINGS, SEARCH_LABEL, found, personOf, searchMessage, userMenuLabel, type Launchpad } from './lib/portal';
+import { CONTENT_ID, LAUNCHPAD_URL, deniedFacts, PORTAL_HOME, PORTAL_SETTINGS, SEARCH_LABEL, found, personOf, searchMessage, userMenuLabel, type Launchpad } from './lib/portal';
 import { KatalogLayout, NotYet, OpensOnAttention } from './katalog/KatalogLayout';
 import { CatalogList } from './katalog/CatalogList';
 import { ItemDetail } from './katalog/ItemDetail';
@@ -116,11 +117,9 @@ function ForAdministrators({ name }: { name: string }) {
   return (
     <main className="sh__denied" id={CONTENT_ID}>
       <Heading level={1} chevron>
-        This console is for administrators
+        {REASONS.notAllowed}
       </Heading>
-      <Text variant="muted">
-        {name === 'you' ? 'You are signed in' : `Signed in as ${name},`} without the {ADMIN_ROLE} role.
-      </Text>
+      <Facts items={deniedFacts(name, ADMIN_ROLE)} aria-label="access" />
       <a className="sh__denied-link" href={PORTAL_HOME}>
         back to the launchpad
       </a>
@@ -145,10 +144,7 @@ function Console() {
             <Route
               path="libraries"
               element={
-                <NotYet
-                  title="no libraries yet"
-                  description="A library is a set of folders that hold movies or shows. Add one to take its files in."
-                />
+                <NotYet title="no libraries yet" />
               }
             />
             <Route path="settings" element={<SettingsView />} />
@@ -159,10 +155,7 @@ function Console() {
             <Route
               path="collections"
               element={
-                <NotYet
-                  title="no collections yet"
-                  description="The catalog makes a collection where movies belong to one series of movies. Make one by hand for anything else."
-                />
+                <NotYet title="no collections yet" />
               }
             />
             <Route path="item/:id" element={<ItemDetail />} />
