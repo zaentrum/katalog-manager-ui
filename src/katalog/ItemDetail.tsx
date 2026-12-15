@@ -598,21 +598,21 @@ function ItemPage({ id }: { id: string }) {
                   setReOpen(true);
                 }}
               >
-                Re-encode
+                re-encode
               </Button>
             )}
             {reOpen && (
               <Modal
                 open
                 onClose={() => setReOpen(false)}
-                title="Re-encode"
+                title="re-encode"
                 footer={
                   <>
                     <Button variant="ghost" size="sm" onClick={() => setReOpen(false)}>
-                      Cancel
+                      cancel
                     </Button>
                     <Button size="sm" leading={<FileVideo size={13} />} loading={busy === 'reencode'} onClick={() => void submitReencode()}>
-                      Re-encode{item.type === 'series' ? ' Episodes' : ''}
+                      re-encode{item.type === 'series' ? ' episodes' : ''}
                     </Button>
                   </>
                 }

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Status, Text, Toolbar } from '@nalet/design-system';
+import { Badge, Facts, Status, Text, Toolbar } from '@nalet/design-system';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState } from './status';
 import { episodeLabel } from './people';
-import { episodeState, seasonSummary, seasonsOf, type EpisodeRow } from './processing';
+import { episodeState, seasonFacts, seasonsOf, seriesFacts, type EpisodeRow } from './processing';
 import { Loading, ReadFailed } from './States';
+import { EMPTY } from './words';
 
 // katalog-manager answers at most this many episodes at a time.
 const PAGE = 200;
@@ -67,21 +68,17 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
 
   if (loading && !episodes) return <Loading what="loading episodes…" />;
   if (error && !episodes) return <ReadFailed error={error} onRetry={() => void load()} />;
-  if (seasons.length === 0) return <Text variant="muted">no episodes.</Text>;
+  if (seasons.length === 0) return <Text variant="muted">{EMPTY.episodes}</Text>;
 
   return (
     <div>
       <Toolbar
         label="seasons and episodes"
-        heading={
-          <Text variant="dim">
-            {episodes?.length ?? 0} episodes in {seasons.length} {seasons.length === 1 ? 'season' : 'seasons'}
-          </Text>
-        }
+        heading={<Facts className="kat__facts-row" items={seriesFacts(episodes?.length ?? 0, seasons.length)} aria-label="series" />}
         actions={[
-          { id: 'expand', label: 'Expand All', onSelect: () => setOpen(Object.fromEntries(seasons.map((s) => [s.key, true]))) },
-          { id: 'collapse', label: 'Collapse All', onSelect: () => setOpen(Object.fromEntries(seasons.map((s) => [s.key, false]))) },
-          { id: 'refresh', label: 'Refresh', icon: <RefreshCw size={14} />, loading, onSelect: () => void load() },
+          { id: 'expand', label: 'expand all', onSelect: () => setOpen(Object.fromEntries(seasons.map((s) => [s.key, true]))) },
+          { id: 'collapse', label: 'collapse all', onSelect: () => setOpen(Object.fromEntries(seasons.map((s) => [s.key, false]))) },
+          { id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, loading, onSelect: () => void load() },
         ]}
       />
       <ul className="kat__tree" role="tree" aria-label="seasons and episodes">
@@ -89,16 +86,18 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
           const expanded = isOpen(s.key);
           return (
             <li key={s.key} role="treeitem" aria-expanded={expanded} aria-label={s.label} className="kat__tree-season">
-              <button
-                type="button"
-                className="kat__tree-toggle"
-                aria-label={`${expanded ? 'collapse' : 'expand'} ${s.label}`}
-                onClick={() => setOpen((o) => ({ ...o, [s.key]: !expanded }))}
-              >
-                {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                <strong>{s.label}</strong>
-                <span className="kat__muted"> · {seasonSummary(s)}</span>
-              </button>
+              <div className="kat__tree-head">
+                <button
+                  type="button"
+                  className="kat__tree-toggle"
+                  aria-label={`${expanded ? 'collapse' : 'expand'} ${s.label}`}
+                  onClick={() => setOpen((o) => ({ ...o, [s.key]: !expanded }))}
+                >
+                  {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <strong>{s.label}</strong>
+                </button>
+                <Facts className="kat__facts-row" items={seasonFacts(s)} aria-label={`${s.label}, episodes`} />
+              </div>
               {expanded && (
                 <ul role="group" className="kat__tree-episodes">
                   {s.episodes.map((e) => {

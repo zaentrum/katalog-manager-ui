@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Badge, Button, Field, Input, Modal, Select, Table, Text } from '@nalet/design-system';
+import { Badge, Button, Facts, Field, Input, Modal, Select, Table, Text } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Languages } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { Loading, ReadFailed } from './States';
-import { TOASTS, couldnt } from './words';
+import { EMPTY, TOASTS, couldnt } from './words';
 import { useOutcome } from './useOutcome';
 import {
   ANOTHER_CODE,
@@ -60,7 +60,7 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
           leading={<Languages size={13} />}
           onClick={() => setEditing(t)}
         >
-          Set Language
+          set language
         </Button>
       ),
     },
@@ -73,12 +73,7 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
         rows={tracks}
         rowKey={(t) => `${t.kind}/${t.ordinal}`}
         dense
-        empty={
-          <Text variant="muted">
-            no tracks known yet: the title’s next packaging reports them, and backfillSourceTracks reads them from its
-            package.
-          </Text>
-        }
+        empty={<Text variant="muted">{EMPTY.tracks}</Text>}
       />
       {editing && (
         <TrackLanguageDialog
@@ -142,24 +137,27 @@ function TrackLanguageDialog({
     <Modal
       open
       onClose={onClose}
-      title={`Language of ${trackName(track)}`}
+      title={`language of ${trackName(track)}`}
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
+            cancel
           </Button>
           <Button size="sm" loading={busy} onClick={() => void submit()}>
-            Save
+            save
           </Button>
         </>
       }
     >
       <div className="kat__form">
         {outcome.banner}
-        <Text variant="muted">
-          its source tags it {languageText(track.sourceLanguage)}. the language set wins over the tag, and the title’s
-          package takes it when the title is packaged again (Re-encode).
-        </Text>
+        <Facts
+          aria-label="languages"
+          items={[
+            { name: 'source language', value: track.sourceLanguage ? languageText(track.sourceLanguage) : null },
+            { name: 'set language', value: track.languageOverride ? languageText(track.languageOverride) : null },
+          ]}
+        />
         <Field label="language">
           <Select
             value={choice}

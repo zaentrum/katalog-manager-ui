@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Banner, Button, Facts, Status, Text } from '@nalet/design-system';
+import type { Fact } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
@@ -7,9 +8,9 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { fmtTime, statusState } from './status';
 import { useOutcome } from './useOutcome';
 import { Loading, ReadFailed } from './States';
-import { couldnt, retryAnswer } from './words';
+import { RETRIES_UNAVAILABLE, EMPTY, couldnt, retryAnswer } from './words';
 import { retryStepLabel, retryTerm } from './attention';
-import { ago, canRetry, inPipelineOrder, stepLabel, type StepRun } from './processing';
+import { canRetry, inPipelineOrder, stepFacts, stepLabel, stepStatusText, type StepRun } from './processing';
 
 // The item's steps with what katalog-manager keeps of their retries. Asked
 // apart from the item, so the rest of the item page still reads from a
@@ -29,26 +30,6 @@ interface Policy {
   available: boolean;
   reason: string | null;
   maxAttempts: number;
-}
-
-// What a step's line under its name says: its attempts, when it ran or
-// finished. Where its retry stands is a status and a time of their own.
-function stepFacts(s: StepRun, maxAttempts: number | null, now: number): string {
-  const facts: string[] = [];
-  if (s.failures > 0) {
-    facts.push(maxAttempts ? `attempt ${s.failures} of ${maxAttempts} failed` : `${s.failures} failed ${s.failures === 1 ? 'attempt' : 'attempts'}`);
-  }
-  switch (s.status) {
-    case 'in_progress':
-      facts.push(`running, its worker last reported ${ago(s.updatedAt, now) || 'at an unknown time'}`);
-      break;
-    case 'pending':
-      facts.push(s.dispatchedAt ? `sent again ${ago(s.dispatchedAt, now)}, waiting for its worker` : 'waiting for its worker');
-      break;
-    default:
-      if (s.finishedAt) facts.push(`${s.status === 'failed' ? 'failed' : 'finished'} ${fmtTime(s.finishedAt)}`);
-  }
-  return facts.join(' · ');
 }
 
 // StepTimeline lists an item's steps in pipeline order, each with its
@@ -95,37 +76,42 @@ export function StepTimeline({ itemId }: { itemId: string }) {
 
   return (
     <div>
-      {policy && !policy.available && <Banner state="warning">retries unavailable: {policy.reason}</Banner>}
+      {policy && !policy.available && (
+        <Banner state="warning" details={policy.reason || undefined}>
+          {RETRIES_UNAVAILABLE}
+        </Banner>
+      )}
       {outcome.banner}
       {steps.length === 0 ? (
-        <Text variant="muted">no steps.</Text>
+        <Text variant="muted">{EMPTY.steps}</Text>
       ) : (
         <ul className="kat__timeline" aria-label="steps">
           {steps.map((s) => {
             const state = statusState(s.status);
             const err = s.status === 'failed' ? s.lastError || s.error : null;
             const earlier = s.status !== 'failed' && s.lastError ? s.lastError : null;
+            // the step's own facts, then where its retry stands (a failed step)
+            const facts: Fact[] = [
+              ...stepFacts(s, max),
+              ...(s.status === 'failed'
+                ? [
+                    { name: 'retry', value: <Status {...retryTerm(s, max, now)} /> },
+                    { name: 'next try', value: s.nextRetryAt ? fmtTime(s.nextRetryAt) : null },
+                  ]
+                : []),
+            ];
             return (
               <li key={s.step} className="kat__event kat__step" aria-label={stepLabel(s.step)}>
                 <span className={`kat__event-dot kat__dot--${state}`} aria-hidden />
                 <div className="kat__event-body">
                   <div className="kat__event-line">
-                    <strong>{stepLabel(s.step)}</strong> <span className="kat__muted kat__mono">{s.step}</span>
+                    <strong>{stepLabel(s.step)}</strong>{stepLabel(s.step) !== s.step && <> <span className="kat__muted kat__mono">{s.step}</span></>}
                   </div>
-                  <div className="kat__event-sub kat__muted">{stepFacts(s, max, now)}</div>
-                  {s.status === 'failed' && (
-                    <Facts
-                      aria-label={`${stepLabel(s.step)}, retry`}
-                      items={[
-                        { name: 'retry', value: <Status {...retryTerm(s, max, now)} /> },
-                        { name: 'next try', value: s.nextRetryAt ? fmtTime(s.nextRetryAt) : null },
-                      ]}
-                    />
-                  )}
+                  {facts.length > 0 && <Facts aria-label={`${stepLabel(s.step)}, facts`} items={facts} />}
                   {err && <div className="kat__err kat__step-err">{err}</div>}
-                  {earlier && <div className="kat__event-sub kat__muted">earlier error: {earlier}</div>}
+                  {earlier && <Facts aria-label={`${stepLabel(s.step)}, earlier error`} items={[{ name: 'earlier error', value: earlier }]} />}
                 </div>
-                <Status state={state} text={s.status.replace(/_/g, ' ')} />
+                <Status state={state} text={stepStatusText(s.status)} />
                 {canRetry(s) && (
                   <Button
                     variant="ghost"
@@ -136,7 +122,7 @@ export function StepTimeline({ itemId }: { itemId: string }) {
                     loading={busy === s.step}
                     onClick={() => void retry(s.step)}
                   >
-                    Retry
+                    retry
                   </Button>
                 )}
               </li>
