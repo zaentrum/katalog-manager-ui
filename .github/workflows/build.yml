@@ -27,3 +27,5 @@ jobs:
       - run: npm test
       - name: container build (sanity)
         run: docker build -t katalog-manager-ui:ci .
+      - name: container check (headers, base path)
+        run: bash scripts/check-image.sh katalog-manager-ui:ci
