@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Badge, Button, Facts, Field, Input, Modal, Select, Table, Text } from '@nalet/design-system';
-import type { TableColumn } from '@nalet/design-system';
+import { Badge, Button, DataTable, Facts, Field, Input, Modal, Select, Text } from '@nalet/design-system';
+import type { DataTableColumn } from '@nalet/design-system';
 import { Languages } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
@@ -26,6 +26,10 @@ const TRACKS_Q = `query ItemTracks($id: ID!) {
     tracks { kind ordinal sourceLanguage languageOverride effectiveLanguage title format forced reported }
   }
 }`;
+// the table widths (px) at and below which its low columns, then its medium one,
+// drop under the track, measured in the harness: every column drawn needs
+// 576 px, without details and source 427 px
+const TRACKS_POPIN = { low: 577, medium: 428 } as const;
 const SET_LANGUAGE = `mutation($i:ID!,$k:String!,$o:Int!,$l:String){ setTrackLanguage(itemId:$i, kind:$k, ordinal:$o, language:$l){ id } }`;
 
 // TrackLanguages lists the audio and subtitle tracks of a title's source,
@@ -39,27 +43,25 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
   if (error && !data) return <ReadFailed error={error} onRetry={refetch} />;
   const tracks = data?.item?.tracks ?? [];
   const none = <span className="kat__muted">—</span>;
-  const cols: TableColumn<Track>[] = [
-    { key: 'kind', header: 'track', render: (t) => <span className="kat__mono">{trackName(t)}</span> },
-    { key: 'title', header: 'details', render: (t) => trackDetails(t) || none },
-    { key: 'sourceLanguage', header: 'source', render: (t) => (t.sourceLanguage ? languageText(t.sourceLanguage) : none) },
+  // source and set language drop under the track as the table narrows (TRACKS_POPIN)
+  const cols: DataTableColumn<Track>[] = [
+    { id: 'kind', header: 'track', importance: 'high', cell: (t) => <span className="kat__mono">{trackName(t)}</span> },
+    { id: 'title', header: 'details', importance: 'low', cell: (t) => trackDetails(t) || none },
+    { id: 'sourceLanguage', header: 'source', importance: 'low', cell: (t) => (t.sourceLanguage ? languageText(t.sourceLanguage) : none) },
     {
-      key: 'languageOverride',
+      id: 'languageOverride',
       header: 'set',
-      render: (t) => (t.languageOverride ? <Badge tone="blue">{languageText(t.languageOverride)}</Badge> : none),
+      importance: 'medium',
+      cell: (t) => (t.languageOverride ? <Badge tone="blue">{languageText(t.languageOverride)}</Badge> : none),
     },
-    { key: 'effectiveLanguage', header: 'plays as', render: (t) => languageText(t.effectiveLanguage) },
+    { id: 'effectiveLanguage', header: 'plays as', importance: 'high', cell: (t) => languageText(t.effectiveLanguage) },
     {
-      key: 'reported',
+      id: 'reported',
       header: '',
       align: 'right',
-      render: (t) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          leading={<Languages size={13} />}
-          onClick={() => setEditing(t)}
-        >
+      importance: 'high',
+      cell: (t) => (
+        <Button variant="ghost" size="sm" leading={<Languages size={13} />} onClick={() => setEditing(t)}>
           set language
         </Button>
       ),
@@ -68,8 +70,11 @@ export function TrackLanguages({ itemId }: { itemId: string }) {
 
   return (
     <div>
-      <Table
+      <DataTable
         columns={cols}
+        aria-label="tracks"
+        popinBelow={TRACKS_POPIN}
+        stickyHeader={false}
         rows={tracks}
         rowKey={(t) => `${t.kind}/${t.ordinal}`}
         dense
