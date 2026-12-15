@@ -127,7 +127,7 @@ test('a retry is a status from the fixed list and a time of its own; the overall
   assert.match(steps, /\{ name: 'next try', value: s\.nextRetryAt \? fmtTime\(s\.nextRetryAt\) : null \}/);
   assert.doesNotMatch(steps, /retryState|retry \$\{/);
   const item = read('src/katalog/ItemDetail.tsx');
-  assert.match(item, /<Status state=\{statusState\(item\.overallStatus\.overallStatus\)\} text=\{item\.overallStatus\.overallStatus\} \/>/);
+  assert.match(item, /<Status state=\{statusState\(item\.overallStatus\.overallStatus\)\} text=\{episodeStateText\(item\.overallStatus\.overallStatus\)\} \/>/);
   assert.match(item, /name: 'steps done', value: `\$\{fmtCount\(steps\.doneCount \?\? 0\)\} of \$\{fmtCount\(steps\.totalSteps \?\? 0\)\}`/);
 });
 
@@ -216,23 +216,27 @@ test('a date and its time are two parts, the date kept with its comma', () => {
   assert.match(read('src/katalog/Time.tsx'), /<span className="kat__nowrap">\{date\},<\/span> <span className="kat__nowrap">\{time\}<\/span>/);
 });
 
-test('the tabs of a title are lower case in the source, the name alone; a count is a fact inside the tab', () => {
+test('the tabs of a title are lower case in the source; a tab that lists rows has its count beside its name, through fmtCount', () => {
   const item = read('src/katalog/ItemDetail.tsx');
   const tabs = item.slice(item.indexOf('const TABS = ['), item.indexOf('const tab = tabOf'));
-  for (const m of tabs.matchAll(/label: ([^}]*?) \}/g)) {
-    const label = m[1];
-    assert.doesNotMatch(label, /'[A-Z]|`[A-Z]/, label);
-    // no count joined to a name
-    assert.doesNotMatch(label, /length|fmtCount|\(\$\{/, label);
-  }
+  for (const m of tabs.matchAll(/label: '([^']*)'/g)) assert.doesNotMatch(m[1], /[A-Z\d()]/, m[1]);
   assert.match(tabs, /label: 'episodes'/);
   assert.match(tabs, /label: 'tracks'/);
-  assert.match(tabs, /label: COUNTED_TABS\.steps/);
-  // each counted tab shows its count as a fact, through fmtCount (tabs.ts)
-  assert.match(item, /<TabCount tab="steps" of=\{item\.processingSteps\} \/>/);
-  assert.match(item, /<TabCount tab="cast" of=\{item\.people\} \/>/);
+  // each counted tab is its name and its count, in one element
+  for (const [tab, rows] of [['steps', 'processingSteps'], ['assets', 'assets'], ['media', 'segments'], ['chapters', 'chapters'], ['trailers', 'trailerLinks'], ['cast', 'people']]) {
+    assert.match(tabs, new RegExp(`<TabLabel tab="${tab}" rows=\\{item\\.${rows}\\} />`), tab);
+  }
+  // the count above the table is gone: the tab says it
+  assert.doesNotMatch(item, /TabCount/);
   assert.match(read('src/katalog/tabs.ts'), /fmtCount\(n, lang\)/);
-  assert.match(read('src/katalog/PersonDetail.tsx'), /label: COUNTED_TABS\.credits/);
+  assert.match(read('src/katalog/TabLabel.tsx'), /tabParts\(tab, rows\?\.length\)/);
+  assert.match(read('src/katalog/PersonDetail.tsx'), /<TabLabel tab="credits" rows=\{credits\.data\?\.person\?\.credits\} \/>/);
+});
+
+test('a scan’s started time goes through fmtTime, its status through the scan list', () => {
+  const scan = read('src/katalog/ScanView.tsx');
+  assert.match(scan, /cell: \(r\) => fmtTime\(r\.startedAt\)/);
+  assert.match(scan, /text=\{scanStatusText\(r\.status\)\}/);
 });
 
 test('the language dialog says that a set language reaches the package after a re-encode, in the console’s words', () => {

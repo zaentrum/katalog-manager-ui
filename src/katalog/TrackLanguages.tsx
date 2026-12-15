@@ -64,7 +64,7 @@ export function TrackLanguages({ itemId, page }: { itemId: string; page: Sink })
     { id: 'kind', header: 'track', importance: 'high', cell: (t) => <span className="kat__mono">{trackName(t)}</span> },
     { id: 'title', header: 'title tag', importance: 'low', cell: (t) => (trackFacts(t).tag ? <span className="kat__break">{trackFacts(t).tag}</span> : none) },
     { id: 'format', header: 'format', importance: 'low', cell: (t) => trackFacts(t).format ?? none },
-    { id: 'forced', header: 'forced', importance: 'low', cell: (t) => trackFacts(t).forced ?? none },
+    { id: 'forced', header: 'forced', importance: 'low', cell: (t) => trackFacts(t).forced },
     { id: 'package', header: 'package', importance: 'low', cell: (t) => trackFacts(t).package },
     { id: 'sourceLanguage', header: 'source', importance: 'low', cell: (t) => (t.sourceLanguage ? languageText(t.sourceLanguage) : none) },
     {

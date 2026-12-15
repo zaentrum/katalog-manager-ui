@@ -89,19 +89,19 @@ test('a track is named by its kind and ordinal, and described by what it says', 
   assert.deepEqual(trackFacts({ title: ' Commentary ', format: null, forced: false, reported: true }), {
     tag: 'Commentary',
     format: null,
-    forced: null,
+    forced: 'no',
     package: 'reported',
   });
   assert.deepEqual(trackFacts({ title: null, format: 'webvtt', forced: true, reported: true }), {
     tag: null,
     format: 'webvtt',
-    forced: 'forced',
+    forced: 'yes',
     package: 'reported',
   });
   assert.deepEqual(trackFacts({ title: '', format: ' ', forced: false, reported: false }), {
     tag: null,
     format: null,
-    forced: null,
+    forced: 'no',
     package: 'not reported',
   });
   // no fact joins another

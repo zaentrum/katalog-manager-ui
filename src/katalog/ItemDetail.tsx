@@ -29,6 +29,7 @@ import { useGql } from '../lib/gql';
 import { statusState } from './status';
 import { fmtCount } from './numbers';
 import { fromItem, hasEpisodeCounts } from './people';
+import { episodeStateText } from './processing';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, deletionNotice, type DeleteResult } from './deletion';
@@ -37,9 +38,9 @@ import { TrackLanguages } from './TrackLanguages';
 import { useOutcome } from './useOutcome';
 import { sinkFor, type Away } from './outcome';
 import { CouldntLoad, Loading } from './States';
-import { EDIT_FACT, NOT_IN_CATALOG, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { EDIT_FACTS, IDENTIFY_FACT, NOT_IN_CATALOG, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
-import { COUNTED_TABS, countedTabFact, type CountedTab } from './tabs';
+import { TabLabel } from './TabLabel';
 
 interface Step {
   step: string;
@@ -338,13 +339,13 @@ function ItemPage({ id }: { id: string }) {
   const TABS = [
     { value: 'overview', label: 'overview' },
     ...(item.type === 'series' ? [{ value: 'episodes', label: 'episodes' }] : []),
-    { value: 'steps', label: COUNTED_TABS.steps },
-    { value: 'assets', label: COUNTED_TABS.assets },
+    { value: 'steps', label: <TabLabel tab="steps" rows={item.processingSteps} /> },
+    { value: 'assets', label: <TabLabel tab="assets" rows={item.assets} /> },
     ...(hasTracks(item.type) ? [{ value: 'tracks', label: 'tracks' }] : []),
-    { value: 'media', label: COUNTED_TABS.media },
-    { value: 'chapters', label: COUNTED_TABS.chapters },
-    { value: 'trailers', label: COUNTED_TABS.trailers },
-    { value: 'cast', label: COUNTED_TABS.cast },
+    { value: 'media', label: <TabLabel tab="media" rows={item.segments} /> },
+    { value: 'chapters', label: <TabLabel tab="chapters" rows={item.chapters} /> },
+    { value: 'trailers', label: <TabLabel tab="trailers" rows={item.trailerLinks} /> },
+    { value: 'cast', label: <TabLabel tab="cast" rows={item.people} /> },
     { value: 'diagnostics', label: 'diagnostics' },
   ];
   // the tab is in the address, by the section's name: a link opens the page
@@ -386,7 +387,7 @@ function ItemPage({ id }: { id: string }) {
               </Badge>
             )}
             {item.overallStatus?.overallStatus && (
-              <Status state={statusState(item.overallStatus.overallStatus)} text={item.overallStatus.overallStatus} />
+              <Status state={statusState(item.overallStatus.overallStatus)} text={episodeStateText(item.overallStatus.overallStatus)} />
             )}
           </div>
           {item.tagline && <Text variant="muted">{item.tagline}</Text>}
@@ -460,7 +461,7 @@ function ItemPage({ id }: { id: string }) {
               >
                 <div className="kat__form">
                   {editOut.banner}
-                  <Facts items={[EDIT_FACT]} aria-label="saving" />
+                  <Facts items={EDIT_FACTS} aria-label="saving" />
                   <Field label="title">
                     <Input value={edTitle} onChange={(e) => setEdTitle(e.target.value)} />
                   </Field>
@@ -494,6 +495,7 @@ function ItemPage({ id }: { id: string }) {
               >
                 <div className="kat__form">
                   {identifyOut.banner}
+                  <Facts items={[IDENTIFY_FACT]} aria-label="identify" />
                   <Field label="title">
                     <Input value={idTitle} onChange={(e) => setIdTitle(e.target.value)} placeholder="Big Buck Bunny" />
                   </Field>
@@ -657,19 +659,13 @@ function ItemPage({ id }: { id: string }) {
       <div className="kat__facet">
         {tab === 'overview' && <Overview item={item} />}
         {tab === 'episodes' && item.type === 'series' && <SeriesStructure seriesId={item.id} from={{ id: item.id, title: item.title }} />}
-        {tab === 'steps' && <TabCount tab="steps" of={item.processingSteps} />}
         {tab === 'steps' && <StepTimeline itemId={item.id} />}
-        {tab === 'assets' && <TabCount tab="assets" of={item.assets} />}
         {tab === 'assets' && <AssetsTab assets={item.assets} />}
         {tab === 'tracks' && hasTracks(item.type) && <TrackLanguages itemId={item.id} page={outcome.sink} />}
-        {tab === 'media' && <TabCount tab="media" of={item.segments} />}
         {tab === 'media' && <SegmentsTab segments={item.segments} />}
-        {tab === 'chapters' && <TabCount tab="chapters" of={item.chapters} />}
         {tab === 'chapters' && <ChaptersTab chapters={item.chapters} />}
-        {tab === 'trailers' && <TabCount tab="trailers" of={item.trailerLinks} />}
         {tab === 'trailers' && <TrailersTab trailers={item.trailerLinks} />}
-        {tab === 'cast' && <TabCount tab="cast" of={item.people} />}
-        {tab === 'cast' && <CastTab people={item.people} from={{ id: item.id, title: item.title }} />}
+        {tab === 'cast' &&<CastTab people={item.people} from={{ id: item.id, title: item.title }} />}
         {tab === 'diagnostics' && <DiagnosticsTab item={item} />}
       </div>
     </div>
@@ -698,11 +694,6 @@ function Overview({ item }: { item: Item }) {
   return (
     <Facts items={overviewFacts(item)} aria-label="overview" />
   );
-}
-
-// A counted tab's one fact: what it lists and how many rows it holds.
-function TabCount({ tab, of }: { tab: CountedTab; of: readonly unknown[] }) {
-  return <Facts items={countedTabFact(tab, of.length)} aria-label={`${COUNTED_TABS[tab]}, count`} />;
 }
 
 function AssetsTab({ assets }: { assets: Asset[] }) {

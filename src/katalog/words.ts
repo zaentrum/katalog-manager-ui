@@ -87,16 +87,28 @@ export const REENCODE_WORDS = {
   encodes: 'encodes',
   theTitle: 'the title',
   eachEpisode: 'each episode with a file',
+  settings: 'settings',
+  current: 'current',
   meanwhile: 'plays meanwhile',
-  currentPackage: 'current package',
+  onDemand: 'on-demand transcoding',
   packagingStarts: 'when packaging starts',
   viewersRestart: 'viewers start again',
   running: 'running transcode or package',
   leftAlone: 'left alone',
 } as const;
 
-// The edit dialog's one fact: what saving does.
-export const EDIT_FACT = { name: 'saving', value: 'locks the item' } as const;
+// The edit dialog's facts: what saving does (the title is locked, enrichment
+// stops overwriting its fields) and how to undo it (the unlock button's own
+// label).
+export const EDIT_FACTS = [
+  { name: 'after saving', value: 'locked' },
+  { name: 'enrichment', value: 'off' },
+  { name: 'to undo', value: 'unlock' },
+] as const;
+
+// The identify form's fact: which of its two fields decides when both are
+// filled.
+export const IDENTIFY_FACT = { name: 'tmdb id', value: 'wins over title' } as const;
 
 // What a status shows where it is outside the list its view knows: the term,
 // never the server's raw name.
@@ -111,7 +123,8 @@ export type EpisodeState = (typeof EPISODE_STATES)[number];
 // The tracks table's package status: a package reported the track, or none did
 // (only an admin's language names it).
 export const TRACK_REPORT = { reported: 'reported', notReported: 'not reported' } as const;
-export const FORCED = 'forced';
+// The tracks table's forced column: one of the YES_NO list.
+export const YES_NO = { yes: 'yes', no: 'no' } as const;
 
 // What a field says of a language code that is not three letters.
 export const NOT_A_CODE = 'not a three-letter code';

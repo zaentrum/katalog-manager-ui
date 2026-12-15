@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, DataTable, Divider, EmptyState, Facts, Heading, Tabs, Text } from '@nalet/design-system';
+import { Badge, Button, DataTable, Divider, EmptyState, Heading, Tabs, Text } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { CREDITS_POPIN } from './tables';
 import { ArrowLeft, Lock } from 'lucide-react';
@@ -18,7 +18,7 @@ import {
 } from './people';
 import { fmtTime } from './status';
 import { fmtCount } from './numbers';
-import { COUNTED_TABS, countedTabFact } from './tabs';
+import { TabLabel } from './TabLabel';
 import { useThingTitle } from './KatalogLayout';
 import { Loading, ReadFailed } from './States';
 import { NOT_IN_CATALOG } from './words';
@@ -137,15 +137,12 @@ export function PersonDetail() {
       <Tabs
         items={[
           { value: 'overview', label: 'overview' },
-          { value: 'credits', label: COUNTED_TABS.credits },
+          { value: 'credits', label: <TabLabel tab="credits" rows={credits.data?.person?.credits} /> },
         ]}
         value={tab}
         onChange={setTab}
       />
       <div className="kat__facet">
-        {tab === 'credits' && credits.data?.person && (
-          <Facts items={countedTabFact('credits', credits.data.person.credits.length)} aria-label="credits, count" />
-        )}
         {tab === 'credits' && (
           <CreditsTab retry={credits.refetch} credits={credits.data?.person?.credits ?? null} loading={credits.loading} error={credits.error} />
         )}

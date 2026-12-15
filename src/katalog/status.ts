@@ -36,6 +36,7 @@ export function statusState(s: string | null | undefined): State {
     case 'processing':
     case 'queued':
     case 'in_progress':
+    case 'running':
     case 'pending':
       return 'information';
     default:

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fmtTime } from './status.ts';
 import { reasonOf } from './outcome.ts';
@@ -71,6 +72,7 @@ import {
   selectedKeys,
   selectionActions,
   selectionFacts,
+  hiddenFacts,
   selectionText,
   showQueued,
   signedSizeText,
@@ -241,7 +243,12 @@ test('a movie reads with its year, an episode with its series and place, the tab
   assert.equal(rowTitle(row({ year: null })), 'Vellmar Station');
   assert.equal(rowTitle(row({ title: ' ', year: null })), '(untitled)');
   const episode = row({ kind: 'EPISODE', title: 'Chapter 2', seriesTitle: 'Pellam Bay', season: 1, episode: 2 });
-  assert.equal(rowTitle(episode), 'Pellam Bay · S01E02 · Chapter 2');
+  assert.equal(rowTitle(episode), 'Pellam Bay, S01E02, Chapter 2');
+  // the names a screen reader reads (the row's checkbox, its button) have commas, never a middle dot
+  const names = rowControlNames({ ...episode, reworkBlocked: null, outcome: null } as never);
+  assert.equal(names.row, 'Pellam Bay, S01E02, Chapter 2');
+  assert.equal(names.process, 'process again: Pellam Bay, S01E02, Chapter 2');
+  assert.ok(!names.row.includes('·') && !names.process.includes('·'));
   // the series and its place are two places, not one joined name
   assert.equal(rowName(episode), 'Pellam Bay');
   assert.equal(rowPlace(episode), 'S01E02');
@@ -453,6 +460,16 @@ test('the header checkbox ticks the rows on screen; only then is every match off
   assert.equal(offersMatching(run({ type: 'row', row: a, on: true, loaded: page }), page, 248), false);
   assert.equal(offersMatching(NO_SELECTION, [], 248), false);
   assert.deepEqual(select(s, { type: 'page', on: false, rows: page }), NO_SELECTION);
+});
+
+test('the fact "hidden by filters" is a fact about ticked rows: none with nothing ticked, a zero as "0" with rows ticked', () => {
+  assert.deepEqual(hiddenFacts(0, 0), []);
+  assert.deepEqual(hiddenFacts(0, 5), []);
+  assert.deepEqual(hiddenFacts(3, 0), [{ name: 'hidden by filters', value: '0' }]);
+  assert.deepEqual(hiddenFacts(3, 1200), [{ name: 'hidden by filters', value: '1,200' }]);
+  // the toolbar renders it only while rows are ticked
+  const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /\{count > 0 && <Facts className="kat__nowrap" items=\{hiddenFacts\(count, hidden\)\}/);
 });
 
 test('every match ticked counts all that match, the rows not loaded too', () => {
@@ -850,6 +867,12 @@ test('titles the queue didn’t take are a warning banner in katalog-manager’s
   });
   assert.equal(notQueuedBanner(result({ queued: 4, queuedText: '4 titles queued to be processed again' })), null);
   assert.equal(notQueuedBanner(result({ notQueuedText: ' ' })), null);
+});
+
+test('the banner’s count of titles is a count in the page’s way (1,200, not 1200), and 1 is "the title"', () => {
+  assert.equal(notQueuedBanner(result({ skipped: 1200, notQueuedText: 'Nothing was queued.' }))?.text, 'couldn’t queue 1,200 titles');
+  assert.equal(notQueuedBanner(result({ skipped: 2, notQueuedText: 'Nothing was queued.' }))?.text, 'couldn’t queue 2 titles');
+  assert.equal(notQueuedBanner(result({ skipped: 1, notQueuedText: 'Nothing was queued.' }))?.text, 'couldn’t queue the title');
 });
 
 test('a server that counts titles skipped without saying it gets the banner from the count', () => {

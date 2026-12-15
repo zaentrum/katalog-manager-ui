@@ -6,6 +6,7 @@ import { RefreshCw, ScanLine } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { statusState, fmtTime } from './status';
+import { scanStatusText } from './processing';
 import { fmtCount } from './numbers';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, ReadFailed } from './States';
@@ -48,7 +49,7 @@ export function ScanView() {
   // inserted and updated, then files, drop under the source as the table narrows (SCANS_POPIN)
   const cols: DataTableColumn<ScanJob>[] = [
     { id: 'source', header: 'source', importance: 'high', cell: (r) => <span className="kat__mono kat__break">{r.source}</span> },
-    { id: 'status', header: 'status', importance: 'high', cell: (r) => <Status state={statusState(r.status)} text={r.status} /> },
+    { id: 'status', header: 'status', importance: 'high', cell: (r) => <Status state={statusState(r.status)} text={scanStatusText(r.status)} /> },
     { id: 'startedAt', header: 'started', importance: 'high', cell: (r) => fmtTime(r.startedAt) },
     { id: 'filesSeen', header: 'files', align: 'right', importance: 'medium', cell: (r) => fmtCount(r.filesSeen ?? 0) },
     { id: 'itemsInserted', header: 'inserted', align: 'right', importance: 'low', cell: (r) => fmtCount(r.itemsInserted ?? 0) },

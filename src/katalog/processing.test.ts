@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  scanStatusText,
   STEP_ORDER,
   attemptsText,
   retryAllAnswer,
@@ -82,9 +84,9 @@ test('attempts read of the policy’s when it is known', () => {
 });
 
 test('a failed step’s item reads with its series and place', () => {
-  assert.equal(failedTitle({ itemTitle: 'Earthfall', seriesTitle: 'Pioneer One', seasonNumber: 1, episodeNumber: 2 }), 'Pioneer One · S01E02 · Earthfall');
+  assert.equal(failedTitle({ itemTitle: 'Earthfall', seriesTitle: 'Pioneer One', seasonNumber: 1, episodeNumber: 2 }), 'Pioneer One, S01E02, Earthfall');
   assert.equal(failedTitle({ itemTitle: 'Sintel' }), 'Sintel');
-  assert.equal(failedTitle({ itemTitle: 'Pilot', seriesTitle: 'A Show', seasonNumber: null, episodeNumber: 1 }), 'A Show · E01 · Pilot');
+  assert.equal(failedTitle({ itemTitle: 'Pilot', seriesTitle: 'A Show', seasonNumber: null, episodeNumber: 1 }), 'A Show, E01, Pilot');
   assert.equal(failedTitle({ itemTitle: '' }), '(untitled)');
 });
 
@@ -144,8 +146,12 @@ test('an episode’s state is a term of the fixed list, sharing a step’s terms
   const raw = ['complete', 'processing', 'queued', 'pending', 'failed', 'partial_failure', 'not_applicable', 'unknown'];
   assert.deepEqual(raw.map(episodeStateText), ['done', 'running', 'waiting', 'waiting', 'failed', 'partly failed', 'not applicable', 'unknown']);
   for (const t of raw) assert.ok((EPISODE_STATES as readonly string[]).includes(episodeStateText(t)), t);
-  // the other words the server's overall status goes by, for a title's list: the same terms
-  assert.deepEqual(['completed', 'done', 'in_progress'].map(episodeStateText), ['done', 'done', 'running']);
+  // the words the overall status never sends (a step's or a scan's) are no episode state
+  assert.deepEqual(['completed', 'done', 'in_progress'].map(episodeStateText), ['unknown', 'unknown', 'unknown']);
+  // one list for one meaning: where an episode state is a step's, it is that step status's term
+  for (const [raw, step] of [['pending', 'pending'], ['failed', 'failed'], ['not_applicable', 'not_applicable'], ['complete', 'done'], ['processing', 'in_progress'], ['queued', 'pending']]) {
+    assert.equal(episodeStateText(raw), stepStatusText(step), raw);
+  }
   // a state outside the list, an empty one, and none: unknown
   assert.equal(episodeStateText('half_done'), 'unknown');
   assert.equal(episodeStateText(''), 'unknown');
@@ -153,6 +159,19 @@ test('an episode’s state is a term of the fixed list, sharing a step’s terms
   assert.equal(episodeStateText('toString'), 'unknown');
   // the step list's terms stay in the episode list
   for (const t of ['done', 'running', 'waiting', 'failed', 'not applicable']) assert.ok((EPISODE_STATES as readonly string[]).includes(t), t);
+});
+
+test('a scan’s status is a term of the step list; a value outside it, or none, reads unknown, never its raw name', () => {
+  assert.deepEqual(['completed', 'running', 'failed', 'pending'].map(scanStatusText), ['done', 'running', 'failed', 'waiting']);
+  for (const t of ['completed', 'running', 'failed', 'pending']) assert.ok((STEP_STATUSES as readonly string[]).includes(scanStatusText(t)), t);
+  for (const raw of ['half_done', '', null, undefined, 'toString', 'complete']) assert.equal(scanStatusText(raw), 'unknown', String(raw));
+});
+
+test('a title’s header and a scan row show their status through the lists, never raw', () => {
+  const item = readFileSync(new URL('./ItemDetail.tsx', import.meta.url), 'utf8');
+  assert.match(item, /text=\{episodeStateText\(item\.overallStatus\.overallStatus\)\}/);
+  const scan = readFileSync(new URL('./ScanView.tsx', import.meta.url), 'utf8');
+  assert.match(scan, /text=\{scanStatusText\(r\.status\)\}/);
 });
 
 const run = { status: 'done', failures: 0, updatedAt: null, dispatchedAt: null, finishedAt: null };

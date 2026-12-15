@@ -127,7 +127,8 @@ export function retryAllDialogFacts(failed: number, step: string | null): FactIt
 }
 
 /** A failed step's item, as the processing tab names it: an episode with its
- *  series and its place in it, "Pioneer One · S01E02 · Earthfall". */
+ *  series and its place in it, commas between: "Pioneer One, S01E02,
+ *  Earthfall" (a name a screen reader reads with a pause, never a dot). */
 export function failedTitle(f: {
   itemTitle: string;
   seriesTitle?: string | null;
@@ -137,7 +138,7 @@ export function failedTitle(f: {
   const parts = [f.seriesTitle, episodeLabel(f.seasonNumber, f.episodeNumber), f.itemTitle].filter(
     (p): p is string => !!p && p.trim() !== '',
   );
-  return parts.join(' · ') || '(untitled)';
+  return parts.join(', ') || '(untitled)';
 }
 
 /** A failed step's item as three facts, each its own place in the cell: the
@@ -251,38 +252,55 @@ export function retryFacts(r: {
  *  pending, ...): one word or short term each. */
 export const STEP_STATUSES = ['done', 'running', 'waiting', 'failed', 'skipped', 'not applicable'] as const;
 
-const STEP_STATUS: Record<string, (typeof STEP_STATUSES)[number]> = {
+const STEP_STATUS = {
   done: 'done',
   in_progress: 'running',
   pending: 'waiting',
   failed: 'failed',
   skipped: 'skipped',
   not_applicable: 'not applicable',
-};
+} as const satisfies Record<string, (typeof STEP_STATUSES)[number]>;
 
 /** A step's status as the screen says it; a status the console does not know
  *  is "unknown", not its raw name. */
 export function stepStatusText(status: string): (typeof STEP_STATUSES)[number] | typeof UNKNOWN_STATUS {
-  return Object.hasOwn(STEP_STATUS, status) ? STEP_STATUS[status] : UNKNOWN_STATUS;
+  return Object.hasOwn(STEP_STATUS, status) ? (STEP_STATUS as Record<string, (typeof STEP_STATUSES)[number]>)[status] : UNKNOWN_STATUS;
 }
 
+// A title's overall status, as katalog-manager's overall-status view sends it:
+// pending, partial_failure, failed, processing, queued, complete,
+// not_applicable. What it shares with a step's status is that list's (the
+// same term for the same meaning); the rest is its own.
 const EPISODE_STATE: Record<string, EpisodeState> = {
-  complete: 'done',
-  completed: 'done',
-  done: 'done',
-  in_progress: 'running',
-  processing: 'running',
-  queued: 'waiting',
-  pending: 'waiting',
-  failed: 'failed',
+  pending: STEP_STATUS.pending,
+  failed: STEP_STATUS.failed,
+  not_applicable: STEP_STATUS.not_applicable,
+  complete: STEP_STATUS.done,
+  processing: STEP_STATUS.in_progress,
+  queued: STEP_STATUS.pending,
   partial_failure: 'partly failed',
-  not_applicable: 'not applicable',
 };
 
 /** An episode's state as the screen says it, a term of EPISODE_STATES; a state
- *  the console does not know, or none, is "unknown". */
+ *  the console does not know, or none, is "unknown". Also a title's own
+ *  status in its header. */
 export function episodeStateText(state: string | null | undefined): EpisodeState {
   return state && Object.hasOwn(EPISODE_STATE, state) ? EPISODE_STATE[state] : UNKNOWN_STATUS;
+}
+
+// A scan job's status, as the scan sends it: completed, running, failed,
+// pending. Its terms are the step list's.
+const SCAN_STATUS: Record<string, (typeof STEP_STATUSES)[number]> = {
+  completed: STEP_STATUS.done,
+  running: STEP_STATUS.in_progress,
+  failed: STEP_STATUS.failed,
+  pending: STEP_STATUS.pending,
+};
+
+/** A scan job's status as the screen says it, a term of the step statuses; a
+ *  status the console does not know is "unknown", not its raw name. */
+export function scanStatusText(status: string | null | undefined): (typeof STEP_STATUSES)[number] | typeof UNKNOWN_STATUS {
+  return status && Object.hasOwn(SCAN_STATUS, status) ? SCAN_STATUS[status] : UNKNOWN_STATUS;
 }
 
 /** What a step's facts say of it, each a name and a value: the attempts
