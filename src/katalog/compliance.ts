@@ -636,11 +636,23 @@ export function selectedCount(s: Selection, queueable: number): number {
   return s.mode === 'matching' ? queueable : s.rows.length;
 }
 
-/** The ticked rows the list doesn't show: a filter hides them. */
-export function hiddenCount(s: Selection, loaded: readonly ComplianceRow[]): number {
+/** True for a title the filter leaves out, by what the row itself says: its
+ *  kind, its findings against the rules picked, its name against the
+ *  search (the series' name and the title's, in any case). */
+export function leavesOut(f: ComplianceFilter, r: Pick<ComplianceRow, 'kind' | 'findings' | 'title' | 'seriesTitle'>): boolean {
+  if (f.kind && r.kind !== f.kind) return true;
+  if (f.rules.length && !r.findings.some((x) => f.rules.includes(x.rule))) return true;
+  const q = f.search.trim().toLowerCase();
+  return !!q && !`${r.seriesTitle ?? ''} ${r.title}`.toLowerCase().includes(q);
+}
+
+/** The ticked rows the list doesn't show because a filter leaves them out.
+ *  A ticked title the filter keeps, but that is further down the list than
+ *  the rows loaded (another sort, rows not yet shown), is not counted. */
+export function hiddenCount(s: Selection, loaded: readonly ComplianceRow[], f: ComplianceFilter): number {
   if (s.mode === 'matching') return 0;
   const shown = new Set(loaded.map((r) => r.itemId));
-  return s.rows.filter((r) => !shown.has(r.itemId)).length;
+  return s.rows.filter((r) => !shown.has(r.itemId) && leavesOut(f, r)).length;
 }
 
 /** The header checkbox: none of the rows shown that can be ticked are

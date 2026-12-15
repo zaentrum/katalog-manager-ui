@@ -566,7 +566,7 @@ export function RulesView() {
   // what "select all" ticks and queues: the matches the queue would take
   const queueable = report.queueable.titles;
   const count = selectedCount(sel, queueable);
-  const hidden = hiddenCount(sel, rows);
+  const hidden = hiddenCount(sel, rows, filter);
   // the check has looked at a title, of the filter's or another
   const ever = everChecked(report, all.data?.libraryCompliance.checkedTitles, filter);
   const empty = emptyState(report, filter, ever);

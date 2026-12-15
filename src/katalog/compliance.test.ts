@@ -34,6 +34,7 @@ import {
   fmtBitrate,
   fmtBytes,
   hiddenCount,
+  leavesOut,
   inQueue,
   inRuleOrder,
   isBlocked,
@@ -477,7 +478,7 @@ test('every match ticked counts all that match, the rows not loaded too', () => 
   const s = run({ type: 'page', on: true, rows: page }, { type: 'matching', key });
   assert.deepEqual(s, { mode: 'matching', key });
   assert.equal(selectedCount(s, 248), 248);
-  assert.deepEqual(selectionFacts(selectedCount(s, 248), hiddenCount(s, page)), [
+  assert.deepEqual(selectionFacts(selectedCount(s, 248), hiddenCount(s, page, DEFAULT_FILTER)), [
     { name: 'selected', value: '248' },
     { name: 'hidden by filters', value: '0' },
   ]);
@@ -497,8 +498,9 @@ test('a filter change keeps the ticked rows, counting those hidden; every match 
   assert.equal(kept, rows);
   // the new filter shows only b and a new row
   const shown = [b, row({ itemId: 'd' })];
-  assert.equal(hiddenCount(kept, shown), 1);
-  assert.deepEqual(selectionFacts(selectedCount(kept, 99), hiddenCount(kept, shown)), [
+  const searched = { ...DEFAULT_FILTER, search: 'pine' };
+  assert.equal(hiddenCount(kept, shown, searched), 1);
+  assert.deepEqual(selectionFacts(selectedCount(kept, 99), hiddenCount(kept, shown, searched)), [
     { name: 'selected', value: '2' },
     { name: 'hidden by filters', value: '1' },
   ]);
@@ -528,7 +530,7 @@ test('every way of selecting leaves out a title processing again can’t help, a
   // the header checkbox ticks the others, and shows a tick once they are all ticked
   const s = run({ type: 'page', on: true, rows: shown });
   assert.deepEqual(ids(s), ['a', 'b']);
-  assert.deepEqual(selectionFacts(selectedCount(s, 250), hiddenCount(s, shown)), [
+  assert.deepEqual(selectionFacts(selectedCount(s, 250), hiddenCount(s, shown, DEFAULT_FILTER)), [
     { name: 'selected', value: '2' },
     { name: 'hidden by filters', value: '0' },
   ]);
@@ -593,14 +595,15 @@ test('unticking the last ticked row shown keeps the ticked rows a filter hides',
     { type: 'row', row: c, on: true, loaded: page },
   );
   const shown = [a];
-  assert.deepEqual(selectionFacts(selectedCount(s, 248), hiddenCount(s, shown)), [
+  const searched = { ...DEFAULT_FILTER, search: 'zzz' };
+  assert.deepEqual(selectionFacts(selectedCount(s, 248), hiddenCount(s, shown, searched)), [
     { name: 'selected', value: '3' },
     { name: 'hidden by filters', value: '2' },
   ]);
   // its checkbox unticked: the data table hands over no ticked row, as its header would
   const after = select(s, { type: 'table', next: new Set(), loaded: shown });
   assert.deepEqual(ids(after), ['b', 'c']);
-  assert.deepEqual(selectionFacts(selectedCount(after, 248), hiddenCount(after, shown)), [
+  assert.deepEqual(selectionFacts(selectedCount(after, 248), hiddenCount(after, shown, searched)), [
     { name: 'selected', value: '2' },
     { name: 'hidden by filters', value: '2' },
   ]);
@@ -1191,4 +1194,65 @@ test('a page loaded after adds the rows not shown yet; a worker is headed by its
   assert.deepEqual(appendRows([a, b], [b, c]).map((r) => r.itemId), ['a', 'b', 'c']);
   assert.equal(workerName('transcoder', { worker: 'transcoder' }), 'transcoder');
   assert.equal(workerName('packager', { worker: 'packager-hls' }), 'packager (packager-hls)');
+});
+
+test('after a sort change with no filter, ticked titles further down the list are not hidden by filters', () => {
+  const s = run({ type: 'row', row: a, on: true, loaded: page }, { type: 'row', row: b, on: true, loaded: page });
+  // the same list in another order: the ticked titles are no longer among the rows loaded
+  const resorted = [row({ itemId: 'x' }), row({ itemId: 'y' })];
+  assert.equal(hiddenCount(s, resorted, CLEARED_FILTER), 0);
+  // and with the kind the view opens on, which they are of
+  assert.equal(hiddenCount(s, resorted, DEFAULT_FILTER), 0);
+  assert.deepEqual(hiddenFacts(selectedCount(s, 99), hiddenCount(s, resorted, DEFAULT_FILTER)), [{ name: 'hidden by filters', value: '0' }]);
+  // a title shown is never hidden
+  assert.equal(hiddenCount(s, [a], { ...DEFAULT_FILTER, search: 'zzz' }), 1);
+});
+
+test('a filter that leaves a ticked title out counts it: by kind, by the rules picked, by the search', () => {
+  const movie = row({ itemId: 'm', findings: breaking('VIDEO_NOT_HEVC') });
+  const episode = row({ itemId: 'e', kind: 'EPISODE', seriesTitle: 'Ossholm', title: 'Pilot', findings: breaking('NO_SURROUND') });
+  const s = run({ type: 'row', row: movie, on: true, loaded: [movie] }, { type: 'row', row: episode, on: true, loaded: [episode] });
+  const none: ComplianceRow[] = [];
+  assert.equal(hiddenCount(s, none, CLEARED_FILTER), 0);
+  assert.equal(hiddenCount(s, none, { ...CLEARED_FILTER, kind: 'MOVIE' }), 1);
+  assert.equal(hiddenCount(s, none, { ...CLEARED_FILTER, kind: 'EPISODE' }), 1);
+  assert.equal(hiddenCount(s, none, { ...CLEARED_FILTER, rules: ['VIDEO_NOT_HEVC'] }), 1);
+  assert.equal(hiddenCount(s, none, { ...CLEARED_FILTER, rules: ['VIDEO_NOT_HEVC', 'NO_SURROUND'] }), 0);
+  // the search reads the series' name and the title's, in any case
+  assert.equal(hiddenCount(s, none, { ...CLEARED_FILTER, search: 'OSSHOLM' }), 1);
+  assert.equal(hiddenCount(s, none, { ...CLEARED_FILTER, search: 'station' }), 1);
+  assert.equal(hiddenCount(s, none, { ...CLEARED_FILTER, search: 'pilot' }), 1);
+  // a filter and a sort change together: only the title the filter leaves out is counted
+  assert.equal(hiddenCount(s, [row({ itemId: 'z' })], { ...CLEARED_FILTER, kind: 'MOVIE' }), 1);
+  assert.equal(leavesOut({ ...CLEARED_FILTER, kind: 'MOVIE' }, movie), false);
+  assert.equal(leavesOut({ ...CLEARED_FILTER, kind: 'MOVIE' }, episode), true);
+  // every match ticked: none is hidden
+  assert.equal(hiddenCount({ mode: 'matching', key: 'k' }, none, { ...CLEARED_FILTER, kind: 'EPISODE' }), 0);
+});
+
+test('the data table’s keys tick any number of rows, one at a time; a title that can’t be ticked is passed over', () => {
+  const blocked = row({ itemId: 'x', reworkBlocked: 'its file is a disc image' });
+  const shown = [a, blocked, b, c];
+  // what the table hands over after a space on the focused row: the ticked rows shown, plus or minus that row
+  const space = (s: Selection, key: string): Selection => {
+    const next = new Set(selectedKeys(s, shown));
+    const target = shown.find((r) => r.itemId === key)!;
+    if (!canProcess(target)) return s; // the table does not press a row that can't be ticked
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return select(s, { type: 'table', next, loaded: shown });
+  };
+  let s = space(NO_SELECTION, 'a');
+  assert.deepEqual(ids(s), ['a']);
+  s = space(s, 'x');
+  assert.deepEqual(ids(s), ['a']);
+  s = space(s, 'b');
+  s = space(s, 'c');
+  assert.deepEqual(ids(s), ['a', 'b', 'c']);
+  assert.equal(selectedCount(s, 99), 3);
+  assert.deepEqual([...selectedKeys(s, shown)].sort(), ['a', 'b', 'c']);
+  // the middle one unticked: the other two stay
+  s = space(s, 'b');
+  assert.deepEqual(ids(s), ['a', 'c']);
+  assert.equal(selectedCount(s, 99), 2);
 });
