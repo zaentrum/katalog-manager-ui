@@ -90,7 +90,7 @@ without them, and shows neither the columns nor the filter.
 Catalog admin's **processing** view is what the pipeline holds: every step
 with how many items are pending, running, done, failed, retrying, stalled past
 their timeout, skipped and not applicable; the failed steps with their last
-error, attempts and next retry; and how katalog-manager retries a failed step
+error, attempts, retry and next try; and how katalog-manager retries a failed step
 by itself. A failed step is retried from its row, or all at once (Retry All
 Failed asks first). An item's **Steps** tab is its step timeline, in pipeline
 order, with each step's attempts, error and retry, and a Retry for a failed

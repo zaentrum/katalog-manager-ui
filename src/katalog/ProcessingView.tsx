@@ -36,6 +36,8 @@ interface FailedStep {
   lastError: string | null;
   failedAt: string | null;
   nextRetryAt: string | null;
+  // a column's key only: the retry term is drawn from failures and nextRetryAt
+  retry?: undefined;
 }
 interface RetryPolicy {
   available: boolean;
@@ -184,10 +186,10 @@ export function ProcessingView() {
           <span className="kat__muted">no error given</span>
         ),
     },
-    { key: 'failedAt', header: 'Failed', render: (r) => <span className="kat__nowrap">{fmtTime(r.failedAt)}</span> },
+    { key: 'failedAt', header: 'Failed', render: (r) => fmtTime(r.failedAt) },
     // a column of its own, drawn from the step's failures and next try: no field of the row
-    { key: 'retry' as keyof FailedStep & string, header: 'Retry', render: (r) => <Status {...retryTerm(r, o?.retry.maxAttempts, now)} /> },
-    { key: 'nextRetryAt', header: 'Next Retry', render: (r) => <span className="kat__nowrap">{fmtTime(r.nextRetryAt)}</span> },
+    { key: 'retry', header: 'Retry', render: (r) => <Status {...retryTerm(r, o?.retry.maxAttempts, now)} /> },
+    { key: 'nextRetryAt', header: 'Next Try', render: (r) => fmtTime(r.nextRetryAt) },
     {
       key: 'itemId',
       header: '',

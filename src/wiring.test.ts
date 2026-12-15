@@ -110,7 +110,14 @@ test('the rules table’s reason is in the row’s details, not drawn under the 
 test('a retry is a status from the fixed list and a time of its own; the overall status holds no count', () => {
   const view = read('src/katalog/ProcessingView.tsx');
   assert.match(view, /<Status \{\.\.\.retryTerm\(r, o\?\.retry\.maxAttempts, now\)\} \/>/);
-  assert.match(view, /key: 'nextRetryAt', header: 'Next Retry', render: \(r\) => <span className="kat__nowrap">\{fmtTime\(r\.nextRetryAt\)\}/);
+  assert.match(view, /key: 'nextRetryAt', header: 'Next Try', render: \(r\) => fmtTime\(r\.nextRetryAt\) \}/);
+  // the two time columns wrap: nowrap on both made the table wider than its box at 1400, cutting off the retry button
+  assert.match(view, /key: 'failedAt', header: 'Failed', render: \(r\) => fmtTime\(r\.failedAt\) \}/);
+  assert.doesNotMatch(view, /kat__nowrap/);
+  // the retry column's key is declared on the row type, as needs attention does, not cast
+  assert.match(view, /key: 'retry', header: 'Retry'/);
+  assert.match(view, /nextRetryAt: string \| null;\s*\/\/[^\n]*\n\s*retry\?: undefined;/);
+  assert.doesNotMatch(view, /as keyof/);
   const steps = read('src/katalog/StepTimeline.tsx');
   assert.match(steps, /\{ name: 'retry', value: <Status \{\.\.\.retryTerm\(s, max, now\)\} \/> \}/);
   assert.match(steps, /\{ name: 'next try', value: s\.nextRetryAt \? fmtTime\(s\.nextRetryAt\) : null \}/);
@@ -118,4 +125,44 @@ test('a retry is a status from the fixed list and a time of its own; the overall
   const item = read('src/katalog/ItemDetail.tsx');
   assert.match(item, /<Status state=\{statusState\(item\.overallStatus\.overallStatus\)\} text=\{item\.overallStatus\.overallStatus\} \/>/);
   assert.match(item, /name: 'steps done', value: `\$\{steps\.doneCount \?\? 0\} of \$\{steps\.totalSteps \?\? 0\}`/);
+});
+
+test('one word for the retry: "retry" for the status, "next try" for the time, in every view and the README', () => {
+  assert.match(processing, /header: 'Retry'/);
+  assert.match(processing, /header: 'Next Try'/);
+  assert.match(attention, /header: 'next try'/);
+  assert.match(read('src/katalog/StepTimeline.tsx'), /name: 'next try'/);
+  for (const [name, src] of [['processing', processing], ['attention', attention], ['steps', read('src/katalog/StepTimeline.tsx')], ['README', read('README.md')]] as const) {
+    assert.doesNotMatch(src, /next retry|Next Retry/, name);
+  }
+  // a class with no rule in the stylesheet is dead
+  assert.doesNotMatch(read('src/katalog/StepTimeline.tsx'), /kat__step-retry/);
+});
+
+test('the launchpad answer starts as not read (undefined), so nothing is said while it is read; null is a failed read', () => {
+  assert.match(app, /useState<Launchpad \| null \| undefined>\(undefined\)/);
+});
+
+test('a step that has not failed has no retry facts; a failed one has them', () => {
+  const steps = read('src/katalog/StepTimeline.tsx');
+  assert.match(steps, /\{s\.status === 'failed' && \(\s*<Facts\s+aria-label=\{`\$\{stepLabel\(s\.step\)\}, retry`\}/);
+});
+
+test('the titles list tells a filter that matches nothing from a catalog with no titles, in that order', () => {
+  const list = read('src/katalog/CatalogList.tsx');
+  assert.match(list, /empty=\{\s*filtered\(filter\) \? \(\s*<EmptyState[^>]*illustration="search"[\s\S]*?title="no matches"[\s\S]*?\) : \(\s*<EmptyState[^>]*illustration="empty"[\s\S]*?title="no titles yet"/);
+});
+
+test('the overview has the steps done as a fact, where the steps are known', () => {
+  const item = read('src/katalog/ItemDetail.tsx');
+  assert.match(item, /const steps = item\.overallStatus\?\.overallStatus \? item\.overallStatus : null;/);
+  assert.match(item, /\.\.\.\(steps \? \[\{ name: 'steps done', value: `\$\{steps\.doneCount \?\? 0\} of \$\{steps\.totalSteps \?\? 0\}` \}\] : \[\]\),/);
+});
+
+test('every line of a row\'s details shows its text and its technical part, each where it has one', () => {
+  const rules = read('src/katalog/RulesView.tsx');
+  assert.match(
+    rules,
+    /const items = rowDetails\(row\)\.map\(\(l, i\) => \(\{\s*id: `\$\{l\.label\}\/\$\{i\}`,\s*name: l\.label,\s*value: \(\s*<span className="kat__detail-value">\s*\{l\.text && <span>\{l\.text\}<\/span>\}\s*\{l\.detail && <code>\{l\.detail\}<\/code>\}\s*<\/span>\s*\),\s*\}\)\);/,
+  );
 });

@@ -115,7 +115,6 @@ export function StepTimeline({ itemId }: { itemId: string }) {
                   <div className="kat__event-sub kat__muted">{stepFacts(s, max, now)}</div>
                   {s.status === 'failed' && (
                     <Facts
-                      className="kat__step-retry"
                       aria-label={`${stepLabel(s.step)}, retry`}
                       items={[
                         { name: 'retry', value: <Status {...retryTerm(s, max, now)} /> },

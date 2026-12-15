@@ -5,8 +5,8 @@ export type State = 'neutral' | 'information' | 'success' | 'warning' | 'error';
 // The one way the console writes a time, in every language and every browser:
 // day, short month name, year, and the 24-hour time: "15 dec 2026, 01:00".
 // The date is the design system's own form (its DateCell writes the day first,
-// the month short and in lower case, the year: "12 oct 2026"); the pinned
-// 0.7.0 has no formatter to call (DateCell is a component and follows the
+// the month short and in lower case, the year: "12 oct 2026"); the design
+// system has no formatter to call (DateCell is a component and follows the
 // page's language), so the month names are fixed here instead of the
 // browser's: no US form, and no "Sept" in one browser and "Sep" in another.
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] as const;

@@ -649,33 +649,50 @@ a.kat__rowlink:focus-visible {
   }
 }
 .kat__results .nc-dt__select,
+.kat__results .nc-dt__toggle,
 .kat__results .nc-dt__primary {
   position: sticky;
   z-index: 1;
   background: var(--surface);
 }
-.kat__results .nc-dt__th.nc-dt__select {
+.kat__results .nc-dt__th.nc-dt__select,
+.kat__results .nc-dt__th.nc-dt__toggle {
   background: var(--bg-2);
 }
 .kat__results .nc-dt__row:hover > .nc-dt__select,
+.kat__results .nc-dt__row:hover > .nc-dt__toggle,
 .kat__results .nc-dt__row:hover > .nc-dt__primary {
   background: var(--surface-2);
 }
 .kat__results .nc-dt__row--selected > .nc-dt__select,
+.kat__results .nc-dt__row--selected > .nc-dt__toggle,
 .kat__results .nc-dt__row--selected > .nc-dt__primary {
   background: var(--surface-selected);
 }
 .kat__results .nc-dt__select {
   left: 0;
 }
+/* the columns that stay, in order and each after the one before it: the
+   select box (2rem), the details toggle (2rem), the title. The title's
+   header is the one that follows them, so it is picked by what it follows,
+   not by its place. */
+.kat__results .nc-dt__toggle {
+  left: 2rem;
+}
 .kat__results .nc-dt__primary {
   left: 2rem;
 }
-/* the title's header sticks with its column */
-.kat__results thead .nc-dt__th:nth-child(2) {
+.kat__results .nc-dt__toggle + .nc-dt__primary {
+  left: 4rem;
+}
+.kat__results thead .nc-dt__select + .nc-dt__th:not(.nc-dt__toggle),
+.kat__results thead .nc-dt__toggle + .nc-dt__th {
   position: sticky;
   left: 2rem;
   z-index: 1;
+}
+.kat__results thead .nc-dt__toggle + .nc-dt__th {
+  left: 4rem;
 }
 
 /* a table wider than the screen: the edge it goes on past fades */
@@ -713,8 +730,10 @@ a.kat__rowlink:focus-visible {
 }
 .kat__hscroll--sticky[data-more='left'] .kat__results .nc-dt__primary::after,
 .kat__hscroll--sticky[data-more='both'] .kat__results .nc-dt__primary::after,
-.kat__hscroll--sticky[data-more='left'] .kat__results thead .nc-dt__th:nth-child(2)::after,
-.kat__hscroll--sticky[data-more='both'] .kat__results thead .nc-dt__th:nth-child(2)::after {
+.kat__hscroll--sticky[data-more='left'] .kat__results thead .nc-dt__select + .nc-dt__th:not(.nc-dt__toggle)::after,
+.kat__hscroll--sticky[data-more='both'] .kat__results thead .nc-dt__select + .nc-dt__th:not(.nc-dt__toggle)::after,
+.kat__hscroll--sticky[data-more='left'] .kat__results thead .nc-dt__toggle + .nc-dt__th::after,
+.kat__hscroll--sticky[data-more='both'] .kat__results thead .nc-dt__toggle + .nc-dt__th::after {
   content: '';
   position: absolute;
   top: 0;
