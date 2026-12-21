@@ -96,7 +96,10 @@ Failed asks first). An item's **Steps** tab is its step timeline, in pipeline
 order, with each step's attempts, error and retry, and a Retry for a failed
 step; a series' **Episodes** tab is its seasons and episodes as a tree, each
 episode with its processing state. A delete removes files from disk only when
-ticked.
+ticked. The **Episodes** and **Tracks** tabs carry their counts from the
+page's first read, without reading the tabs' rows (katalog-manager's
+`Item.episodeCount` and `trackCount`); where katalog-manager gives no count, or
+is older than them, the tab has its name alone.
 
 These need a katalog-manager with the step retries (its `processingOverview`,
 `retryPolicy`, `retryStep` and `retryFailed`): deploy it first. Against an

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { sendsOnEnter } from './keys';
 import {
   Table,
@@ -43,6 +43,7 @@ import { CouldntLoad, Loading } from './States';
 import { EDIT_FACTS, IDENTIFY_FACT, LOCKED, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { TabLabel } from './TabLabel';
+import { withoutCounts } from './tabs';
 
 interface Step {
   step: string;
@@ -115,6 +116,10 @@ interface Item {
   tags: string[];
   externalIds: { source: string; externalId: string }[];
   diagnostics: { sourcePath: string | null; sourceSize: number | null; notes: string | null } | null;
+  // the counts of the tabs that read their rows only when they open, from a
+  // katalog-manager that counts them; null where the type has none
+  episodeCount?: number | null;
+  trackCount?: number | null;
 }
 
 const ITEM_Q = `query Item($id: ID!) {
@@ -131,8 +136,11 @@ const ITEM_Q = `query Item($id: ID!) {
     tags
     externalIds { source externalId }
     diagnostics { sourcePath sourceSize notes }
+    episodeCount trackCount
   }
 }`;
+// as a katalog-manager older than the counts takes it
+const ITEM_Q_UNCOUNTED = ITEM_Q.replace('episodeCount trackCount', '');
 
 const REENCODE = `mutation($id:ID!){ reencodeItem(id:$id){ itemId titles reencoded busy notSent message } }`;
 
@@ -160,7 +168,15 @@ function ItemPage({ id }: { id: string }) {
   const from = fromItem(loc.state);
   const [params, setParams] = useSearchParams();
   const gql = useGql();
-  const { data, loading, error, refetch } = useQuery<{ item: Item | null }>(ITEM_Q, { id }, [id]);
+  // A katalog-manager older than the counts refuses a title that asks for
+  // them: from then on it is read without them, and its two tabs have none.
+  const [uncounted, setUncounted] = useState(false);
+  const { data, loading, error, refetch } = useQuery<{ item: Item | null }>(uncounted ? ITEM_Q_UNCOUNTED : ITEM_Q, { id }, [id]);
+  // the refusal is no error to show
+  const refused = withoutCounts(error);
+  useEffect(() => {
+    if (refused) setUncounted(true);
+  }, [refused]);
   const [busy, setBusy] = useState<string | null>(null);
   // the page's own outcome; each dialog has its own, so a failure shows inside it
   const outcome = useOutcome();
@@ -342,7 +358,7 @@ function ItemPage({ id }: { id: string }) {
     );
   }
 
-  if (loading && !item) return <Loading what="Loading the title" />;
+  if ((loading || refused) && !item) return <Loading what="Loading the title" />;
   if (error && !item) return <CouldntLoad what="the title" error={error} onRetry={refetch} size="lg" />;
   if (!item) {
     return (
@@ -361,10 +377,10 @@ function ItemPage({ id }: { id: string }) {
 
   const TABS = [
     { value: 'overview', label: 'overview' },
-    ...(item.type === 'series' ? [{ value: 'episodes', label: 'episodes' }] : []),
+    ...(item.type === 'series' ? [{ value: 'episodes', label: <TabLabel tab="episodes" count={item.episodeCount} /> }] : []),
     { value: 'steps', label: <TabLabel tab="steps" rows={item.processingSteps} /> },
     { value: 'assets', label: <TabLabel tab="assets" rows={item.assets} /> },
-    ...(hasTracks(item.type) ? [{ value: 'tracks', label: 'tracks' }] : []),
+    ...(hasTracks(item.type) ? [{ value: 'tracks', label: <TabLabel tab="tracks" count={item.trackCount} /> }] : []),
     { value: 'media', label: <TabLabel tab="media" rows={item.segments} /> },
     { value: 'chapters', label: <TabLabel tab="chapters" rows={item.chapters} /> },
     { value: 'trailers', label: <TabLabel tab="trailers" rows={item.trailerLinks} /> },

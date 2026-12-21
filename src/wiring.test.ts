@@ -294,8 +294,9 @@ test('the tabs of a title are lower case in the source; a tab that lists rows ha
   const item = read('src/katalog/ItemDetail.tsx');
   const tabs = item.slice(item.indexOf('const TABS = ['), item.indexOf('const tab = tabOf'));
   for (const m of tabs.matchAll(/label: '([^']*)'/g)) assert.doesNotMatch(m[1], /[A-Z\d()]/, m[1]);
-  assert.match(tabs, /label: 'episodes'/);
-  assert.match(tabs, /label: 'tracks'/);
+  // the tabs that read their rows when opened take the server's count
+  assert.match(tabs, /<TabLabel tab="episodes" count=\{item\.episodeCount\} \/>/);
+  assert.match(tabs, /<TabLabel tab="tracks" count=\{item\.trackCount\} \/>/);
   // each counted tab is its name and its count, in one element
   for (const [tab, rows] of [['steps', 'processingSteps'], ['assets', 'assets'], ['media', 'segments'], ['chapters', 'chapters'], ['trailers', 'trailerLinks'], ['cast', 'people']]) {
     assert.match(tabs, new RegExp(`<TabLabel tab="${tab}" rows=\\{item\\.${rows}\\} />`), tab);
@@ -303,7 +304,7 @@ test('the tabs of a title are lower case in the source; a tab that lists rows ha
   // the count above the table is gone: the tab says it
   assert.doesNotMatch(item, /TabCount/);
   assert.match(read('src/katalog/tabs.ts'), /fmtCount\(n, lang\)/);
-  assert.match(read('src/katalog/TabLabel.tsx'), /tabParts\(tab, rows\?\.length\)/);
+  assert.match(read('src/katalog/TabLabel.tsx'), /tabParts\(tab, rows \? rows\.length : count\)/);
   assert.match(read('src/katalog/PersonDetail.tsx'), /<TabLabel tab="credits" rows=\{credits\.data\?\.person\?\.credits\} \/>/);
 });
 

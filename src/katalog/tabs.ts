@@ -14,8 +14,10 @@ export function tabCount(name: string, n: number, lang?: string): { name: string
 /** The tabs of a title's page that list rows, with the name of what each
  *  lists. */
 export const COUNTED_TABS = {
+  episodes: 'episodes',
   steps: 'steps',
   assets: 'assets',
+  tracks: 'tracks',
   media: 'segments',
   chapters: 'chapters',
   trailers: 'trailers',
@@ -24,6 +26,13 @@ export const COUNTED_TABS = {
 } as const;
 
 export type CountedTab = keyof typeof COUNTED_TABS;
+
+/** True when katalog-manager does not count an item's episodes and tracks
+ *  (an older one refuses the fields, graph-gophers' validation errors): the
+ *  title is read again without them. */
+export function withoutCounts(error: string | null | undefined): boolean {
+  return !!error && /Cannot query field "(episodeCount|trackCount)" on type "Item"/.test(error);
+}
 
 /** A counted tab's two parts, the name and the count through fmtCount (a zero
  *  as "0"); null where the rows are not known yet, so no count is shown. */
