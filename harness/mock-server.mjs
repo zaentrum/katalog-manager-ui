@@ -903,6 +903,11 @@ function answer(query, vars, scenario, mode = null) {
       // s4 has no episodes yet: a zero
       episodeCount: x.id === 's4' ? 0 : x.episodes, trackCount: null };
   }
+  // old: it has no counts to answer
+  if (scenario === 'old' && data.item) {
+    delete data.item.episodeCount;
+    delete data.item.trackCount;
+  }
   if (/\bepisodes\s*\(seriesId:/.test(query)) {
     const x = SERIES.find((y) => y.id === vars.id) ?? SERIES[0];
     // a series with no episodes yet
@@ -938,6 +943,8 @@ function answer(query, vars, scenario, mode = null) {
   if (/\bprocessingOverview\b/.test(query)) {
     const failed = failedSteps(scenario);
     data.processingOverview = { steps: scenario === 'empty' ? [] : STEP_COUNTS, failed: failed.slice(0, vars.limit ?? 100), failedTotal: failed.length, retry: POLICY, reencodeQueue: reencodeQueue() };
+    // old: it has no year to answer, whatever is asked
+    if (scenario === 'old') data.processingOverview.failed.forEach((f) => delete f.year);
   }
   // the other tabs read, empty: enough for each to render beside this one
   // the scans, as the scan sends them (running, done, failed): the last has the widest counts
