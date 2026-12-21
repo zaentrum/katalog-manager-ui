@@ -36,6 +36,9 @@ test('a rule pressed in needs attention opens rules with that rule’s filter se
 test('a retry button is named after the step and the title it retries, the visible word first', () => {
   assert.equal(retryLabel({ step: 'transcode', itemTitle: 'Dunmarch' }), 'retry transcode, Dunmarch');
   assert.match(retryLabel({ step: 'transcode', itemTitle: 'Pilot', seriesTitle: 'Dunmarch', seasonNumber: 1, episodeNumber: 2 }), /^retry transcode, Dunmarch, S01E02, Pilot$/);
+  // two movies of one title
+  assert.equal(retryLabel({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2004 }), 'retry transcode, A, 2004');
+  assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2004 }), retryLabel({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2019 }));
   // two rows never share a name
   assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A' }), retryLabel({ step: 'package', itemTitle: 'A' }));
   assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A' }), retryLabel({ step: 'transcode', itemTitle: 'B' }));

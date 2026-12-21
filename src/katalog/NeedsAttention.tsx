@@ -3,7 +3,7 @@ import { Button, EmptyState, Heading, NumberCell, Table } from '@nalet/design-sy
 import type { TableColumn } from '@nalet/design-system';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGql } from '../lib/gql';
-import { stepLabel } from './processing';
+import { stepLabel, withoutYear } from './processing';
 import { checkFactsNow, type ComplianceSummary } from './compliance';
 import { CheckFacts } from './CheckFacts';
 import { fmtCount } from './numbers';
@@ -32,11 +32,13 @@ interface Report {
 // the operations the views processing and rules read
 const FAILED_Q = `query AttentionFailed {
   processingOverview(limit: 100) {
-    failed { itemId itemTitle itemType seriesTitle seasonNumber episodeNumber step failures lastError failedAt nextRetryAt }
+    failed { itemId itemTitle itemType seriesTitle seasonNumber episodeNumber year step failures lastError failedAt nextRetryAt }
     failedTotal
     retry { available maxAttempts }
   }
 }`;
+// as a katalog-manager whose failed steps have no year takes it
+const FAILED_Q_YEARLESS = FAILED_Q.replace(' year ', ' ');
 const RULES_Q = `query AttentionRules {
   libraryCompliance(first: 0) {
     evaluatedAt evaluating checkedTitles
@@ -81,7 +83,16 @@ export function NeedsAttention() {
   const gql = useGql();
   const nav = useNavigate();
   const rereadCounts = useRereadCounts();
-  const failed = usePart(() => gql<{ processingOverview: Failed }>(FAILED_Q).then((d) => d.processingOverview));
+  // a katalog-manager older than the year refuses it: the failed steps are
+  // read again without it
+  const failed = usePart(() =>
+    gql<{ processingOverview: Failed }>(FAILED_Q)
+      .catch((e) => {
+        if (!withoutYear(failureText(e))) throw e;
+        return gql<{ processingOverview: Failed }>(FAILED_Q_YEARLESS);
+      })
+      .then((d) => d.processingOverview),
+  );
   const rules = usePart(() => gql<{ libraryCompliance: Report }>(RULES_Q).then((d) => d.libraryCompliance));
   const [busy, setBusy] = useState<string | null>(null);
   const outcome = useOutcome();

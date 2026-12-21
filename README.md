@@ -99,7 +99,9 @@ episode with its processing state. A delete removes files from disk only when
 ticked. The **Episodes** and **Tracks** tabs carry their counts from the
 page's first read, without reading the tabs' rows (katalog-manager's
 `Item.episodeCount` and `trackCount`); where katalog-manager gives no count, or
-is older than them, the tab has its name alone.
+is older than them, the tab has its name alone. A failed step of a movie names
+its year, in its row and in its retry button's name, so two movies of one title
+are told apart (`FailedStep.year`; an older katalog-manager's list has none).
 
 These need a katalog-manager with the step retries (its `processingOverview`,
 `retryPolicy`, `retryStep` and `retryFailed`): deploy it first. Against an

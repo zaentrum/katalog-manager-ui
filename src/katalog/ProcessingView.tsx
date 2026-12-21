@@ -20,6 +20,7 @@ import {
   stepOptions,
   stepTotal,
   timeoutText,
+  withoutYear,
   type StepCounts,
 } from './processing';
 
@@ -44,11 +45,13 @@ const LIMIT = 100;
 const OVERVIEW_Q = `query Processing($step: String, $limit: Int) {
   processingOverview(step: $step, limit: $limit) {
     steps { step pending inProgress done failed skipped notApplicable retrying stalled timeoutSeconds }
-    failed { itemId itemTitle itemType seriesTitle seasonNumber episodeNumber step failures lastError failedAt nextRetryAt }
+    failed { itemId itemTitle itemType seriesTitle seasonNumber episodeNumber year step failures lastError failedAt nextRetryAt }
     failedTotal
     retry { available automatic reason maxAttempts backoffSeconds backoffMaxSeconds intervalSeconds }
   }
 }`;
+// as a katalog-manager whose failed steps have no year takes it
+const OVERVIEW_Q_YEARLESS = OVERVIEW_Q.replace(' year ', ' ');
 const RETRY_STEP = `mutation($i:ID!,$s:String!){ retryStep(itemId:$i, step:$s){ retried status message } }`;
 const RETRY_FAILED = `mutation($s:String){ retryFailed(step:$s){ retried items notSent message } }`;
 
@@ -62,11 +65,19 @@ const POLL_MS = 30_000;
 export function ProcessingView() {
   const gql = useGql();
   const [step, setStep] = useState('');
+  // A katalog-manager older than the year refuses a read that asks for it:
+  // from then on the failed steps are read without it.
+  const [yearless, setYearless] = useState(false);
   const { data, loading, error, refetch } = useQuery<{ processingOverview: Overview }>(
-    OVERVIEW_Q,
+    yearless ? OVERVIEW_Q_YEARLESS : OVERVIEW_Q,
     { step: step || null, limit: LIMIT },
     [step],
   );
+  // the refusal is no error to show
+  const refused = withoutYear(error);
+  useEffect(() => {
+    if (refused) setYearless(true);
+  }, [refused]);
   const outcome = useOutcome();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
@@ -189,9 +200,9 @@ export function ProcessingView() {
           </Banner>
         ))}
       {outcome.banner}
-      {error && <ReadFailed what="the steps" error={error} onRetry={refetch} />}
+      {error && !refused && <ReadFailed what="the steps" error={error} onRetry={refetch} />}
 
-      {loading && !o ? (
+      {(loading || refused) && !o ? (
         <div className="kat__state">
           <Spinner /> <Text variant="muted">loading processing…</Text>
         </div>

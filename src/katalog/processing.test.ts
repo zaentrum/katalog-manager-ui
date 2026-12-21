@@ -29,6 +29,7 @@ import {
   stepOptions,
   stepTotal,
   timeoutText,
+  withoutYear,
   type EpisodeRow,
 } from './processing.ts';
 import { EPISODE_STATES } from './words.ts';
@@ -36,10 +37,10 @@ import { EPISODE_STATES } from './words.ts';
 test('a failed step’s item is three facts, a title, a series and a place, none joined', () => {
   assert.deepEqual(
     failedName({ itemTitle: 'Earthfall', seriesTitle: 'Pioneer One', seasonNumber: 12, episodeNumber: 104 }),
-    { title: 'Earthfall', series: 'Pioneer One', place: 'S12E104' },
+    { title: 'Earthfall', series: 'Pioneer One', place: 'S12E104', year: null },
   );
-  assert.deepEqual(failedName({ itemTitle: 'Sintel' }), { title: 'Sintel', series: null, place: null });
-  assert.deepEqual(failedName({ itemTitle: ' ', seriesTitle: ' ', seasonNumber: null, episodeNumber: 1 }), { title: '(untitled)', series: null, place: 'E01' });
+  assert.deepEqual(failedName({ itemTitle: 'Sintel' }), { title: 'Sintel', series: null, place: null, year: null });
+  assert.deepEqual(failedName({ itemTitle: ' ', seriesTitle: ' ', seasonNumber: null, episodeNumber: 1 }), { title: '(untitled)', series: null, place: 'E01', year: null });
   for (const part of Object.values(failedName({ itemTitle: 'A', seriesTitle: 'B', seasonNumber: 1, episodeNumber: 2 }))) assert.ok(!String(part).includes('·'));
 });
 
@@ -88,6 +89,28 @@ test('a failed step’s item reads with its series and place', () => {
   assert.equal(failedTitle({ itemTitle: 'Sintel' }), 'Sintel');
   assert.equal(failedTitle({ itemTitle: 'Pilot', seriesTitle: 'A Show', seasonNumber: null, episodeNumber: 1 }), 'A Show, E01, Pilot');
   assert.equal(failedTitle({ itemTitle: '' }), '(untitled)');
+});
+
+test('a movie’s year is a fact of its own and in its name; no other type’s year is said, and none where unknown', () => {
+  const movie = { itemTitle: 'Sintel', itemType: 'movie', year: 2010 };
+  assert.equal(failedName(movie).year, '2010');
+  assert.equal(failedTitle(movie), 'Sintel, 2010');
+  // an episode is told apart by its series and place; its year is the series'
+  const episode = { itemTitle: 'Earthfall', itemType: 'episode', seriesTitle: 'Pioneer One', seasonNumber: 1, episodeNumber: 2, year: 2010 };
+  assert.equal(failedName(episode).year, null);
+  assert.equal(failedTitle(episode), 'Pioneer One, S01E02, Earthfall');
+  // unknown, or a server without the field
+  for (const year of [null, undefined]) {
+    assert.equal(failedName({ ...movie, year }).year, null);
+    assert.equal(failedTitle({ ...movie, year }), 'Sintel');
+  }
+});
+
+test('only the refusal of the year reads the failed steps again without it', () => {
+  assert.equal(withoutYear('Cannot query field "year" on type "FailedStep".'), true);
+  assert.equal(withoutYear('Cannot query field "year" on type "Item".'), false);
+  assert.equal(withoutYear('katalog-manager 502'), false);
+  assert.equal(withoutYear(null), false);
 });
 
 test('the management app links an item to the catalog app beside it', () => {

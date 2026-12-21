@@ -126,35 +126,49 @@ export function retryAllDialogFacts(failed: number, step: string | null): FactIt
   ];
 }
 
-/** A failed step's item, as the processing tab names it: an episode with its
- *  series and its place in it, commas between: "Pioneer One, S01E02,
- *  Earthfall" (a name a screen reader reads with a pause, never a dot). */
-export function failedTitle(f: {
+/** What names a failed step's item. itemType and year: the year is a movie's,
+ *  from a katalog-manager that says it. */
+export interface FailedItem {
   itemTitle: string;
+  itemType?: string;
+  year?: number | null;
   seriesTitle?: string | null;
   seasonNumber?: number | null;
   episodeNumber?: number | null;
-}): string {
+}
+
+// the year tells two movies of one title apart; an episode's is its series'
+function movieYear(f: FailedItem): string | null {
+  return f.itemType === 'movie' && f.year != null ? String(f.year) : null;
+}
+
+/** A failed step's item, as the processing tab names it: an episode with its
+ *  series and its place in it, a movie with its year, commas between:
+ *  "Pioneer One, S01E02, Earthfall" (a name a screen reader reads with a
+ *  pause, never a dot). */
+export function failedTitle(f: FailedItem): string {
   const parts = [f.seriesTitle, episodeLabel(f.seasonNumber, f.episodeNumber), f.itemTitle].filter(
     (p): p is string => !!p && p.trim() !== '',
   );
-  return parts.join(', ') || '(untitled)';
+  return [parts.join(', ') || '(untitled)', movieYear(f)].filter(Boolean).join(', ');
 }
 
-/** A failed step's item as three facts, each its own place in the cell: the
- *  title, the series it belongs to and its place in it ("S12E104"); null for
- *  a fact it has not (a movie has no series and no place). */
-export function failedName(f: {
-  itemTitle: string;
-  seriesTitle?: string | null;
-  seasonNumber?: number | null;
-  episodeNumber?: number | null;
-}): { title: string; series: string | null; place: string | null } {
+/** A failed step's item as facts, each its own place in the cell: the title,
+ *  the series it belongs to and its place in it ("S12E104"), and a movie's
+ *  year; null for a fact it has not (a movie has no series and no place). */
+export function failedName(f: FailedItem): { title: string; series: string | null; place: string | null; year: string | null } {
   return {
     title: f.itemTitle.trim() || '(untitled)',
     series: f.seriesTitle?.trim() || null,
     place: episodeLabel(f.seasonNumber, f.episodeNumber) || null,
+    year: movieYear(f),
   };
+}
+
+/** True when katalog-manager does not know a failed step's year (an older one
+ *  refuses the field): the failed steps are read again without it. */
+export function withoutYear(error: string | null | undefined): boolean {
+  return !!error && /Cannot query field "year" on type "FailedStep"/.test(error);
 }
 
 /** The path of an item's page in the catalog app, from the base the console

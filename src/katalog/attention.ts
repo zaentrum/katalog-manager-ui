@@ -3,7 +3,7 @@
 // and what it shows of it. Pure, so npm test runs it under node.
 
 import { checkedSummary, inRuleOrder, ruleTag, type ComplianceSummary } from './compliance.ts';
-import { failedTitle, stepLabel } from './processing.ts';
+import { failedTitle, stepLabel, type FailedItem } from './processing.ts';
 
 // How many failed steps stand in the view; the rest are under processing.
 export const FAILED_SHOWN = 10;
@@ -68,8 +68,8 @@ export function handedRules(state: unknown): string[] | null {
 
 // retryLabel is what a retry button is called to a screen reader: the visible
 // word first, then the step and the title it retries, "retry transcode,
-// Dunmarch".
-export function retryLabel(f: { step: string; itemTitle: string; seriesTitle?: string | null; seasonNumber?: number | null; episodeNumber?: number | null }): string {
+// Dunmarch"; a movie with its year, "retry transcode, Dunmarch, 2019".
+export function retryLabel(f: FailedItem & { step: string }): string {
   return `retry ${stepLabel(f.step)}, ${failedTitle(f)}`;
 }
 

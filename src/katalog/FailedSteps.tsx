@@ -14,6 +14,9 @@ export interface FailedStep {
   seriesTitle: string | null;
   seasonNumber: number | null;
   episodeNumber: number | null;
+  // a movie's release year, the series' first air year otherwise; absent from
+  // a katalog-manager that does not say it
+  year?: number | null;
   step: string;
   failures: number;
   lastError: string | null;
@@ -57,6 +60,7 @@ export function FailedStepsTable({
             </a>
             {n.series && <span className="kat__place kat__break">{n.series}</span>}
             {n.place && <span className="kat__place">{n.place}</span>}
+            {n.year && <span className="kat__place">{n.year}</span>}
           </div>
         );
       },
