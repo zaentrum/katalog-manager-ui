@@ -27,7 +27,8 @@
 // the queue in memory; restart it for the seeded state.
 import { createServer } from 'node:http';
 
-const PORT = Number(process.env.MOCK_PORT) || 8793;
+// MOCK_PORT=0 takes a free port, which the line it logs names (the tests)
+const PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8793;
 const GiB = 1024 ** 3;
 const GB = 1e9;
 
@@ -680,13 +681,22 @@ function failedSteps(scenario) {
     failures: 3, lastError: 'a long made-up error that only the details of the row hold: the worker stopped reading the file after the first hour',
     failedAt: new Date(hour.getTime() - 60_000).toISOString(), nextRetryAt: new Date(hour.getTime() + 2 * 3600_000).toISOString(),
   };
-  return [widest, ...library
+  // two movies with one title, told apart by their year
+  const namesakes = [2004, 2019].map((year) => ({
+    itemId: `twin${year}`, itemTitle: 'Vellmar Station', itemType: 'movie', seriesTitle: null, seasonNumber: null, episodeNumber: null,
+    year, step: 'transcode', failures: 1, lastError: ERRORS[0],
+    failedAt: new Date(hour.getTime() - 120_000).toISOString(), nextRetryAt: null,
+  }));
+  // an episode says the first air year of its series, never its own
+  const firstAired = (seriesId) => 2014 + 3 * SERIES.findIndex((s) => s.id === seriesId);
+  return [{ ...widest, year: 2012 }, ...namesakes, ...library
     .filter((_, i) => i % 37 === 3)
     .slice(0, 14)
     .map((r, i) => ({
       itemId: r.itemId,
       itemTitle: r.title,
       itemType: r.kind === 'MOVIE' ? 'movie' : 'episode',
+      year: r.kind === 'MOVIE' ? r.year : firstAired(r.seriesId),
       seriesTitle: r.seriesTitle ?? null,
       seasonNumber: r.season ?? null,
       episodeNumber: r.episode ?? null,
@@ -834,6 +844,15 @@ function answer(query, vars, scenario, mode = null) {
     }
     data.items = itemsOf(query, vars, scenario);
   }
+  // old: a katalog-manager without the counts of a title's tabs
+  if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\b(episodeCount trackCount)\b/.test(query)) {
+    return {
+      errors: [
+        { message: 'Cannot query field "episodeCount" on type "Item".', locations: [{ line: 3, column: 5 }] },
+        { message: 'Cannot query field "trackCount" on type "Item".', locations: [{ line: 3, column: 18 }] },
+      ],
+    };
+  }
   if (/\bitem\s*\(id:/.test(query)) {
     // a title's page: one of the made-up titles, with a little of each tab
     const r = library.find((x) => x.itemId === vars.id);
@@ -863,6 +882,8 @@ function answer(query, vars, scenario, mode = null) {
       genres: [{ name: 'drama' }],
       people: [{ id: 'pc1', role: 'cast', job: null, character: 'Dr. Vane', order: 1, episodeCount: null, person: { id: 'p1', name: 'Ilse Marwick' } }],
       tags: [], externalIds: [], diagnostics: { sourcePath: `/library/${r.itemId}`, sourceSize: 8_600_000_000, notes: [] },
+      // a title with files of its own counts its tracks, and no episodes
+      episodeCount: null, trackCount: 4,
     };
   }
   if (/\bitem\s*\(id:/.test(query) && !data.item && SERIES.some((x) => x.id === vars.id)) {
@@ -878,7 +899,9 @@ function answer(query, vars, scenario, mode = null) {
         { id: 'pc4', role: 'cast', job: null, character: 'The Clerk', order: 4, episodeCount: 1234, person: { id: 'p4', name: 'Orm Kessel' } },
       ],
       tags: [], externalIds: [],
-      diagnostics: { sourcePath: `/library/${x.id}`, sourceSize: 0, notes: [] } };
+      diagnostics: { sourcePath: `/library/${x.id}`, sourceSize: 0, notes: [] },
+      // s4 has no episodes yet: a zero
+      episodeCount: x.id === 's4' ? 0 : x.episodes, trackCount: null };
   }
   if (/\bepisodes\s*\(seriesId:/.test(query)) {
     const x = SERIES.find((y) => y.id === vars.id) ?? SERIES[0];
@@ -908,6 +931,10 @@ function answer(query, vars, scenario, mode = null) {
   if (/\bgenres\b/.test(query)) data.genres = [];
   if (/\bsettings\b/.test(query)) data.settings = SETTINGS;
   if (/\bretryPolicy\b/.test(query)) data.retryPolicy = POLICY;
+  // old: a katalog-manager whose failed steps have no year
+  if (scenario === 'old' && /\bprocessingOverview\b/.test(query) && /\bepisodeNumber year\b/.test(query)) {
+    return { errors: [{ message: 'Cannot query field "year" on type "FailedStep".', locations: [{ line: 3, column: 87 }] }] };
+  }
   if (/\bprocessingOverview\b/.test(query)) {
     const failed = failedSteps(scenario);
     data.processingOverview = { steps: scenario === 'empty' ? [] : STEP_COUNTS, failed: failed.slice(0, vars.limit ?? 100), failedTotal: failed.length, retry: POLICY, reencodeQueue: reencodeQueue() };
@@ -1047,4 +1074,6 @@ createServer((req, res) => {
     return;
   }
   res.writeHead(404).end();
-}).listen(PORT, () => console.log(`mock katalog-manager on http://localhost:${PORT}`));
+}).listen(PORT, function () {
+  console.log(`mock katalog-manager on http://localhost:${this.address().port}`);
+});
