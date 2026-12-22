@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { openConsole, standIn, type Asked, type Console } from '../../test/dom.ts';
+import { openConsole, standIn, type Answered, type Asked, type Console } from '../../test/dom.ts';
 
 // Every kind of dialog of the console, in its view: opened, its send failed,
 // left and opened again. The harness's stand-in answers the reads; every
@@ -61,6 +61,24 @@ const KINDS: Kind[] = [
   { dialog: 'edit a setting', path: settings, open: (c) => fromMenu(c, 'actions for library.reencode.rate', 'edit'), send: 'save', said: /couldn’t / },
   { dialog: 'delete a setting', path: settings, open: (c) => fromMenu(c, 'actions for library.reencode.rate', 'delete'), send: /^delete/, said: /couldn’t / },
 ];
+
+test('a view left while its send is under way: the failure shows on the page the admin is on', async () => {
+  let fail!: () => void;
+  const held = new Promise<Answered>((resolve) => {
+    fail = () => resolve({ status: 502 });
+  });
+  const c = await openConsole(item, (a) => (MUTATION.test(a.query) ? held : server.answer(a)));
+  await press(c, 'identify');
+  await c.click((await c.until(() => c.dialog(), 'the dialog')) && c.button('match', c.dialog()!));
+  await c.click(c.find('a[href="/katalog/"], a[href="/katalog"]'));
+  await c.until(() => !c.dialog() && !c.button('identify'), 'the title’s page left');
+  assert.doesNotMatch(c.text(), /couldn’t match the title/);
+  fail();
+  await c.until(() => /couldn’t match the title/.test(c.text()), 'the failure above the views');
+  assert.match(c.text(), /server problem/);
+  assert.equal(c.requests(MUTATION).length, 1);
+  await c.close();
+});
 
 for (const k of KINDS) {
   test(`${k.dialog}: a failed send shows in the dialog, and the dialog opened again shows no failure and sends again`, async () => {
