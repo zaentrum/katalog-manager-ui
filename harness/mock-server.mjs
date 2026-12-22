@@ -456,16 +456,17 @@ const GENRES = ['Drama', 'Mystery'];
 const librariesOf = (scenario) => (scenario === 'nolibraries' || scenario === 'empty' ? [] : LIBRARIES);
 const libraryName = (id) => LIBRARIES.find((l) => l.id === id)?.name ?? null;
 
-const TITLE_ORDERS = {
-  ADDED: (r) => r.createdAt,
-  TITLE: (r) => r.title.toLowerCase(),
-  YEAR: (r) => r.year,
-  ORIGINAL_SIZE: (r) => r.originalBytes,
-  PACKAGE_SIZE: (r) => r.packageBytes,
-};
+// a Map: the name comes from the request, and finds only what is in here
+const TITLE_ORDERS = new Map([
+  ['ADDED', (r) => r.createdAt],
+  ['TITLE', (r) => r.title.toLowerCase()],
+  ['YEAR', (r) => r.year],
+  ['ORIGINAL_SIZE', (r) => r.originalBytes],
+  ['PACKAGE_SIZE', (r) => r.packageBytes],
+]);
 // a title without the value comes last either way
 function ordered(rows, sort, descending) {
-  const key = TITLE_ORDERS[sort] ?? TITLE_ORDERS.ADDED;
+  const key = TITLE_ORDERS.get(sort) ?? TITLE_ORDERS.get('ADDED');
   const dir = descending ?? sort !== 'TITLE' ? -1 : 1;
   return [...rows].sort((a, b) => {
     const x = key(a);
