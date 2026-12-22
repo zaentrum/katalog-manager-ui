@@ -1,7 +1,7 @@
 /* the console's own parts, on the design system's tokens: its colours and
    states, its two faces, its spacing steps (--s-1 … --s-8) and type sizes
-   in rem. Anything of 3px or less (a border, an outline, a hairline gap)
-   stays in px, as in the design system. Every frame is square. */
+   in rem. A border, an outline and its offset, and an underline stay in px,
+   as in the design system. Every frame is square. */
 
 /* the app's content, beside its views in the app layout */
 .kat {
@@ -39,7 +39,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--s-1);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -208,7 +208,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-1);
   container-type: inline-size;
 }
 .kat__event {
@@ -278,7 +278,7 @@
 }
 .kat__event-sub {
   font-size: 0.75rem;
-  margin-top: 2px;
+  margin-top: var(--s-1);
   overflow-wrap: anywhere;
 }
 .kat__ok {
@@ -321,7 +321,7 @@
 .kat__keymeta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-1);
 }
 .kat__keyedit {
   display: flex;
@@ -370,7 +370,7 @@
 
 /* an item's step timeline: a step's error under its line */
 .kat__step .kat__step-err {
-  padding: 2px 0 0;
+  padding: var(--s-1) 0 0;
   font-size: 0.75rem;
   white-space: pre-wrap;
   word-break: break-word;
@@ -481,7 +481,7 @@
 /* a worker's settings: each label by its value in words, the raw config
    under details */
 .kat__settings .kat__details {
-  margin-top: 2px;
+  margin-top: var(--s-1);
 }
 /* the check in one line: when it ran, its counts, and check again */
 .kat__checkline {
@@ -667,7 +667,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--s-1);
   min-width: 8rem;
   max-width: 14rem;
   /* a long word breaks: no title widens the table */
@@ -694,7 +694,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px var(--s-3);
+  gap: var(--s-1) var(--s-3);
   min-width: 0;
 }
 .kat__detail-value code {

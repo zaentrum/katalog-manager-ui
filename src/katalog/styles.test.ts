@@ -35,12 +35,12 @@ test('a colour is a token of a surface, a text or a state: none written out, non
   assert.deepEqual(raw.map((d) => d.at), []);
 });
 
-test('a gap, a padding and a margin are steps of the spacing scale; 3px or less is a line', () => {
+test('a gap, a padding and a margin are steps of the spacing scale; 1px is a line', () => {
   const off = all
     .filter((d) => /^((row-|column-)?gap|(padding|margin)(-[\w-]+)?)$/.test(d.property))
     .filter((d) =>
       Array.from(d.value.replace(/var\([^)]*\)/g, '').matchAll(/(-?\d*\.?\d+)(px|rem|em)\b/g)).some(
-        ([, n, unit]) => Number(n) !== 0 && !(unit === 'px' && Math.abs(Number(n)) <= 3),
+        ([, n, unit]) => Number(n) !== 0 && !(unit === 'px' && Math.abs(Number(n)) <= 1),
       ),
     );
   assert.deepEqual(off.map((d) => d.at), []);
