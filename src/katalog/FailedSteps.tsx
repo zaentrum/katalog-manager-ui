@@ -1,8 +1,7 @@
-import { ActionMenu, DataTable, Facts, Status } from '@nalet/design-system';
+import { ActionMenu, DataTable, DateCell, Facts, Status } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { BASE_NOSLASH } from '../lib/basepath';
-import { Time } from './Time';
 import { failedRowName, retryTerm } from './attention';
 import { FAILED_POPIN, attemptsText, catalogItemHref, failedName, stepLabel } from './processing';
 import { EMPTY, actionsFor } from './words';
@@ -74,10 +73,10 @@ export function FailedStepsTable({
       importance: 'medium',
       cell: (r) => <span className="kat__mono">{attemptsText(r.failures, maxAttempts)}</span>,
     },
-    { id: 'failedAt', header: 'failed', importance: 'medium', cell: (r) => <Time iso={r.failedAt} /> },
+    { id: 'failedAt', header: 'failed', importance: 'medium', cell: (r) => <DateCell value={r.failedAt} /> },
     // a column of its own, drawn from the step's failures and next try: no field of the row
     { id: 'retry', header: 'retry', importance: 'low', cell: (r) => <Status {...retryTerm(r, maxAttempts, now)} /> },
-    { id: 'nextRetryAt', header: 'next try', importance: 'low', cell: (r) => <Time iso={r.nextRetryAt} /> },
+    { id: 'nextRetryAt', header: 'next try', importance: 'low', cell: (r) => <DateCell value={r.nextRetryAt} /> },
     {
       id: 'action',
       header: '',

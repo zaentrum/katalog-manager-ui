@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { DataTable, EmptyState, NumberCell, Status, Toolbar } from '@nalet/design-system';
+import { DataTable, DateCell, EmptyState, NumberCell, Status, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { SCANS_POPIN } from './tables';
 import { RefreshCw, ScanLine } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
-import { statusState, fmtTime } from './status';
+import { statusState } from './status';
 import { scanStatusText } from './processing';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, ReadFailed } from './States';
@@ -49,7 +49,7 @@ export function ScanView() {
   const cols: DataTableColumn<ScanJob>[] = [
     { id: 'source', header: 'source', importance: 'high', cell: (r) => <span className="kat__mono kat__break">{r.source}</span> },
     { id: 'status', header: 'status', importance: 'high', cell: (r) => <Status state={statusState(r.status)} text={scanStatusText(r.status)} /> },
-    { id: 'startedAt', header: 'started', importance: 'high', cell: (r) => fmtTime(r.startedAt) },
+    { id: 'startedAt', header: 'started', importance: 'high', cell: (r) => <DateCell value={r.startedAt} /> },
     { id: 'filesSeen', header: 'files', align: 'right', importance: 'medium', cell: (r) => <NumberCell value={r.filesSeen} /> },
     { id: 'itemsInserted', header: 'inserted', align: 'right', importance: 'low', cell: (r) => <NumberCell value={r.itemsInserted} /> },
     { id: 'itemsUpdated', header: 'updated', align: 'right', importance: 'low', cell: (r) => <NumberCell value={r.itemsUpdated} /> },

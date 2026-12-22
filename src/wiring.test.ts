@@ -123,10 +123,9 @@ test('a retry is a status from the fixed list and a time of its own; the overall
   assert.match(read('src/katalog/ProcessingView.tsx'), /<FailedStepsTable/);
   const view = read('src/katalog/FailedSteps.tsx');
   assert.match(view, /<Status \{\.\.\.retryTerm\(r, maxAttempts, now\)\} \/>/);
-  assert.match(view, /id: 'nextRetryAt', header: 'next try', importance: 'low', cell: \(r\) => <Time iso=\{r\.nextRetryAt\} \/>/);
-  // the two time columns are dates through fmtTime, kept to two lines (date, time) by Time
-  assert.match(view, /id: 'failedAt', header: 'failed', importance: 'medium', cell: \(r\) => <Time iso=\{r\.failedAt\} \/>/);
-  assert.match(read('src/katalog/Time.tsx'), /fmtTime\(iso\)\.split\(', '\)/);
+  // the two time columns are the design system's date cell
+  assert.match(view, /id: 'nextRetryAt', header: 'next try', importance: 'low', cell: \(r\) => <DateCell value=\{r\.nextRetryAt\} \/>/);
+  assert.match(view, /id: 'failedAt', header: 'failed', importance: 'medium', cell: \(r\) => <DateCell value=\{r\.failedAt\} \/>/);
   // the retry column's key is declared on the row type, as needs attention does, not cast
   assert.match(view, /id: 'retry', header: 'retry'/);
   assert.match(view, /nextRetryAt: string \| null;\s*\/\/[^\n]*\n\s*retry\?: undefined;/);
@@ -287,10 +286,6 @@ test('a header of two words that sets its column’s width may wrap: the titles 
   assert.doesNotMatch(read('src/katalog/katalog.css'), /\.kat__results \.nc-dt__th \{/);
 });
 
-test('a date and its time are two parts, the date kept with its comma', () => {
-  assert.match(read('src/katalog/Time.tsx'), /<span className="kat__nowrap">\{date\},<\/span> <span className="kat__nowrap">\{time\}<\/span>/);
-});
-
 test('the tabs of a title are lower case in the source; a tab that lists rows has its count beside its name, through fmtCount', () => {
   const item = read('src/katalog/ItemDetail.tsx');
   const tabs = item.slice(item.indexOf('const TABS = ['), item.indexOf('const tab = tabOf'));
@@ -309,9 +304,9 @@ test('the tabs of a title are lower case in the source; a tab that lists rows ha
   assert.match(read('src/katalog/PersonDetail.tsx'), /<TabLabel tab="credits" rows=\{credits\.data\?\.person\?\.credits\} \/>/);
 });
 
-test('a scan’s started time goes through fmtTime, its status through the scan list', () => {
+test('a scan’s started time is the design system’s date cell, its status goes through the scan list', () => {
   const scan = read('src/katalog/ScanView.tsx');
-  assert.match(scan, /cell: \(r\) => fmtTime\(r\.startedAt\)/);
+  assert.match(scan, /cell: \(r\) => <DateCell value=\{r\.startedAt\} \/>/);
   assert.match(scan, /text=\{scanStatusText\(r\.status\)\}/);
 });
 

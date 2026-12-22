@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DataTable, Facts, NumberCell, Text, Spinner, Status, Tabs, Toolbar } from '@nalet/design-system';
+import { DataTable, DateCell, Facts, NumberCell, Text, Spinner, Status, Tabs, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState } from './status';
-import { Time } from './Time';
 import { Nothing, ReadFailed } from './States';
 import { EMPTY } from './words';
 import { durationText, stepLabel, stepStatusText } from './processing';
@@ -65,7 +64,7 @@ export function ActivityView() {
     importance: 'high',
     cell: (r) => (r.itemTitle ? <span className="kat__break">{r.itemTitle}</span> : <span className="kat__muted">(untitled)</span>),
   };
-  const when: DataTableColumn<ActivityEvent> = { id: 'updatedAt', header: 'when', importance: 'medium', cell: (r) => <Time iso={r.updatedAt} /> };
+  const when: DataTableColumn<ActivityEvent> = { id: 'updatedAt', header: 'when', importance: 'medium', cell: (r) => <DateCell value={r.updatedAt} /> };
   const status: DataTableColumn<ActivityEvent> = {
     id: 'status',
     header: 'status',
