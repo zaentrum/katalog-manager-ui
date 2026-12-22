@@ -200,7 +200,8 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
       assert.doesNotMatch(line, /\{total\}/, where);
       // a count field drawn in a cell or a template is wrapped
       if (/(render|cell):|\$\{|value:/.test(line) && COUNT_FIELD.test(line)) {
-        assert.match(line, /fmtCount\(|attemptsText\(|<NumberCell /, where);
+        // (a tab's label writes its count through tabParts, which tabs.test.ts holds)
+        assert.match(line, /fmtCount\(|attemptsText\(|<NumberCell |<TabLabel /, where);
       }
       // a count made a string as it is: String(r.reencoded), String(n)
       if (/value:/.test(line)) assert.doesNotMatch(line, /\bString\(/, where);
