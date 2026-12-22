@@ -43,7 +43,7 @@ export const EMPTY = {
 } as const;
 
 // The name of a row's action menu, for a screen reader: "actions for
-// Transcode".
+// transcode".
 export function actionsFor(name: string): string {
   return `actions for ${name}`;
 }
