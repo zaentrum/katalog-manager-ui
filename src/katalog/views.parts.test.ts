@@ -31,6 +31,9 @@ test('K.C1: processing with no step and no failed step says each as an empty sta
   const c = await openConsole('/katalog-manage/processing', empty.answer);
   await c.until(() => emptyStates(c).length === 2, 'the two empty states');
   assert.deepEqual(emptyStates(c), ['no steps', 'no failed steps']);
+  // the steps' columns are not drawn over nothing: at a large text they are
+  // wider than a phone, and the empty state stood past the frame with them
+  assert.ok(!c.find('[aria-label="steps"]'), 'no columns over nothing');
   await c.close();
 });
 
@@ -126,6 +129,116 @@ test('K.C1: a person’s overview and a box of the delete dialog are the design 
   await c.until(() => c.dialog() && c.all('.nc-checkbox--labelled', c.dialog()!).length === 2, 'the two boxes');
   // never an element to assert.equal: its failure would print the whole DOM
   assert.ok(!c.find('label label', c.dialog()!), 'no label in a label');
+  await c.close();
+});
+
+test('K.C1: a time in a list is the date and how long ago, the exact time its title', async () => {
+  for (const [path, lists] of [
+    ['/katalog-manage/processing', ['failed steps']],
+    ['/katalog-manage/attention', ['failed steps']],
+    ['/katalog-manage/activity', ['activity']],
+    ['/katalog-manage/scans', ['scans']],
+  ] as const) {
+    const c = await openConsole(path, server.answer);
+    for (const name of lists) {
+      // the list, not a toolbar of the same name
+      const list = await c.until(() => c.find(`[aria-label="${name}"] time`)?.closest<HTMLElement>(`[aria-label="${name}"]`), `${path}: its dates`);
+      const dates = c.all('.nc-cell-date:not(.nc-cell-date--empty)', list);
+      assert.ok(dates.length > 0, `${path}: date cells`);
+      for (const date of dates) {
+        assert.match(c.find('time', date)?.getAttribute('title') ?? '', /\d{1,2}:\d\d/, `${path}: the exact time is reachable`);
+        assert.ok(c.find('.nc-cell-date__rel', date), `${path}: how long ago`);
+      }
+      assert.doesNotMatch(c.text(list), /\d{4}, \d\d:\d\d/, `${path}: a time written out in a cell`);
+    }
+    await c.close();
+  }
+});
+
+/** A button's state: whether it can be pressed, and whether it is busy. */
+const pressable = (b: HTMLElement | null) => ({ off: !!(b as HTMLButtonElement | null)?.disabled, busy: b?.getAttribute('aria-busy') === 'true' });
+
+/** The stand-in's answers, saying that retries are not available. */
+const noRetries = async (a: Parameters<typeof server.answer>[0]) => {
+  const answer = await server.answer(a);
+  const data = answer.data as { retryPolicy?: object; processingOverview?: { retry: object } } | undefined;
+  const off = { available: false, reason: 'the retry service is not running' };
+  if (data?.retryPolicy) data.retryPolicy = { ...data.retryPolicy, ...off };
+  if (data?.processingOverview) data.processingOverview.retry = { ...data.processingOverview.retry, ...off };
+  return answer;
+};
+
+test('a failed step on a title’s steps tab has retry in its menu, sent for that step', async () => {
+  const c = await openConsole('/katalog/item/m001?tab=steps', server.answer);
+  const menu = () => c.button('actions for transcode');
+  await c.until(menu, 'the step’s menu');
+  await c.click(menu());
+  assert.deepEqual(menuItems(c), ['retry']);
+  await c.click(c.button('retry'));
+  await c.until(() => c.requests(/^mutation/).length > 0, 'the retry');
+  const [sent] = c.requests(/^mutation/);
+  assert.match(sent.query, /retryStep/);
+  assert.deepEqual(sent.variables, { i: 'm001', s: 'transcode' });
+  await c.close();
+});
+
+test('where retries are unavailable the step’s menu cannot be opened, on a title’s steps tab', async () => {
+  const c = await openConsole('/katalog/item/m001?tab=steps', noRetries);
+  const menu = () => c.button('actions for transcode');
+  await c.until(menu, 'the step’s menu');
+  assert.deepEqual(pressable(menu()), { off: true, busy: false });
+  await c.click(menu());
+  assert.deepEqual(menuItems(c), []);
+  await c.close();
+});
+
+test('where retries are unavailable the failed step’s menu cannot be opened', async () => {
+  const c = await openConsole('/katalog-manage/processing', noRetries);
+  const menu = () => c.button('actions for transcode, Vellmar Station, 2004');
+  await c.until(menu, 'the row’s menu');
+  assert.deepEqual(pressable(menu()), { off: true, busy: false });
+  await c.click(menu());
+  assert.deepEqual(menuItems(c), []);
+  await c.close();
+});
+
+test('while a failed step’s retry is under way its menu is busy, and no other row’s', async () => {
+  const c = await openConsole('/katalog-manage/processing', (a) => (/^mutation/.test(a.query) ? new Promise(() => {}) : server.answer(a)));
+  const menu = () => c.button('actions for transcode, Vellmar Station, 2004');
+  await c.until(menu, 'the row’s menu');
+  await c.click(menu());
+  await c.click(c.button('retry'));
+  assert.deepEqual(pressable(menu()), { off: true, busy: true });
+  const others = c.all('button[aria-label^="actions for"]').filter((b) => b !== menu());
+  assert.ok(others.length > 0 && others.every((b) => !pressable(b).busy && !pressable(b).off), 'the other rows’ menus');
+  await c.close();
+});
+
+test('K.C1: processing’s “clear all” takes the step off', async () => {
+  const c = await openConsole('/katalog-manage/processing', server.answer);
+  await c.until(() => c.button('actions for transcode, Vellmar Station, 2004'), 'the failed steps');
+  await c.type(facet(c, 'step'), 'transcode');
+  await c.until(() => c.asked.some((a) => a.variables?.step === 'transcode'), 'the list of that step');
+  await c.click(c.button('clear all'));
+  await c.until(() => facet(c, 'step').value === '', 'the step off');
+  await c.click(c.button('retry all failed'));
+  await c.click(c.button(/^retry [\d,]+$/, c.dialog()!));
+  await c.until(() => c.requests(/retryFailed/).some((a) => /^mutation/.test(a.query)), 'the retry');
+  assert.equal(c.requests(/^mutation/)[0].variables.s ?? null, null);
+  await c.close();
+});
+
+test('a season’s toggle closes and opens its episodes', async () => {
+  const c = await openConsole('/katalog/item/s1?tab=episodes', server.answer);
+  await c.until(() => c.button('collapse season 1'), 'the season');
+  const season = () => c.find('li[aria-label="season 1"]')!;
+  const episodes = () => c.all('.kat__tree-episode', season()).length;
+  assert.ok(episodes() > 0 && season().getAttribute('aria-expanded') === 'true', 'open at first');
+  await c.click(c.button('collapse season 1'));
+  assert.equal(episodes(), 0);
+  assert.equal(season().getAttribute('aria-expanded'), 'false');
+  await c.click(c.button('expand season 1'));
+  assert.ok(episodes() > 0 && season().getAttribute('aria-expanded') === 'true', 'open again');
   await c.close();
 });
 
