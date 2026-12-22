@@ -485,13 +485,17 @@ export function readFailed(prev: ReportRead, error: unknown): ReportRead {
   return { ...prev, error };
 }
 
-/** True where a read is the whole list: a report, no next page, and not being
- *  checked. Only then may a title the read lacks be taken to have left the
- *  list. `notEvaluated` is not looked at: a rule the server does not judge
- *  (its lines include standing notes, such as a worker that makes no surround
- *  track) is no sign of a list that is still being read, and would never go. */
-export function wholeList(r: Pick<ComplianceReport, 'nextCursor' | 'evaluating'> | null): boolean {
-  return !!r && !r.nextCursor && !r.evaluating;
+/** True where the rows held are the whole list as one read found it: a report
+ *  with no next page, not being checked, and every row held its own. Rows
+ *  added a page at a time are not: a title may have moved to a page already
+ *  read. Only then may a title the read lacks be taken to have left the list.
+ *  `notEvaluated` is not looked at: its lines include standing notes, which
+ *  would never go (a rule not checked at all is the selection's to see). */
+export function wholeList(
+  r: Pick<ComplianceReport, 'nextCursor' | 'evaluating' | 'rows'> | null,
+  held: readonly ComplianceRow[],
+): boolean {
+  return !!r && !r.nextCursor && !r.evaluating && r.rows.length === held.length;
 }
 
 // ---- the re-encode queue
@@ -639,7 +643,7 @@ export type SelectionAction =
   | { type: 'matching'; key: string }
   | { type: 'clear' }
   | { type: 'filter'; key: string }
-  | { type: 'loaded'; rows: readonly ComplianceRow[]; filter?: ComplianceFilter; complete?: boolean }
+  | { type: 'loaded'; rows: readonly ComplianceRow[]; filter?: ComplianceFilter; complete?: boolean; unchecked?: readonly ComplianceRule[] }
   // the person changed the filter, or sent titles to be processed again
   | { type: 'acted' }
   | { type: 'table'; next: ReadonlySet<string>; loaded: readonly ComplianceRow[] };
@@ -647,6 +651,12 @@ export type SelectionAction =
 // a row that can be ticked: one the queue doesn't hold, that processing
 // again can help
 const pickable = canProcess;
+
+// a title every rule of which is not checked now is out of the list for that
+// reason: the report's lack of it says nothing of the title
+function onlyUnchecked(r: ComplianceRow, unchecked: readonly ComplianceRule[] = []): boolean {
+  return r.findings.length > 0 && r.findings.every((f) => unchecked.includes(f.rule));
+}
 
 /** The selection after a:
  *  - a row ticked or not (one the queue holds, or that processing again
@@ -661,8 +671,9 @@ const pickable = canProcess;
  *    the queue holds it or processing it again can't help; one the whole
  *    list (complete) no longer holds, that the filter doesn't leave out,
  *    is gone: it drops out too, and is counted in `left`. It is not ticked
- *    again if it comes back. A row a filter hides, or any row while more
- *    rows are still to load, stays;
+ *    again if it comes back. A row a filter hides, any row while more
+ *    rows are still to load, and a row whose every finding is of a rule not
+ *    checked now (unchecked), stays;
  *  - a change of the filter or a send by the person (acted): with nothing
  *    ticked, `left` goes;
  *  - the data table's new selection of the rows shown (next): every change
@@ -703,7 +714,7 @@ export function select(s: Selection, a: SelectionAction): Selection {
           // the whole list was read and the filter doesn't leave the row
           // out: the data changed, the title is gone. With rows still to
           // load, or a filter that hides it, it may only be out of sight.
-          if (a.complete && a.filter && filterJudges(a.filter, r) === 'in') {
+          if (a.complete && a.filter && filterJudges(a.filter, r) === 'in' && !onlyUnchecked(r, a.unchecked)) {
             left++;
             return [];
           }

@@ -402,9 +402,11 @@ export function RulesView() {
   // rows read again: ticked rows as they are now
   useEffect(() => {
     // a ticked title the whole list no longer holds, that no filter hides,
-    // is gone from the selection (wholeList: no page left, no check running;
-    // a rule the server does not judge does not matter); the filter is the one the rows were read with
-    dispatch({ type: 'loaded', rows, filter: readWith ?? undefined, complete: wholeList(report) });
+    // is gone from the selection (wholeList: every row from one read, no check
+    // running), unless no rule it breaks is checked now; the filter is the one
+    // the rows were read with
+    const unchecked = report?.summary.filter((s) => !s.evaluated).map((s) => s.rule);
+    dispatch({ type: 'loaded', rows, filter: readWith ?? undefined, complete: wholeList(report, rows), unchecked });
     if (reoffer.current) {
       reoffer.current = false;
       dispatch({ type: 'clear' });
