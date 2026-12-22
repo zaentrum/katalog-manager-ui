@@ -554,30 +554,55 @@ test('"process again" names only the titles still selected: a dropped title is n
   const view = readFileSync(new URL('./RulesView.tsx', import.meta.url), 'utf8');
   assert.match(view, /items: sel\.rows\.map\(\(r\) => r\.itemId\)/);
   // the view asks wholeList (not the source's own test) and gives the filter the rows were read with
-  assert.match(view, /complete: wholeList\(report\)/);
+  assert.match(view, /complete: wholeList\(report, rows\)/);
   assert.match(view, /filter: readWith \?\? undefined/);
 });
 
-test('a read is the whole list only with no next page and no check running; a rule the server does not judge does not stop a drop', () => {
-  const whole = { nextCursor: null, evaluating: false, notEvaluated: [] as string[] };
-  assert.equal(wholeList(whole), true);
-  assert.equal(wholeList({ ...whole, nextCursor: 'c2' }), false);
-  assert.equal(wholeList({ ...whole, evaluating: true }), false);
-  const noted = { ...whole, notEvaluated: ['VIDEO_NOT_HEVC'] };
-  assert.equal(wholeList(noted), true);
-  assert.equal(wholeList(null), false);
-  // as the selection reads it: a title the read lacks stays unless the read is whole
+test('a read is the whole list only with no next page, no check running and every row held its own; a note of the server’s does not stop a drop', () => {
   const s = run({ type: 'page', on: true, rows: page });
   const rest = page.filter((r) => r.itemId !== 'b');
-  const after = (r: Parameters<typeof wholeList>[0]) => ids(select(s, { type: 'loaded', rows: rest, filter: DEFAULT_FILTER, complete: wholeList(r) }));
+  const whole = { nextCursor: null, evaluating: false, notEvaluated: [] as string[], rows: rest };
+  assert.equal(wholeList(whole, rest), true);
+  assert.equal(wholeList({ ...whole, nextCursor: 'c2' }, rest), false);
+  assert.equal(wholeList({ ...whole, evaluating: true }, rest), false);
+  // the last page after others: its rows are not all that are held
+  assert.equal(wholeList({ ...whole, rows: rest.slice(1) }, rest), false);
+  const noted = { ...whole, notEvaluated: ['VIDEO_NOT_HEVC'] };
+  assert.equal(wholeList(noted, rest), true);
+  assert.equal(wholeList(null, rest), false);
+  // as the selection reads it: a title the read lacks stays unless the read is whole
+  const after = (r: Parameters<typeof wholeList>[0]) =>
+    ids(select(s, { type: 'loaded', rows: rest, filter: DEFAULT_FILTER, complete: wholeList(r, rest) }));
   assert.deepEqual(after(whole), ['a', 'c']);
   assert.deepEqual(after({ ...whole, nextCursor: 'c2' }), ['a', 'b', 'c']);
   assert.deepEqual(after({ ...whole, evaluating: true }), ['a', 'b', 'c']);
+  assert.deepEqual(after({ ...whole, rows: rest.slice(1) }), ['a', 'b', 'c']);
   assert.deepEqual(after(noted), ['a', 'c']);
 });
 
+test('a title leaves only while a rule it breaks is checked: with none checked it stays ticked', () => {
+  const none = row({ itemId: 'none', findings: breaking('NO_SURROUND') });
+  const one = row({ itemId: 'one', findings: breaking('NO_SURROUND', 'OVER_SIZE_CAP') });
+  const bare = row({ itemId: 'bare', findings: [] });
+  const s = run({ type: 'page', on: true, rows: [none, one, bare] });
+  const next = select(s, { type: 'loaded', rows: [], filter: DEFAULT_FILTER, complete: true, unchecked: ['NO_SURROUND'] });
+  assert.deepEqual(ids(next), ['none']);
+  assert.equal(leftCount(next), 2);
+});
+
+test('left the list goes with the person’s next filter or send once nothing is ticked, and stays while titles are', () => {
+  const whole = (rows: ComplianceRow[]) => ({ type: 'loaded' as const, rows, filter: DEFAULT_FILTER, complete: true });
+  const two = select(run({ type: 'page', on: true, rows: [a, b] }), whole([a]));
+  assert.equal(select(two, { type: 'acted' }), two);
+  const none = select(two, whole([]));
+  assert.equal(leftCount(none), 2);
+  assert.equal(leftCount(select(none, { type: 'acted' })), 0);
+  // the view's own change of the filter's key is no act of the person's
+  assert.equal(select(none, { type: 'filter', key: 'other' }), none);
+});
+
 test('a read that fails keeps the rows, the report, the filter they were read with and so the selection; one that answers replaces them with their filter', () => {
-  const report = { nextCursor: null, evaluating: false, notEvaluated: [] } as unknown as Parameters<typeof readLanded>[0]['report'];
+  const report = { nextCursor: null, evaluating: false, notEvaluated: [], rows: page } as unknown as Parameters<typeof readLanded>[0]['report'];
   const filter = { ...DEFAULT_FILTER, search: 'Station' };
   const got = readLanded({ report, rows: page, filter, unestimated: 2, at: 7 });
   assert.deepEqual(got, { report, rows: page, filter, unestimated: 2, error: null, loadedAt: 7 });
@@ -590,7 +615,7 @@ test('a read that fails keeps the rows, the report, the filter they were read wi
   assert.equal(failed.loadedAt, 7);
   // the view's effect runs on the rows; a failure leaves them the same list, so the selection is untouched
   const s = run({ type: 'page', on: true, rows: page });
-  assert.equal(select(s, { type: 'loaded', rows: failed.rows, filter: failed.filter ?? undefined, complete: wholeList(failed.report) }), s);
+  assert.equal(select(s, { type: 'loaded', rows: failed.rows, filter: failed.filter ?? undefined, complete: wholeList(failed.report, failed.rows) }), s);
   // a failure before any answer holds nothing, and says so
   assert.equal(readFailed(NO_READ, boom).rows.length, 0);
   // the next answer clears the error
