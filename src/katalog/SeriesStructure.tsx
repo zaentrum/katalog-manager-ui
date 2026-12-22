@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Facts, Status, Toolbar } from '@nalet/design-system';
+import { Badge, Button, Facts, Status, Toolbar } from '@nalet/design-system';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useGql } from '../lib/gql';
@@ -87,15 +87,15 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
           return (
             <li key={s.key} role="treeitem" aria-expanded={expanded} aria-label={s.label} className="kat__tree-season">
               <div className="kat__tree-head">
-                <button
-                  type="button"
-                  className="kat__tree-toggle"
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  leading={expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   aria-label={`${expanded ? 'collapse' : 'expand'} ${s.label}`}
                   onClick={() => setOpen((o) => ({ ...o, [s.key]: !expanded }))}
                 >
-                  {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  <strong>{s.label}</strong>
-                </button>
+                  {s.label}
+                </Button>
                 <Facts className="kat__facts-row" items={seasonFacts(s)} aria-label={`${s.label}, episodes`} />
               </div>
               {expanded && (

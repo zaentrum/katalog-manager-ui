@@ -128,24 +128,34 @@ export function RemovalBody({ type, preview, asked, before, busy, paths, onTick,
         </Banner>
       )}
       {preview.state !== 'loading' && <Facts items={shown(removalFacts(type, p, asked, before))} aria-label={W.whatGoes} />}
-      <label style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start' }}>
-        <Checkbox checked={asked.files} disabled={busy || !p} onChange={(e) => onTick('files', e.target.checked)} />
-        <span>
-          <Text variant="ui">{W.deleteFiles}</Text>
-          {paths.map((path) => (
-            <div key={path} className="kat__mono kat__break" style={{ fontSize: '0.6875rem', color: 'var(--fg-dim)' }}>
-              {path}
-            </div>
-          ))}
-        </span>
-      </label>
-      <label style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start' }}>
-        <Checkbox checked={asked.packages} disabled={busy || !p} onChange={(e) => onTick('packages', e.target.checked)} />
-        <span>
-          <Text variant="ui">{W.deletePackages}</Text>{' '}
-          {only ? <Status state="warning" text={only} /> : p && regenerable(p, asked) && <Text variant="dim">{W.regenerable}</Text>}
-        </span>
-      </label>
+      <Checkbox
+        className="kat__tick"
+        checked={asked.files}
+        disabled={busy || !p}
+        onChange={(e) => onTick('files', e.target.checked)}
+        label={
+          <>
+            <Text variant="ui">{W.deleteFiles}</Text>
+            {paths.map((path) => (
+              <span key={path} className="kat__mono kat__break kat__tick-path">
+                {path}
+              </span>
+            ))}
+          </>
+        }
+      />
+      <Checkbox
+        className="kat__tick"
+        checked={asked.packages}
+        disabled={busy || !p}
+        onChange={(e) => onTick('packages', e.target.checked)}
+        label={
+          <>
+            <Text variant="ui">{W.deletePackages}</Text>{' '}
+            {only ? <Status state="warning" text={only} /> : p && regenerable(p, asked) && <Text variant="dim">{W.regenerable}</Text>}
+          </>
+        }
+      />
       {p && (asked.files || asked.packages) && p.kept.length > 0 && (
         <Banner state="information" details={<>{lines(p.kept)}</>}>
           {`${W.keptOnDisk}: ${keptCount(p.kept)}`}

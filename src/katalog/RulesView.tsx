@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useLocation } from 'react-router-dom';
 import {
@@ -6,6 +6,7 @@ import {
   Badge,
   Banner,
   Button,
+  Card,
   DataTable,
   EmptyState,
   Facts,
@@ -993,12 +994,12 @@ function CheckLine({
 // RulesPanel is the rules each worker reported.
 function RulesPanel({ report }: { report: ComplianceReport }) {
   return (
-    <div className="kat__panel kat__rules-panel">
+    <Card>
       <div className="kat__workers">
         <WorkerBlock slot="transcoder" w={report.rules.transcoder} />
         <WorkerBlock slot="packager" w={report.rules.packager} />
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -1057,11 +1058,16 @@ function SummaryTable({
       id: 'rule',
       header: 'rule',
       importance: 'high',
-      cell: (s) => (
-        <button type="button" className="kat__rulebtn" aria-pressed={isOnlyRule(rules, s.rule)} onClick={() => onPick(s.rule)}>
-          {ruleTag(s.rule)}
-        </button>
-      ),
+      // pressed, the titles are narrowed to this rule: the button's own
+      // surface says so
+      cell: (s) => {
+        const on = isOnlyRule(rules, s.rule);
+        return (
+          <Button size="sm" variant={on ? 'default' : 'ghost'} className="kat__rulebtn" aria-pressed={on} onClick={() => onPick(s.rule)}>
+            {ruleTag(s.rule)}
+          </Button>
+        );
+      },
     },
     { id: 'titles', header: 'titles', align: 'right', importance: 'high', cell: (s) => <NumberCell value={s.titles} /> },
     { id: 'packageBytes', header: 'now', align: 'right', importance: 'medium', cell: (s) => <span className="kat__num">{sizeText(s.packageBytes)}</span> },
@@ -1204,14 +1210,7 @@ function ProcessDialog({
         {banner}
         <p className="kat__confirm-body">{confirmBody(processing.scope.titles, processing.settings)}</p>
         {facts.length > 0 && (
-          <dl className="kat__kv kat__confirm-facts">
-            {facts.map((f) => (
-              <Fragment key={f.label}>
-                <dt>{f.label}</dt>
-                <dd className="kat__mono">{f.value}</dd>
-              </Fragment>
-            ))}
-          </dl>
+          <Facts aria-label="processing" items={facts.map((f) => ({ id: f.label, name: f.label, value: <span className="kat__mono">{f.value}</span> }))} />
         )}
       </div>
     </Modal>

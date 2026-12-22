@@ -120,6 +120,16 @@ test('needs attention is built on the console’s state helpers', () => {
   assert.equal((s.match(/onRetry=\{rules\.reload\}/g) ?? []).length, 2);
 });
 
+test('K.C1: no view draws a list of names and values, a card, a button or a box’s label of its own', () => {
+  for (const f of views) {
+    const s = read(f);
+    assert.doesNotMatch(s, /<dl\b|<dt\b/, `${f}: a list of names and values of its own`);
+    assert.doesNotMatch(s, /kat__panel|kat__kv\b/, `${f}: a card or a list of its own`);
+    assert.doesNotMatch(s, /<button\b/, `${f}: a button of its own`);
+    assert.doesNotMatch(s, /<label\b/, `${f}: a label around a part that has its own`);
+  }
+});
+
 test('K.C1: an action on one row is in the row’s menu, not a button of its own', () => {
   for (const f of views) {
     for (const part of read(f).split('<Button').slice(1)) {

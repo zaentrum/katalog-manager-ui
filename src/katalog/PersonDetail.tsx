@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, DataTable, Divider, EmptyState, Heading, NumberCell, Tabs } from '@nalet/design-system';
+import { Badge, Button, DataTable, Divider, EmptyState, Facts, Heading, NumberCell, Tabs } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { CREDITS_POPIN } from './tables';
 import { ArrowLeft, Lock } from 'lucide-react';
@@ -93,7 +93,6 @@ export function PersonDetail() {
     );
   }
 
-  const none = <span className="kat__muted">—</span>;
   const ids = externalIdsText(person);
   const locked = person.metadataLocked || person.lockedFields.length > 0;
 
@@ -146,47 +145,35 @@ export function PersonDetail() {
           <CreditsTab retry={credits.refetch} credits={credits.data?.person?.credits ?? null} loading={credits.loading} error={credits.error} />
         )}
         {tab === 'overview' && (
-          <dl className="kat__kv">
-            <dt>known for</dt>
-            <dd>{person.knownForDepartment || none}</dd>
-            <dt>born</dt>
-            <dd>{person.birthDate || none}</dd>
-            <dt>birthplace</dt>
-            <dd>{person.birthPlace || none}</dd>
-            {person.deathDate && (
-              <>
-                <dt>died</dt>
-                <dd>{person.deathDate}</dd>
-              </>
-            )}
-            <dt>also known as</dt>
-            <dd>{person.alsoKnownAs.length ? person.alsoKnownAs.join(', ') : none}</dd>
-            <dt>sort name</dt>
-            <dd>{person.sortName || none}</dd>
-            <dt>biography</dt>
-            <dd>
-              {person.biography.length ? (
-                <div className="kat__bio">
-                  {person.biography.map((b) => (
-                    <div key={b.language} className="kat__bio-entry">
-                      <Badge tone="neutral">{b.language}</Badge>
-                      <p className="kat__bio-text">{b.text}</p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                none
-              )}
-            </dd>
-            <dt>external ids</dt>
-            <dd className="kat__mono">{ids || none}</dd>
-            <dt>locked</dt>
-            <dd className="kat__mono">{lockSummary(person.metadataLocked, person.lockedFields)}</dd>
-            <dt>read from tmdb</dt>
-            <dd>{fmtTime(person.tmdbFetchedAt)}</dd>
-            <dt>modified</dt>
-            <dd>{fmtTime(person.modifiedAt)}</dd>
-          </dl>
+          // the design system's facts: a fact with no value is its dash
+          <Facts
+            aria-label="overview"
+            items={[
+              { name: 'known for', value: person.knownForDepartment },
+              { name: 'born', value: person.birthDate },
+              { name: 'birthplace', value: person.birthPlace },
+              ...(person.deathDate ? [{ name: 'died', value: person.deathDate }] : []),
+              { name: 'also known as', value: person.alsoKnownAs.join(', ') },
+              { name: 'sort name', value: person.sortName },
+              {
+                name: 'biography',
+                value: person.biography.length ? (
+                  <div className="kat__bio">
+                    {person.biography.map((b) => (
+                      <div key={b.language} className="kat__bio-entry">
+                        <Badge tone="neutral">{b.language}</Badge>
+                        <p className="kat__bio-text">{b.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : null,
+              },
+              { name: 'external ids', value: ids && <span className="kat__mono">{ids}</span> },
+              { name: 'locked', value: <span className="kat__mono">{lockSummary(person.metadataLocked, person.lockedFields)}</span> },
+              { name: 'read from tmdb', value: person.tmdbFetchedAt ? fmtTime(person.tmdbFetchedAt) : null },
+              { name: 'modified', value: person.modifiedAt ? fmtTime(person.modifiedAt) : null },
+            ]}
+          />
         )}
       </div>
     </div>

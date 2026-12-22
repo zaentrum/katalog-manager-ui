@@ -148,19 +148,15 @@
 .kat__facet {
   margin-top: var(--s-4);
 }
-.kat__kv {
-  display: grid;
-  grid-template-columns: 10rem 1fr;
-  gap: var(--s-2) var(--s-4);
-  font-size: 0.8125rem;
+/* a delete dialog's box with what it takes under its words */
+.kat__tick.nc-checkbox {
+  display: flex;
+  align-items: flex-start;
 }
-.kat__kv dt {
+.kat__tick-path {
+  display: block;
   color: var(--fg-dim);
-}
-.kat__kv dd {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  font-size: 0.6875rem;
 }
 .kat__form {
   display: flex;
@@ -287,19 +283,9 @@
   margin-bottom: var(--s-4);
 }
 
-/* api-keys panel (settings tab), and the rules a worker reported */
-.kat__panel {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: var(--s-3) var(--s-4);
+/* the api keys' card (settings), a row for each key */
+.kat__keys {
   margin-bottom: var(--s-4);
-}
-.kat__panelhead {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  flex-wrap: wrap;
-  margin-bottom: var(--s-3);
 }
 .kat__keyrow {
   display: grid;
@@ -307,6 +293,8 @@
   gap: var(--s-2) var(--s-4);
   align-items: center;
   padding: var(--s-2) 0;
+}
+.kat__keyrow + .kat__keyrow {
   border-top: 1px solid var(--border);
 }
 .kat__keymeta {
@@ -398,28 +386,6 @@
   display: flex;
   align-items: baseline;
   gap: var(--s-2);
-}
-.kat__tree-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  width: auto;
-  padding: var(--s-3) var(--s-1);
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  font-size: 0.875rem;
-  text-align: left;
-  cursor: pointer;
-}
-.kat__tree-toggle:hover,
-.kat__tree-toggle:focus-visible {
-  background: var(--surface);
-}
-.kat__tree-toggle:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
 }
 .kat__tree-episodes {
   padding: 0 0 var(--s-3) var(--s-5);
@@ -553,27 +519,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.kat__rulebtn {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--cloud-blue);
-  font: inherit;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.kat__rulebtn:hover {
-  text-decoration: underline;
-}
-.kat__rulebtn[aria-pressed='true'] {
-  color: var(--fg);
-  text-decoration: underline 2px var(--cloud-blue);
-  text-underline-offset: var(--s-1);
-}
-.kat__rulebtn:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+/* a rule's tag is data ("not HEVC"): not re-cased as a button's label is */
+.nc-btn.kat__rulebtn {
+  text-transform: none;
 }
 .kat__summary-note {
   margin: 0;
@@ -835,9 +783,6 @@
 /* the confirm: its sentence, then the facts */
 .kat__confirm-body {
   margin: 0;
-}
-.kat__kv.kat__confirm-facts {
-  grid-template-columns: max-content minmax(0, 1fr);
 }
 
 /* needs attention: its two parts, each under its heading with its count */

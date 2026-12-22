@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ActionMenu, DataTable, Facts, Button, Text, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
+import { ActionMenu, Card, DataTable, Facts, Button, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { SETTINGS_POPIN } from './tables';
 import { Plus, Pencil, Trash2, KeyRound, Eraser, RefreshCw } from 'lucide-react';
@@ -277,11 +277,7 @@ function ApiKeysPanel({
   onPick: (key: string, action: SettingAction) => void;
 }) {
   return (
-    <div className="kat__panel">
-      <div className="kat__panelhead">
-        <KeyRound size={15} />
-        <Text variant="ui">api keys</Text>
-      </div>
+    <Card header="api keys" className="kat__keys">
       {API_KEYS.map((k) => {
         const stored = settingFor(settings, k.key);
         const fact = keyFact(stored, fmtTime(stored?.updatedAt));
@@ -308,7 +304,7 @@ function ApiKeysPanel({
           </div>
         );
       })}
-    </div>
+    </Card>
   );
 }
 

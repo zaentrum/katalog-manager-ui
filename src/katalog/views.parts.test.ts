@@ -115,6 +115,19 @@ test('K.C1: processing’s step is a filter of its filter bar, and “retry all 
   await c.close();
 });
 
+test('K.C1: a person’s overview and a box of the delete dialog are the design system’s facts and checkbox', async () => {
+  const p = await openConsole('/katalog/person/p1', server.answer);
+  await p.until(() => p.find('[aria-label="overview"].nc-facts'), 'the facts');
+  const names = p.all('[aria-label="overview"] .nc-facts__name').map((n) => p.text(n));
+  assert.ok(names.includes('born') && names.includes('biography'), names.join());
+  await p.close();
+  const c = await openConsole('/katalog/item/m001', server.answer);
+  await c.click(await c.until(() => c.button('delete'), 'the delete button'));
+  await c.until(() => c.dialog() && c.all('.nc-checkbox--labelled', c.dialog()!).length === 2, 'the two boxes');
+  assert.equal(c.find('label label', c.dialog()!), null, 'no label in a label');
+  await c.close();
+});
+
 test('K.C1: a series with no episodes yet is an empty state', async () => {
   const c = await openConsole('/katalog/item/s4?tab=episodes', server.answer);
   await c.until(() => emptyStates(c).length > 0, 'the empty state');
