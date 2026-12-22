@@ -848,27 +848,30 @@ export function RulesView() {
         )}
 
         {rows.length === 0 ? (
-          // not while the titles of a filter changed are on their way
-          empty &&
-          loading !== 'first' && (
-            <EmptyState
-              illustration={EMPTY_PICTURE[empty.kind]}
-              headingLevel={3}
-              title={empty.title}
-              description={empty.text ?? undefined}
-              actions={
-                empty.kind === 'nomatch' ? (
-                  <Button variant="ghost" size="sm" onClick={clearFilters}>
-                    clear filters
-                  </Button>
-                ) : empty.kind === 'unknown' ? (
-                  <Button size="sm" variant="primary" leading={<RefreshCw size={14} />} loading={checking} onClick={() => void checkAgain()}>
-                    check the titles
-                  </Button>
-                ) : undefined
-              }
-            />
-          )
+          // the titles' place with no title in it: the skip link leads here
+          // too, and stays, with the focus, when a read empties the list
+          <div id={ever ? TITLES_ID : undefined} role="group" aria-label="titles">
+            {/* not while the titles of a filter changed are on their way */}
+            {empty && loading !== 'first' && (
+              <EmptyState
+                illustration={EMPTY_PICTURE[empty.kind]}
+                headingLevel={3}
+                title={empty.title}
+                description={empty.text ?? undefined}
+                actions={
+                  empty.kind === 'nomatch' ? (
+                    <Button variant="ghost" size="sm" onClick={clearFilters}>
+                      clear filters
+                    </Button>
+                  ) : empty.kind === 'unknown' ? (
+                    <Button size="sm" variant="primary" leading={<RefreshCw size={14} />} loading={checking} onClick={() => void checkAgain()}>
+                      check the titles
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
+          </div>
         ) : (
           <>
             <SelectionToolbar
