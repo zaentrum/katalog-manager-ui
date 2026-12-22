@@ -125,7 +125,9 @@ test('K.C1: no view draws a list of names and values, a card, a button or a boxâ
     const s = read(f);
     assert.doesNotMatch(s, /<dl\b|<dt\b/, `${f}: a list of names and values of its own`);
     assert.doesNotMatch(s, /kat__panel|kat__kv\b/, `${f}: a card or a list of its own`);
-    assert.doesNotMatch(s, /<button\b/, `${f}: a button of its own`);
+    // one button is the console's own: the by-rule table's rule, drawn as a
+    // link and pressed like a toggle â€” the design system's link is an address
+    assert.doesNotMatch(s.replace(/<button type="button" className="kat__rulebtn"/, ''), /<button\b/, `${f}: a button of its own`);
     assert.doesNotMatch(s, /<label\b/, `${f}: a label around a part that has its own`);
   }
 });

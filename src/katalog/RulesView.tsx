@@ -1058,16 +1058,13 @@ function SummaryTable({
       id: 'rule',
       header: 'rule',
       importance: 'high',
-      // pressed, the titles are narrowed to this rule: the button's own
-      // surface says so
-      cell: (s) => {
-        const on = isOnlyRule(rules, s.rule);
-        return (
-          <Button size="sm" variant={on ? 'default' : 'ghost'} className="kat__rulebtn" aria-pressed={on} onClick={() => onPick(s.rule)}>
-            {ruleTag(s.rule)}
-          </Button>
-        );
-      },
+      // drawn as a link and pressed like a toggle: the design system's link is
+      // an address, so this one button is the console's own
+      cell: (s) => (
+        <button type="button" className="kat__rulebtn" aria-pressed={isOnlyRule(rules, s.rule)} onClick={() => onPick(s.rule)}>
+          {ruleTag(s.rule)}
+        </button>
+      ),
     },
     { id: 'titles', header: 'titles', align: 'right', importance: 'high', cell: (s) => <NumberCell value={s.titles} /> },
     { id: 'packageBytes', header: 'now', align: 'right', importance: 'medium', cell: (s) => <span className="kat__num">{sizeText(s.packageBytes)}</span> },

@@ -519,9 +519,27 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* a rule's tag is data ("not HEVC"): not re-cased as a button's label is */
-.nc-btn.kat__rulebtn {
-  text-transform: none;
+.kat__rulebtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cloud-blue);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kat__rulebtn:hover {
+  text-decoration: underline;
+}
+.kat__rulebtn[aria-pressed='true'] {
+  color: var(--fg);
+  text-decoration: underline 2px var(--cloud-blue);
+  text-underline-offset: var(--s-1);
+}
+.kat__rulebtn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .kat__summary-note {
   margin: 0;
