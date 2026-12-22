@@ -136,7 +136,7 @@ test('a sign-in is refused on plain http at no home address, and nowhere else', 
   assert.equal(signInRefused({ protocol: 'https:', hostname: 'media.example.org' }), false);
 });
 
-test("the page that refuses says the chapter's words", () => {
+test("N.C5 the page that refuses says the chapter's words", () => {
   assert.deepEqual(CANT_SIGN_IN, { title: "can't sign in here", reason: 'no https at this address' });
   const page = readFileSync(join(SRC, 'CantSignIn.tsx'), 'utf8');
   // The design system's empty state of its error kind, at its large size.
@@ -144,7 +144,7 @@ test("the page that refuses says the chapter's words", () => {
   assert.doesNotMatch(page, /<button|<Button|<a |actions=/);
 });
 
-test('the start-up gives SHA-256 first, and refuses before it asks the server or mounts the sign-in', () => {
+test('N.C5 the start-up gives SHA-256 first, and refuses before it asks the server or mounts the sign-in', () => {
   const main = readFileSync(join(SRC, 'main.tsx'), 'utf8');
   const at = (line: RegExp) => {
     const found = main.search(line);
