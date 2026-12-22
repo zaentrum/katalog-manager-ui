@@ -456,21 +456,27 @@ const GENRES = ['Drama', 'Mystery'];
 const librariesOf = (scenario) => (scenario === 'nolibraries' || scenario === 'empty' ? [] : LIBRARIES);
 const libraryName = (id) => LIBRARIES.find((l) => l.id === id)?.name ?? null;
 
-// a Map: the name comes from the request, and finds only what is in here
-const TITLE_ORDERS = new Map([
-  ['ADDED', (r) => r.createdAt],
-  ['TITLE', (r) => r.title.toLowerCase()],
-  ['YEAR', (r) => r.year],
-  ['ORIGINAL_SIZE', (r) => r.originalBytes],
-  ['PACKAGE_SIZE', (r) => r.packageBytes],
-]);
+// what a row is ordered by: a switch, as the name comes from the request
+function orderValue(sort, r) {
+  switch (sort) {
+    case 'TITLE':
+      return r.title.toLowerCase();
+    case 'YEAR':
+      return r.year;
+    case 'ORIGINAL_SIZE':
+      return r.originalBytes;
+    case 'PACKAGE_SIZE':
+      return r.packageBytes;
+    default:
+      return r.createdAt;
+  }
+}
 // a title without the value comes last either way
 function ordered(rows, sort, descending) {
-  const key = TITLE_ORDERS.get(sort) ?? TITLE_ORDERS.get('ADDED');
   const dir = descending ?? sort !== 'TITLE' ? -1 : 1;
   return [...rows].sort((a, b) => {
-    const x = key(a);
-    const y = key(b);
+    const x = orderValue(sort, a);
+    const y = orderValue(sort, b);
     const c = x == null || y == null ? (x == null) - (y == null) : dir * (typeof x === 'string' ? x.localeCompare(y) : x - y);
     return c || a.id.localeCompare(b.id);
   });
