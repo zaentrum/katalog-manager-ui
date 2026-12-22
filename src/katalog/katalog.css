@@ -153,6 +153,11 @@
   display: flex;
   align-items: flex-start;
 }
+/* a box's paths, under its label's words: past the box (1rem) and its gap
+   (--s-2) */
+.kat__tick-paths {
+  padding-left: var(--s-5);
+}
 .kat__tick-path {
   display: block;
   color: var(--fg-dim);

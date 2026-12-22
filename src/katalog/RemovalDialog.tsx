@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode, type Ref } from 'react';
 import { Banner, Button, Checkbox, Facts, Spinner, Status, Text } from '@nalet/design-system';
 import { RefreshCw } from 'lucide-react';
 import { useGql } from '../lib/gql';
@@ -87,6 +87,7 @@ interface BodyProps {
 export function RemovalBody({ type, preview, asked, before, busy, paths, onTick, onRetry }: BodyProps) {
   const p = preview.state === 'ready' ? preview.preview : null;
   const only = p ? onlyCopyStatus(type, p) : null;
+  const pathsId = useId();
   const details = (facts: { name: string; value: string }[], what: string): ReactNode => <Facts items={facts} aria-label={`${what}, details`} />;
   return (
     <>
@@ -128,22 +129,28 @@ export function RemovalBody({ type, preview, asked, before, busy, paths, onTick,
         </Banner>
       )}
       {preview.state !== 'loading' && <Facts items={shown(removalFacts(type, p, asked, before))} aria-label={W.whatGoes} />}
-      <Checkbox
-        className="kat__tick"
-        checked={asked.files}
-        disabled={busy || !p}
-        onChange={(e) => onTick('files', e.target.checked)}
-        label={
-          <>
-            <Text variant="ui">{W.deleteFiles}</Text>
+      {/* the paths stand under the box, not in its label: a press or a drag on
+          a path ticks nothing, the path can be selected and copied, and it
+          stays readable where the box is off */}
+      <div>
+        <Checkbox
+          className="kat__tick"
+          checked={asked.files}
+          disabled={busy || !p}
+          onChange={(e) => onTick('files', e.target.checked)}
+          aria-describedby={paths.length > 0 ? pathsId : undefined}
+          label={<Text variant="ui">{W.deleteFiles}</Text>}
+        />
+        {paths.length > 0 && (
+          <div id={pathsId} className="kat__tick-paths">
             {paths.map((path) => (
               <span key={path} className="kat__mono kat__break kat__tick-path">
                 {path}
               </span>
             ))}
-          </>
-        }
-      />
+          </div>
+        )}
+      </div>
       <Checkbox
         className="kat__tick"
         checked={asked.packages}

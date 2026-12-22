@@ -98,6 +98,19 @@ test('K.C1: what deletes is on a danger button, with files ticked or not', async
   await c.close();
 });
 
+test('K.C1: a press on a file’s path ticks nothing: the path stands beside its box, not in the label', async () => {
+  const c = await open('m001');
+  const path = c.find('.kat__tick-path', c.dialog()!)!;
+  assert.match(c.text(path), /original\.mkv$/);
+  await c.click(path);
+  assert.deepEqual(boxes(c).map((b) => b.checked), [false, false], 'a press on the path');
+  // in the checkbox it cannot be selected either, and it is dimmed with the box
+  assert.ok(!path.closest('label, .nc-checkbox'), 'the path is no part of the checkbox');
+  const described = boxes(c)[FILES].getAttribute('aria-describedby');
+  assert.ok(described && c.text(path.parentElement) === c.text(c.find(`[id="${described}"]`, c.dialog()!)), 'the box is described by its paths');
+  await c.close();
+});
+
 test('the delete sends the number of episodes shown; all gone, the list says so', async () => {
   const c = await open('s1');
   await c.click(sender(c));
