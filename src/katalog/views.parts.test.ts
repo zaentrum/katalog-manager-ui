@@ -23,7 +23,7 @@ test('K.C1: activity with nothing in it is the design system’s empty state, on
   const c = await openConsole('/katalog-manage/activity', empty.answer);
   await c.until(() => emptyStates(c).length > 0, 'the empty state');
   assert.deepEqual(emptyStates(c), ['no activity yet']);
-  assert.equal(c.find('.nc-illu__description'), null);
+  assert.ok(!c.find('.nc-illu__description'), 'no instruction under the term');
   await c.close();
 });
 
@@ -71,7 +71,7 @@ test('a retry that fails is an error banner over the steps, and Esc closes the m
   await c.click(menu());
   await c.press('Escape');
   assert.deepEqual(menuItems(c), []);
-  assert.equal(document.activeElement, menu(), 'the focus is back on the menu’s button');
+  assert.ok(document.activeElement === menu(), 'the focus is back on the menu’s button');
   assert.equal(c.requests(/^mutation/).length, 0);
   await c.click(menu());
   await c.click(c.button('retry'));
@@ -124,7 +124,8 @@ test('K.C1: a person’s overview and a box of the delete dialog are the design 
   const c = await openConsole('/katalog/item/m001', server.answer);
   await c.click(await c.until(() => c.button('delete'), 'the delete button'));
   await c.until(() => c.dialog() && c.all('.nc-checkbox--labelled', c.dialog()!).length === 2, 'the two boxes');
-  assert.equal(c.find('label label', c.dialog()!), null, 'no label in a label');
+  // never an element to assert.equal: its failure would print the whole DOM
+  assert.ok(!c.find('label label', c.dialog()!), 'no label in a label');
   await c.close();
 });
 
