@@ -496,6 +496,7 @@ export function RulesView() {
   // a dialog's send, the one mechanism: the answer is the dialog's while it is
   // open, the page's once it has been left
   function sendQueue(p: Processing) {
+    acted();
     void dialog.send(
       couldnt('queue', p.scope.titles === 1 ? 'the title' : 'the titles'),
       async () => {
@@ -542,11 +543,28 @@ export function RulesView() {
     }
   }
 
+  // the person's own changes of the filter and sends: what the reads dropped
+  // is said no longer once nothing is ticked
+  function acted() {
+    dispatch({ type: 'acted' });
+  }
+  function filterKind(v: ComplianceKind | '') {
+    acted();
+    setKind(v);
+  }
+  function filterRules(v: ComplianceRule[]) {
+    acted();
+    setRules(v);
+  }
+  function filterSearch(v: string) {
+    acted();
+    setTyped(v);
+  }
   // the filter bar's clear all, which then gives the focus to the search
   function clearAll() {
-    setKind(CLEARED_FILTER.kind);
-    setRules(CLEARED_FILTER.rules);
-    setTyped(CLEARED_FILTER.search);
+    filterKind(CLEARED_FILTER.kind);
+    filterRules(CLEARED_FILTER.rules);
+    filterSearch(CLEARED_FILTER.search);
   }
   // clear filters of the empty state no match, which goes with the
   // filters: the search takes the focus first
@@ -782,7 +800,7 @@ export function RulesView() {
               summary={summary}
               rules={rules}
               describedBy={note.length > 0 ? 'rules-summary-note' : undefined}
-              onPick={(rule) => setRules(pickRule(rules, rule))}
+              onPick={(rule) => filterRules(pickRule(rules, rule))}
             />
           </ScrollEdges>
           {/* the titles its packages now and after leave out */}
@@ -812,15 +830,15 @@ export function RulesView() {
           <FilterBar
             ref={filters}
             className="kat__filterbar"
-            search={{ value: typed, onChange: setTyped, placeholder: 'search titles', label: 'search' }}
+            search={{ value: typed, onChange: filterSearch, placeholder: 'search titles', label: 'search' }}
             filters={[
-              { type: 'select', id: 'kind', label: 'kind', value: kind, onChange: (v) => setKind(v as ComplianceKind | ''), options: KIND_OPTIONS },
+              { type: 'select', id: 'kind', label: 'kind', value: kind, onChange: (v) => filterKind(v as ComplianceKind | ''), options: KIND_OPTIONS },
               {
                 type: 'multiselect',
                 id: 'rules',
                 label: 'rules',
                 value: rules,
-                onChange: (v) => setRules(inRuleOrder(v as ComplianceRule[])),
+                onChange: (v) => filterRules(inRuleOrder(v as ComplianceRule[])),
                 options: checked.map((rule) => ({ value: rule, label: ruleTag(rule) })),
               },
             ]}

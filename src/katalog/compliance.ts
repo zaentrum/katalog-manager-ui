@@ -624,7 +624,8 @@ export function queueFacts(q: ComplianceQueueCounts): { name: string; count: str
  *  the rows not loaded too. */
 export type Selection =
   // left: the ticked rows the reads dropped since the person last changed the
-  // selection, because the list no longer holds them; absent for none
+  // selection, because the list no longer holds them; absent for none. With
+  // nothing ticked any more, also until the next filter or send (acted)
   | { mode: 'rows'; rows: readonly ComplianceRow[]; left?: number }
   | { mode: 'matching'; key: string };
 
@@ -639,6 +640,8 @@ export type SelectionAction =
   | { type: 'clear' }
   | { type: 'filter'; key: string }
   | { type: 'loaded'; rows: readonly ComplianceRow[]; filter?: ComplianceFilter; complete?: boolean }
+  // the person changed the filter, or sent titles to be processed again
+  | { type: 'acted' }
   | { type: 'table'; next: ReadonlySet<string>; loaded: readonly ComplianceRow[] };
 
 // a row that can be ticked: one the queue doesn't hold, that processing
@@ -660,6 +663,8 @@ const pickable = canProcess;
  *    is gone: it drops out too, and is counted in `left`. It is not ticked
  *    again if it comes back. A row a filter hides, or any row while more
  *    rows are still to load, stays;
+ *  - a change of the filter or a send by the person (acted): with nothing
+ *    ticked, `left` goes;
  *  - the data table's new selection of the rows shown (next): every change
  *    it asks for, as selectionActions reads it.
  *  A row unticked while every match is ticked leaves the other rows shown. */
@@ -685,6 +690,8 @@ export function select(s: Selection, a: SelectionAction): Selection {
       return NO_SELECTION;
     case 'filter':
       return s.mode === 'matching' && s.key !== a.key ? NO_SELECTION : s;
+    case 'acted':
+      return s.mode === 'rows' && s.left && s.rows.length === 0 ? NO_SELECTION : s;
     case 'loaded': {
       if (s.mode === 'matching') return s;
       const now = new Map(a.rows.map((r) => [r.itemId, r]));
