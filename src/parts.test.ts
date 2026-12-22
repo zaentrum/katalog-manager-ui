@@ -120,12 +120,20 @@ test('needs attention is built on the console’s state helpers', () => {
   assert.equal((s.match(/onRetry=\{rules\.reload\}/g) ?? []).length, 2);
 });
 
-test('every retry button has its own name', () => {
+test('K.C1: an action on one row is in the row’s menu, not a button of its own', () => {
   for (const f of views) {
     for (const part of read(f).split('<Button').slice(1)) {
       const head = part.slice(0, part.indexOf('</Button>'));
-      if (/>\s*[Rr]etry\s*$/.test(head)) assert.match(head, /aria-label=/, `${f}: a retry button without its own name`);
+      assert.doesNotMatch(head, />\s*(retry|process again|set language)\s*$/, `${f}: a row’s action as a button`);
     }
+  }
+});
+
+test('K.C1: every row’s menu names its row', () => {
+  for (const f of ['FailedSteps.tsx', 'RulesView.tsx', 'SettingsView.tsx', 'StepTimeline.tsx', 'TrackLanguages.tsx']) {
+    const menus = read(f).match(/<ActionMenu\b[\s\S]*?\/>/g) ?? [];
+    assert.ok(menus.length > 0, `${f}: no menu`);
+    for (const m of menus) assert.match(m, /label=\{(actionsFor\(|rowControlNames\(r\)\.menu\})/, f);
   }
 });
 

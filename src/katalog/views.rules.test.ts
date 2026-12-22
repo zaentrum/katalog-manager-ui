@@ -107,7 +107,8 @@ test('left the list, with nothing ticked, goes with a rule picked in the summary
 test('left the list, with nothing ticked, goes with a title sent to be processed again', async () => {
   const { c } = await oneLeft();
   // the first title the queue would take
-  await c.click(c.all('.kat__scrollbox button[aria-label^="process again"]').find((b) => !(b as HTMLButtonElement).disabled));
+  await c.click(c.all('.kat__scrollbox button[aria-label^="actions for "]').find((b) => !(b as HTMLButtonElement).disabled));
+  await c.click(await c.until(() => c.button('process again'), 'the row’s menu'));
   assert.match(toolbar(c), /left the list/, 'the dialog opened sends nothing yet');
   await c.click(c.button('process 1 title again', c.dialog()!));
   await c.until(() => !c.dialog(), 'the send');

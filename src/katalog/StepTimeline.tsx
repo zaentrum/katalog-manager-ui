@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banner, Button, Facts, Status } from '@nalet/design-system';
+import { ActionMenu, Banner, Facts, Status } from '@nalet/design-system';
 import type { Fact } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
@@ -8,8 +8,8 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { fmtTime, statusState } from './status';
 import { useOutcome } from './useOutcome';
 import { Loading, Nothing, ReadFailed } from './States';
-import { RETRIES_UNAVAILABLE, EMPTY, couldnt, retryAnswer } from './words';
-import { retryStepLabel, retryTerm } from './attention';
+import { RETRIES_UNAVAILABLE, EMPTY, actionsFor, couldnt, retryAnswer } from './words';
+import { retryTerm } from './attention';
 import { canRetry, inPipelineOrder, stepFacts, stepLabel, stepStatusText, type StepRun } from './processing';
 
 // The item's steps with what katalog-manager keeps of their retries. Asked
@@ -113,17 +113,13 @@ export function StepTimeline({ itemId }: { itemId: string }) {
                 </div>
                 <Status state={state} text={stepStatusText(s.status)} />
                 {canRetry(s) && (
-                  <Button
-                    variant="ghost"
+                  <ActionMenu
                     size="sm"
-                    aria-label={retryStepLabel(s.step)}
-                    leading={<RotateCcw size={13} />}
+                    label={actionsFor(stepLabel(s.step))}
                     disabled={policy ? !policy.available : false}
                     loading={busy === s.step}
-                    onClick={() => void retry(s.step)}
-                  >
-                    retry
-                  </Button>
+                    items={[{ id: 'retry', label: 'retry', icon: <RotateCcw size={13} />, onSelect: () => void retry(s.step) }]}
+                  />
                 )}
               </li>
             );

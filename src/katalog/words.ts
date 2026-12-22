@@ -42,6 +42,12 @@ export const EMPTY = {
   settings: 'no settings',
 } as const;
 
+// The name of a row's action menu, for a screen reader: "actions for
+// Transcode".
+export function actionsFor(name: string): string {
+  return `actions for ${name}`;
+}
+
 // The rules table's words for a row a keyboard or screen-reader user meets:
 // the status term a title that can't be processed again carries in its names
 // (its checkbox is off), and the link past the filters to the table. The

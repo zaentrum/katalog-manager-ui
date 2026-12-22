@@ -59,8 +59,8 @@ test('the side navigation’s count comes from attentionNav (its screen reader l
   assert.equal((processing.match(/rereadCounts\(\);/g) ?? []).length, 3);
 });
 
-test('needs attention: a retry is named after its row, the rules are a table, a failed read says so', () => {
-  assert.match(read('src/katalog/FailedSteps.tsx'), /aria-label=\{retryLabel\(r\)\}/);
+test('needs attention: a row’s menu is named after its row, the rules are a table, a failed read says so', () => {
+  assert.match(read('src/katalog/FailedSteps.tsx'), /label=\{actionsFor\(failedRowName\(r\)\)\}/);
   assert.match(attention, /<FailedStepsTable/);
   assert.match(attention, /columns=\{ruleCols\} rows=\{rows\}/);
   // every rule of the check is a row, a zero too: nothing is taken out between the function and the table

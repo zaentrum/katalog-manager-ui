@@ -4,7 +4,7 @@
 // they are.
 import { episodeLabel } from './people.ts';
 import { failedTitle } from './processing.ts';
-import { CHECK_RUNNING, FAILURE_FACTS, NOT_JUDGED, REASONS, ROW_WORDS, couldnt } from './words.ts';
+import { CHECK_RUNNING, FAILURE_FACTS, NOT_JUDGED, REASONS, ROW_WORDS, actionsFor, couldnt } from './words.ts';
 import { fmtCount } from './numbers.ts';
 import { fmtTime, statusState, type State } from './status.ts';
 import { notCheckedHere, reasonOf } from './outcome.ts';
@@ -525,20 +525,17 @@ export function canProcess(r: Pick<ComplianceRow, 'queue' | 'reworkBlocked' | 'o
   return !inQueue(r.queue) && !isBlocked(r);
 }
 
-/** The names of a row's checkbox and of its button: what each does, and,
- *  for a title processing again can't help, that it is "blocked", once in
- *  each name (the row's name is the checkbox's and the details button's). The reason is the first line of
- *  the row's details, not in the name. row is the row's name the data
- *  table puts into its checkbox's, "select {row}". */
+/** The names of a row's checkbox and of its action menu: the title and, for
+ *  a title processing again can't help, that it is "blocked", once in each
+ *  name (the row's name is the checkbox's and the details button's). The
+ *  reason is the first line of the row's details, not in the name. row is the
+ *  row's name the data table puts into its checkbox's, "select {row}". */
 export function rowControlNames(
   r: Pick<ComplianceRow, 'title' | 'year' | 'kind' | 'seriesTitle' | 'season' | 'episode' | 'reworkBlocked' | 'outcome'>,
-): { row: string; process: string } {
+): { row: string; menu: string } {
   const title = rowTitle(r);
-  const blocked = isBlocked(r);
-  return {
-    row: blocked ? `${title}, ${ROW_WORDS.blocked}` : title,
-    process: blocked ? `process again: ${title}, ${ROW_WORDS.blocked}` : `process again: ${title}`,
-  };
+  const row = isBlocked(r) ? `${title}, ${ROW_WORDS.blocked}` : title;
+  return { row, menu: actionsFor(row) };
 }
 
 /** A row's status: the design system's Status as the table draws it (its

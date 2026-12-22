@@ -1,11 +1,11 @@
-import { Button, DataTable, Facts, Status } from '@nalet/design-system';
+import { ActionMenu, DataTable, Facts, Status } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { Time } from './Time';
-import { retryLabel, retryTerm } from './attention';
+import { failedRowName, retryTerm } from './attention';
 import { FAILED_POPIN, attemptsText, catalogItemHref, failedName, stepLabel } from './processing';
-import { EMPTY } from './words';
+import { EMPTY, actionsFor } from './words';
 import { Nothing } from './States';
 
 export interface FailedStep {
@@ -83,18 +83,15 @@ export function FailedStepsTable({
       header: '',
       align: 'right',
       importance: 'high',
+      // the row's actions in its menu, the design system's action menu
       cell: (r) => (
-        <Button
-          variant="ghost"
+        <ActionMenu
           size="sm"
-          aria-label={retryLabel(r)}
-          leading={<RotateCcw size={13} />}
+          label={actionsFor(failedRowName(r))}
           disabled={!canRetry}
           loading={busyKey === `${r.itemId}/${r.step}`}
-          onClick={() => onRetry(r)}
-        >
-          retry
-        </Button>
+          items={[{ id: 'retry', label: 'retry', icon: <RotateCcw size={13} />, onSelect: () => onRetry(r) }]}
+        />
       ),
     },
   ];

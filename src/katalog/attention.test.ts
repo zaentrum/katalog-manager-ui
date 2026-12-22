@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FAILED_SHOWN, RETRY_TERMS, countsOf, handedRules, latestFailed, checkFinished, nothingToFix, retryLabel, retryStepLabel, retryTerm, ruleRows, rulesHandOver } from './attention.ts';
+import { FAILED_SHOWN, RETRY_TERMS, countsOf, handedRules, latestFailed, checkFinished, nothingToFix, failedRowName, retryTerm, ruleRows, rulesHandOver } from './attention.ts';
 import type { ComplianceSummary } from './compliance.ts';
 
 test('the counts of needs attention, each part apart; a part not answered couldn’t be read', () => {
@@ -33,15 +33,15 @@ test('a rule pressed in needs attention opens rules with that rule’s filter se
   assert.equal(handedRules({ rules: [1] }), null);
 });
 
-test('a retry button is named after the step and the title it retries, the visible word first', () => {
-  assert.equal(retryLabel({ step: 'transcode', itemTitle: 'Dunmarch' }), 'retry transcode, Dunmarch');
-  assert.match(retryLabel({ step: 'transcode', itemTitle: 'Pilot', seriesTitle: 'Dunmarch', seasonNumber: 1, episodeNumber: 2 }), /^retry transcode, Dunmarch, S01E02, Pilot$/);
+test('a failed step’s row is named after its step and its title', () => {
+  assert.equal(failedRowName({ step: 'transcode', itemTitle: 'Dunmarch' }), 'transcode, Dunmarch');
+  assert.match(failedRowName({ step: 'transcode', itemTitle: 'Pilot', seriesTitle: 'Dunmarch', seasonNumber: 1, episodeNumber: 2 }), /^transcode, Dunmarch, S01E02, Pilot$/);
   // two movies of one title
-  assert.equal(retryLabel({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2004 }), 'retry transcode, A, 2004');
-  assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2004 }), retryLabel({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2019 }));
+  assert.equal(failedRowName({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2004 }), 'transcode, A, 2004');
+  assert.notEqual(failedRowName({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2004 }), failedRowName({ step: 'transcode', itemTitle: 'A', itemType: 'movie', year: 2019 }));
   // two rows never share a name
-  assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A' }), retryLabel({ step: 'package', itemTitle: 'A' }));
-  assert.notEqual(retryLabel({ step: 'transcode', itemTitle: 'A' }), retryLabel({ step: 'transcode', itemTitle: 'B' }));
+  assert.notEqual(failedRowName({ step: 'transcode', itemTitle: 'A' }), failedRowName({ step: 'package', itemTitle: 'A' }));
+  assert.notEqual(failedRowName({ step: 'transcode', itemTitle: 'A' }), failedRowName({ step: 'transcode', itemTitle: 'B' }));
 });
 
 test('the automatic retry is one term of a fixed list; the next try is a date in a column of its own', () => {
@@ -66,11 +66,6 @@ test('the rules’ table: every rule the check holds the titles against, in the 
     { rule: 'NO_SURROUND', name: 'no surround', titles: 0 },
   ]);
   assert.deepEqual(ruleRows([]), []);
-});
-
-test('a retry button on a title’s own page is named by its step', () => {
-  assert.equal(retryStepLabel('transcode'), 'retry transcode');
-  assert.notEqual(retryStepLabel('transcode'), retryStepLabel('package'));
 });
 
 test('a check has finished once a time seen before gives way to another', () => {

@@ -42,12 +42,15 @@ const KINDS: Kind[] = [
   // its button is off until what goes is read
   { dialog: 'delete a title', path: item, open: (c) => press(c, 'delete'), fill: async (c) => void (await c.until(() => c.button(/^delete/, c.dialog()!)?.matches(':not([disabled])'), 'what goes')), send: /^delete/, said: /couldn’t delete the title/ },
   { dialog: 're-encode', path: item, open: (c) => press(c, 're-encode'), send: /^re-encode/, said: /couldn’t re-encode the title/ },
-  { dialog: 'a track’s language', path: `${item}?tab=tracks`, open: async (c) => c.click((await c.until(() => c.button('set language')))), send: 'save', said: /couldn’t set the language of/ },
+  { dialog: 'a track’s language', path: `${item}?tab=tracks`, open: (c) => fromMenu(c, /^actions for audio/, 'set language'), send: 'save', said: /couldn’t set the language of/ },
   { dialog: 'retry all failed', path: '/katalog-manage/processing', open: (c) => press(c, /retry all failed/), send: /^retry \d/, said: /couldn’t retry the failed steps/ },
   {
     dialog: 'process again',
     path: '/katalog-manage/rules',
-    open: async (c) => c.click(await c.until(() => c.all('button[aria-label^="process again: "]').find((b) => !(b as HTMLButtonElement).disabled))),
+    open: async (c) => {
+      await c.click(await c.until(() => c.all('.kat__scrollbox button[aria-label^="actions for "]').find((b) => !(b as HTMLButtonElement).disabled)));
+      await press(c, 'process again');
+    },
     send: /^process/,
     said: /couldn’t /,
   },

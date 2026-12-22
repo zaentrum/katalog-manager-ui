@@ -116,14 +116,14 @@ test('counts that can’t be read after an action: the page shows what the read 
 });
 
 for (const path of ['/katalog-manage/processing', '/katalog-manage/attention']) {
-  const names = (c: Console) => c.all('button[aria-label^="retry "]').map((b) => b.getAttribute('aria-label')).filter((n) => n?.includes('Vellmar Station'));
+  const names = (c: Console) => c.all('button[aria-label^="actions for "]').map((b) => b.getAttribute('aria-label')).filter((n) => n?.includes('Vellmar Station'));
   const cells = (c: Console) => c.all('.kat__namecell').filter((e) => c.text(e).startsWith('Vellmar Station')).map((e) => Array.from(e.children, (part) => c.text(part)));
 
-  test(`${path}: two movies of one title are told apart by their year, in the row and in the retry button’s name`, async () => {
+  test(`${path}: two movies of one title are told apart by their year, in the row and in its menu’s name`, async () => {
     const c = await openConsole(path, server.answer);
     await c.until(() => names(c).length === 2);
     assert.deepEqual(cells(c), [['Vellmar Station', '2004'], ['Vellmar Station', '2019']]);
-    assert.deepEqual(names(c), ['retry transcode, Vellmar Station, 2004', 'retry transcode, Vellmar Station, 2019']);
+    assert.deepEqual(names(c), ['actions for transcode, Vellmar Station, 2004', 'actions for transcode, Vellmar Station, 2019']);
     await c.close();
   });
 
@@ -131,7 +131,7 @@ for (const path of ['/katalog-manage/processing', '/katalog-manage/attention']) 
     const c = await openConsole(path, older.answer);
     await c.until(() => names(c).length === 2);
     assert.deepEqual(cells(c), [['Vellmar Station'], ['Vellmar Station']]);
-    assert.deepEqual(names(c), ['retry transcode, Vellmar Station', 'retry transcode, Vellmar Station']);
+    assert.deepEqual(names(c), ['actions for transcode, Vellmar Station', 'actions for transcode, Vellmar Station']);
     assert.doesNotMatch(c.text(), /couldn’t load the (failed )?steps/);
     await c.close();
   });

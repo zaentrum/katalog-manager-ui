@@ -7,7 +7,7 @@ import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { fmtTime } from './status';
 import { askFirst, isSecretKey, keyFact, secretStatus, settingActions, settingFor, type Setting, type SettingAction } from './settings';
-import { EMPTY, TOASTS, couldnt } from './words';
+import { EMPTY, TOASTS, actionsFor, couldnt } from './words';
 import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, Nothing, ReadFailed } from './States';
 
@@ -182,7 +182,7 @@ export function SettingsView() {
       // a row's actions in its menu, the design system's action menu
       cell: (r) => (
         <ActionMenu
-          label={`actions for ${r.key}`}
+          label={actionsFor(r.key)}
           size="sm"
           items={settingActions(r).map((a) => ({ id: a.id, label: a.label, icon: ICONS[a.id], danger: a.danger, onSelect: () => pick(r, a.id) }))}
         />
@@ -294,7 +294,7 @@ function ApiKeysPanel({
             <div className="kat__keyedit">
               <SecretStatus setting={stored} />
               <ActionMenu
-                label={`actions for ${k.label}`}
+                label={actionsFor(k.label)}
                 size="sm"
                 items={settingActions({ isSecret: true, isSet: !!stored?.isSet }).map((a) => ({
                   id: a.id,

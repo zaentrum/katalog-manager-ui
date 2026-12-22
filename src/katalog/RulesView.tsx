@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState
 import { useAuth } from 'react-oidc-context';
 import { useLocation } from 'react-router-dom';
 import {
+  ActionMenu,
   Badge,
   Banner,
   Button,
@@ -712,16 +713,21 @@ export function RulesView() {
       const s = rowStatus(r.queue);
       return s ? <Status {...s} /> : null;
     },
+    // the row's actions in its menu, the design system's action menu
     action: (r) => (
-      <Button
-        variant="ghost"
+      <ActionMenu
         size="sm"
+        label={rowControlNames(r).menu}
         disabled={!canProcess(r)}
-        aria-label={rowControlNames(r).process}
-        onClick={() => open({ scope: rowsScope([r]), items: [r.itemId], matching: null, bulk: false })}
-      >
-        process again
-      </Button>
+        items={[
+          {
+            id: 'process',
+            label: 'process again',
+            icon: <FileVideo size={13} />,
+            onSelect: () => open({ scope: rowsScope([r]), items: [r.itemId], matching: null, bulk: false }),
+          },
+        ]}
+      />
     ),
   };
   // estimates: the mark once, in the header

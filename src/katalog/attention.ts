@@ -66,11 +66,11 @@ export function handedRules(state: unknown): string[] | null {
   return Array.isArray(rules) && rules.every((r) => typeof r === 'string') ? rules : null;
 }
 
-// retryLabel is what a retry button is called to a screen reader: the visible
-// word first, then the step and the title it retries, "retry transcode,
-// Dunmarch"; a movie with its year, "retry transcode, Dunmarch, 2019".
-export function retryLabel(f: FailedItem & { step: string }): string {
-  return `retry ${stepLabel(f.step)}, ${failedTitle(f)}`;
+// failedRowName is what a failed step's row is called in the name of its
+// action menu: the step and the title, "transcode, Dunmarch"; a movie with
+// its year, "transcode, Dunmarch, 2019".
+export function failedRowName(f: FailedItem & { step: string }): string {
+  return `${stepLabel(f.step)}, ${failedTitle(f)}`;
 }
 
 // checkFinished is true when a check has run since the view last saw one: a
@@ -78,12 +78,6 @@ export function retryLabel(f: FailedItem & { step: string }): string {
 // The counts of the check's line, and the navigation's count, are read again.
 export function checkFinished(seen: string | null | undefined, now: string | null | undefined): boolean {
   return seen !== undefined && now !== undefined && seen !== now;
-}
-
-// retryStepLabel is a retry button's name where the title is the page's own
-// (a title's steps): "retry Transcode".
-export function retryStepLabel(step: string): string {
-  return `retry ${stepLabel(step)}`;
 }
 
 // What an automatic retry is, in one term of a fixed list: waiting (the next

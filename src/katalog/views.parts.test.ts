@@ -3,7 +3,8 @@ import { after, before, test } from 'node:test';
 import { openConsole, standIn, type Console } from '../../test/dom.ts';
 
 // K.C1: the views' parts as they are drawn, against the harness's stand-in:
-// what holds nothing yet is the design system's empty state.
+// what holds nothing yet is the design system's empty state; an action on one
+// row is in the row's menu.
 
 let server: Awaited<ReturnType<typeof standIn>>;
 let empty: Awaited<ReturnType<typeof standIn>>;
@@ -41,6 +42,41 @@ test('K.C1: a title’s tabs with nothing on them are empty states', async () =>
     assert.deepEqual(emptyStates(c), [words], tab);
     await c.close();
   }
+});
+
+/** The names of the items of the menu that is open. */
+const menuItems = (c: Console) => c.all('[role="menuitem"]').map((i) => c.text(i));
+
+test('a failed step’s row has retry in its menu, sent for that row, said by a toast', async () => {
+  const c = await openConsole('/katalog-manage/processing', server.answer);
+  const menu = () => c.button('actions for transcode, Vellmar Station, 2004');
+  await c.until(menu, 'the row’s menu');
+  assert.equal(c.all('button').filter((b) => c.text(b) === 'retry').length, 0, 'no button of its own');
+  await c.click(menu());
+  assert.deepEqual(menuItems(c), ['retry']);
+  assert.equal(c.requests(/^mutation/).length, 0);
+  await c.click(c.button('retry'));
+  await c.until(() => c.text().includes('retried'), 'the toast');
+  const sent = c.requests(/^mutation/);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].query, /retryStep/);
+  assert.equal(sent[0].variables.s, 'transcode');
+  await c.close();
+});
+
+test('a retry that fails is an error banner over the steps, and Esc closes the menu without sending', async () => {
+  const c = await openConsole('/katalog-manage/processing', (a) => (/^mutation/.test(a.query) ? { status: 502 } : server.answer(a)));
+  const menu = () => c.button('actions for transcode, Vellmar Station, 2004');
+  await c.until(menu, 'the row’s menu');
+  await c.click(menu());
+  await c.press('Escape');
+  assert.deepEqual(menuItems(c), []);
+  assert.equal(document.activeElement, menu(), 'the focus is back on the menu’s button');
+  assert.equal(c.requests(/^mutation/).length, 0);
+  await c.click(menu());
+  await c.click(c.button('retry'));
+  await c.until(() => /couldn’t retry transcode/.test(c.text()), 'the banner');
+  await c.close();
 });
 
 test('K.C1: a series with no episodes yet is an empty state', async () => {

@@ -261,8 +261,8 @@ test('a movie reads with its year, an episode with its series and place, the tab
   // the names a screen reader reads (the row's checkbox, its button) have commas, never a middle dot
   const names = rowControlNames({ ...episode, reworkBlocked: null, outcome: null } as never);
   assert.equal(names.row, 'Pellam Bay, S01E02, Chapter 2');
-  assert.equal(names.process, 'process again: Pellam Bay, S01E02, Chapter 2');
-  assert.ok(!names.row.includes('·') && !names.process.includes('·'));
+  assert.equal(names.menu, 'actions for Pellam Bay, S01E02, Chapter 2');
+  assert.ok(!names.row.includes('·') && !names.menu.includes('·'));
   // the series and its place are two places, not one joined name
   assert.equal(rowName(episode), 'Pellam Bay');
   assert.equal(rowPlace(episode), 'S01E02');
@@ -383,11 +383,11 @@ test('a title can be ticked and processed again when the queue doesn’t hold it
 
 test('a row’s checkbox and button are named by what they do, and a title processing again can’t help says "blocked", once', () => {
   // the data table names the checkbox "select {row}"
-  assert.deepEqual(rowControlNames(row({})), { row: 'Vellmar Station (2019)', process: 'process again: Vellmar Station (2019)' });
+  assert.deepEqual(rowControlNames(row({})), { row: 'Vellmar Station (2019)', menu: 'actions for Vellmar Station (2019)' });
   // the reason is not in the name: it is the first line of the row's details
   assert.deepEqual(rowControlNames(row({ reworkBlocked: 'its video is Dolby Vision profile 7, which needs a tone-mapping encode' })), {
     row: 'Vellmar Station (2019), blocked',
-    process: 'process again: Vellmar Station (2019), blocked',
+    menu: 'actions for Vellmar Station (2019), blocked',
   });
   // blocked with no reason told
   assert.equal(rowControlNames(row({ outcome: 'BLOCKED' })).row, 'Vellmar Station (2019), blocked');
