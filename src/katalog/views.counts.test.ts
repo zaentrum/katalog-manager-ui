@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { openConsole, standIn, type Console } from '../../test/dom.ts';
+import { openConsole, standIn, type Answered, type Asked, type Console } from '../../test/dom.ts';
 
 // A title's tabs and the failed steps as the views draw them, against the
 // harness's stand-in: the counts of the episodes and tracks tabs from the
@@ -53,6 +53,65 @@ test('a katalog-manager without the counts: the title’s page reads again witho
   // the cast's own episodeCount stays
   assert.doesNotMatch(asked[1].query, /trackCount/);
   assert.equal(asked[1].query.match(/episodeCount/g)?.length, 1);
+  await c.close();
+});
+
+// katalog-manager's answer where a count can't be read: the field null, and an
+// error that names it by its path
+const uncountable = (fields: readonly string[], more: { message: string; path?: string[] }[] = [], type?: string) => async (a: Asked): Promise<Answered> => {
+  if (/enrichOne/.test(a.query)) return { data: { enrichOne: { status: 'done', message: '' } } };
+  const r = await server.answer(a);
+  const item = (r.data as { item?: Record<string, unknown> } | undefined)?.item;
+  if (!item || !/query Item\(/.test(a.query)) return r;
+  for (const f of fields) item[f] = null;
+  if (type) item.type = type;
+  return { ...r, errors: [...fields.map((f) => ({ message: `the ${f} of the page could not be read`, path: ['item', f] })), ...more] };
+};
+
+for (const [what, path, fields, name, type] of [
+  ['the track count', '/katalog/item/m001', ['trackCount'], 'tracks', undefined],
+  ['the episode count', '/katalog/item/s1', ['episodeCount'], 'episodes', undefined],
+  ['both counts', '/katalog/item/m001', ['episodeCount', 'trackCount'], 'tracks', undefined],
+  ['a season’s episode count, which no tab shows', '/katalog/item/s1', ['episodeCount'], 'episodes', 'season'],
+] as const) {
+  test(`${what} can’t be read: the title’s page is there, the tab its name alone`, async () => {
+    const c = await openConsole(path, uncountable(fields, [], type));
+    await c.until(() => tab(c, 'diagnostics'));
+    assert.equal(tab(c, name), type === 'season' ? undefined : name);
+    assert.doesNotMatch(c.text(), /couldn’t load|could not be read/);
+    assert.equal(c.requests(/query Item\(/).length, 1);
+    await c.close();
+  });
+}
+
+for (const [what, other] of [
+  ['another field’s error', { message: 'server problem', path: ['item', 'people'] }],
+  ['an error with no path', { message: 'server problem' }],
+  ['an error below a count’s path', { message: 'server problem', path: ['item', 'trackCount', 'x'] }],
+] as const) {
+  test(`a count that can’t be read beside ${what}: the title’s page says it couldn’t load`, async () => {
+    const c = await openConsole('/katalog/item/m001', uncountable(['trackCount'], [other as { message: string; path?: string[] }]));
+    await c.until(() => /couldn’t load the title/.test(c.text()));
+    assert.ok(!tab(c, 'diagnostics'));
+    await c.close();
+  });
+}
+
+test('counts that can’t be read after an action: the page shows what the read brought, the tab its name alone', async () => {
+  let acted = false;
+  const failing = uncountable(['trackCount']);
+  const c = await openConsole('/katalog/item/m001', async (a) => {
+    if (/enrichOne/.test(a.query)) acted = true;
+    if (!acted) return server.answer(a);
+    const r = await failing(a);
+    const item = (r.data as { item?: Record<string, unknown> }).item;
+    if (item) item.tagline = 'Read again';
+    return r;
+  });
+  await c.until(() => tab(c, 'tracks') === 'tracks4');
+  await c.click(c.button('enrich'));
+  await c.until(() => c.text().includes('Read again'), 'the second read’s title');
+  assert.equal(tab(c, 'tracks'), 'tracks');
   await c.close();
 });
 

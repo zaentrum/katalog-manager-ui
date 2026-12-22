@@ -43,7 +43,7 @@ import { CouldntLoad, Loading } from './States';
 import { EDIT_FACTS, IDENTIFY_FACT, LOCKED, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { TabLabel } from './TabLabel';
-import { withoutCounts } from './tabs';
+import { countUnread, withoutCounts } from './tabs';
 
 interface Step {
   step: string;
@@ -171,7 +171,9 @@ function ItemPage({ id }: { id: string }) {
   // A katalog-manager older than the counts refuses a title that asks for
   // them: from then on it is read without them, and its two tabs have none.
   const [uncounted, setUncounted] = useState(false);
-  const { data, loading, error, refetch } = useQuery<{ item: Item | null }>(uncounted ? ITEM_Q_UNCOUNTED : ITEM_Q, { id }, [id]);
+  // A count that can't be read leaves its tab without one, not the page
+  // without the title.
+  const { data, loading, error, refetch } = useQuery<{ item: Item | null }>(uncounted ? ITEM_Q_UNCOUNTED : ITEM_Q, { id }, [id], countUnread);
   // the refusal is no error to show
   const refused = withoutCounts(error);
   useEffect(() => {

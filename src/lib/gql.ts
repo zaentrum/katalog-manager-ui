@@ -15,7 +15,14 @@ export const KATALOG_BASE: string = KATALOG_GQL.replace(/\/query\/?$/, '');
 
 export interface GraphQLError {
   message: string;
+  /** the field that failed, from the answer's root; none for an error of the
+   *  request itself */
+  path?: (string | number)[];
 }
+
+/** True for an error a query can do without: the field it names is then null
+ *  in the data, and the rest of the answer is used. */
+export type Tolerated = (e: GraphQLError) => boolean;
 
 // Its message is errorText's: every message once, the first few of them.
 class GqlError extends Error {
@@ -30,7 +37,7 @@ export function useGql() {
   const auth = useAuth();
   const token = auth.user?.access_token;
   return useCallback(
-    async function gql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
+    async function gql<T>(query: string, variables?: Record<string, unknown>, tolerated?: Tolerated): Promise<T> {
       const res = await reaching(
         fetch(KATALOG_GQL, {
           method: 'POST',
@@ -46,7 +53,10 @@ export function useGql() {
         throw new Error(`katalog-manager ${res.status}`);
       }
       const json = (await res.json()) as { data?: T; errors?: GraphQLError[] };
-      if (json.errors && json.errors.length) throw new GqlError(json.errors);
+      // the data stands only where every error is one the query can do without
+      if (json.errors && json.errors.length && !(tolerated && json.data && json.errors.every(tolerated))) {
+        throw new GqlError(json.errors);
+      }
       return json.data as T;
     },
     [token],

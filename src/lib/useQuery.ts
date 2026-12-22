@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useGql } from './gql';
+import { useGql, type Tolerated } from './gql';
 import { read } from './read';
 
 export interface QueryState<T> {
@@ -12,7 +12,7 @@ export interface QueryState<T> {
 /** useQuery runs a GraphQL query on mount + whenever `deps` change. Each read
  *  is called off when the next one begins and when the view goes (the
  *  effect's cleanup), so only the newest read's answer is taken. */
-export function useQuery<T>(query: string, variables?: Record<string, unknown>, deps: unknown[] = []): QueryState<T> {
+export function useQuery<T>(query: string, variables?: Record<string, unknown>, deps: unknown[] = [], tolerated?: Tolerated): QueryState<T> {
   const gql = useGql();
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,7 +23,7 @@ export function useQuery<T>(query: string, variables?: Record<string, unknown>, 
 
   useEffect(
     () =>
-      read(() => gql<T>(query, variables), {
+      read(() => gql<T>(query, variables, tolerated), {
         start: () => {
           setLoading(true);
           setError(null);

@@ -34,6 +34,14 @@ export function withoutCounts(error: string | null | undefined): boolean {
   return !!error && /Cannot query field "(episodeCount|trackCount)" on type "Item"/.test(error);
 }
 
+/** True for the error of one of the two counts that could not be read, by its
+ *  path: katalog-manager answers that count null beside it, and the rest of
+ *  the title stands. */
+export function countUnread(e: { path?: readonly (string | number)[] }): boolean {
+  const [of, field, ...below] = e.path ?? [];
+  return of === 'item' && (field === 'episodeCount' || field === 'trackCount') && below.length === 0;
+}
+
 /** A counted tab's two parts, the name and the count through fmtCount (a zero
  *  as "0"); null where the rows are not known yet, so no count is shown. */
 export function tabParts(tab: CountedTab, n: number | null | undefined, lang?: string): { name: string; count: string | null } {
