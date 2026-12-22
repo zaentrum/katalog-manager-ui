@@ -96,7 +96,7 @@ Failed asks first). An item's **Steps** tab is its step timeline, in pipeline
 order, with each step's attempts, error and retry, and a Retry for a failed
 step; a series' **Episodes** tab is its seasons and episodes as a tree, each
 episode with its processing state. A delete removes files from disk only when
-ticked. The **Episodes** and **Tracks** tabs carry their counts from the
+ticked (see Delete). The **Episodes** and **Tracks** tabs carry their counts from the
 page's first read, without reading the tabs' rows (katalog-manager's
 `Item.episodeCount` and `trackCount`); where katalog-manager gives no count, or
 is older than them, the tab has its name alone. A failed step of a movie names
@@ -116,6 +116,24 @@ it plays by on-demand transcoding until the new package is complete. A title
 whose transcode or package is running is left alone, and the dialog stays
 open saying why. It needs a katalog-manager with `reencodeItem`: deploy that
 first, as against an older one the dialog says the field is unknown.
+
+## Delete
+
+A title's **delete** asks first and says what goes, from katalog-manager's
+`removalPreview`: a series' seasons and episodes or a season's episodes, the
+media files and the packages (their number where ticked, "kept" where not), the
+titles whose package is the only copy (a status on the packages box, and by
+name under "gone for good" once ticked), the titles that stay and lose their
+file, and what stays on disk and why. "regenerable" is said only where every
+package has its original and the originals stay. The delete names the number of
+episodes shown (`expectedEpisodes`): where another number would go, or a removal
+stopped on its way, the dialog reads again and the title is typed anew. A busy
+catalog says so, with **try again**. A removal done with errors stays in the
+dialog with what went and what was kept; closed, the list says it too.
+
+Without a preview nothing leaves the disk: the boxes are off and a delete
+removes the catalog's entry alone, where the preview couldn't be read and
+against a katalog-manager older than `removalPreview`, which the dialog says.
 
 ## Rules
 
@@ -295,7 +313,13 @@ mutation and a mode, for example `mock-fail=retryFailed=partly,identify=502`:
 `502`, `400`, `403` and `404` answer that HTTP status, `notdone` answers what
 the server says when it did not do it, `partly` answers some done and some not
 (`retryFailed`, `reencodeItem`), and `slow502` waits three seconds before the
-502, so a dialog can be left meanwhile. The mutations are `retryStep`,
+502, so a dialog can be left meanwhile. `deleteItem` has modes of its own:
+`busy` (the catalog is busy), `changed` (an episode was added meanwhile),
+`unfinished` (the removal stopped on its way) and `kept` (done, with errors).
+A title's delete reads `removalPreview`: `?mock=previewdown` answers it 502,
+`?mock=old` is a katalog-manager without it. `item/m002` has its package as its
+only copy, `item/s1` and its season `item/s1s1` have some of those, `item/s2`
+none. The mutations are `retryStep`,
 `retryFailed`, `updateItem`, `identify`, `reencodeItem`, `deleteItem`,
 `packageItem`, `validateItem`, `setTrackLanguage` and `queueRework`. The
 stand-in also answers the launchpad, for the

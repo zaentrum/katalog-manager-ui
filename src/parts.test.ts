@@ -237,7 +237,10 @@ test('a dialog sends once and cannot be typed into while it sends: its fields ar
   const item = read('ItemDetail.tsx');
   assert.equal((item.match(/disabled=\{identifyDialog\.busy\}/g) ?? []).length, 2);
   assert.equal((item.match(/disabled=\{editDialog\.busy\}/g) ?? []).length, 6);
-  assert.equal((item.match(/disabled=\{deleteDialog\.busy\}/g) ?? []).length, 3);
+  // the delete dialog's typed title, and its two boxes, which RemovalBody draws
+  assert.equal((item.match(/disabled=\{deleteDialog\.busy\}/g) ?? []).length, 1);
+  assert.match(item, /busy=\{deleteDialog\.busy\}/);
+  assert.equal((read('RemovalDialog.tsx').match(/disabled=\{busy \|\| !p\}/g) ?? []).length, 2);
   const settings = read('SettingsView.tsx');
   assert.equal((settings.match(/disabled=\{busy\}|disabled=\{!isNew \|\| busy\}/g) ?? []).length, 6);
   assert.equal((read('TrackLanguages.tsx').match(/disabled=\{busy\}/g) ?? []).length, 2);

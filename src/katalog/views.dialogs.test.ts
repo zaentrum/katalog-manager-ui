@@ -39,7 +39,8 @@ const settings = '/katalog-manage/settings';
 const KINDS: Kind[] = [
   { dialog: 'identify', path: item, open: (c) => press(c, 'identify'), send: 'match', said: /couldn’t match the title/ },
   { dialog: 'edit metadata', path: item, open: (c) => press(c, 'edit'), send: 'save', said: /couldn’t save the title/ },
-  { dialog: 'delete a title', path: item, open: (c) => press(c, 'delete'), send: /^delete/, said: /couldn’t delete the title/ },
+  // its button is off until what goes is read
+  { dialog: 'delete a title', path: item, open: (c) => press(c, 'delete'), fill: async (c) => void (await c.until(() => c.button(/^delete/, c.dialog()!)?.matches(':not([disabled])'), 'what goes')), send: /^delete/, said: /couldn’t delete the title/ },
   { dialog: 're-encode', path: item, open: (c) => press(c, 're-encode'), send: /^re-encode/, said: /couldn’t re-encode the title/ },
   { dialog: 'a track’s language', path: `${item}?tab=tracks`, open: async (c) => c.click((await c.until(() => c.button('set language')))), send: 'save', said: /couldn’t set the language of/ },
   { dialog: 'retry all failed', path: '/katalog-manage/processing', open: (c) => press(c, /retry all failed/), send: /^retry \d/, said: /couldn’t retry the failed steps/ },

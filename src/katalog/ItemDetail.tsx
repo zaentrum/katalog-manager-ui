@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { sendsOnEnter } from './keys';
 import {
   Table,
@@ -13,11 +13,11 @@ import {
   Field,
   Input,
   Textarea,
-  Checkbox,
   Status,
   EmptyState,
   Facts,
   NumberCell,
+  KeepCase,
 } from '@nalet/design-system';
 import type { DataTableColumn, Fact, TableColumn } from '@nalet/design-system';
 import { ASSETS_POPIN } from './tables';
@@ -34,13 +34,16 @@ import { fromItem, hasEpisodeCounts } from './people';
 import { episodeStateText } from './processing';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
-import { confirmsTitle, deletesFromDisk, type DeleteResult } from './deletion';
+import { confirmsTitle, deletesFromDisk, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion';
+import { chosen, deleteLabel, deleteMutation } from './removal';
+import { RemovalBody, RemovalResult, useRemovalPreview } from './RemovalDialog';
+import { codeOf } from '../lib/errors';
 import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
 import { afterDelete, titleDeleted } from './outcome';
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading } from './States';
-import { EDIT_FACTS, IDENTIFY_FACT, LOCKED, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { EDIT_FACTS, IDENTIFY_FACT, LOCKED, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { TabLabel } from './TabLabel';
 import { countUnread, withoutCounts } from './tabs';
@@ -196,6 +199,26 @@ function ItemPage({ id }: { id: string }) {
   const [delFiles, setDelFiles] = useState(false);
   const [delPackages, setDelPackages] = useState(false);
   const [delTyped, setDelTyped] = useState('');
+  // what a delete would take, read while its dialog is open
+  const removal = useRemovalPreview(id, delOpen);
+  // the last refusal's code, and the episodes the dialog showed then
+  const [sendRefused, setSendRefused] = useState<{ code: string | null; before: number | null } | null>(null);
+  // a removal done in part, shown in the dialog until it is left
+  const [partly, setPartly] = useState<{ notice: DeletionNotice; result: DeleteResult; asked: DeleteFiles } | null>(null);
+  const delBody = useRef<HTMLDivElement>(null);
+  const partlyShown = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (partly) partlyShown.current?.focus();
+  }, [partly]);
+  // What had the focus may go with a change of the delete dialog (a send
+  // turns its button off, an answer replaces the form): the focus stays in
+  // the dialog, never on the page behind it.
+  useEffect(() => {
+    if (!delOpen) return;
+    const dialog = delBody.current?.closest<HTMLElement>('[role="dialog"]');
+    const at = document.activeElement;
+    if (dialog && (!dialog.contains(at) || at?.matches(':disabled'))) dialog.focus();
+  });
   const [reOpen, setReOpen] = useState(false);
 
   // Every dialog's send is the view's, as in the other views (useDialog): its
@@ -308,34 +331,62 @@ function ItemPage({ id }: { id: string }) {
     if (ok) refetch();
   }
 
-  // Remove the item (a series cascades to its episodes), and its files from
-  // disk where ticked. On success: back to the catalog list, which says what
-  // was deleted and any errors the delete met. A failed delete keeps the
-  // dialog open with the error in it.
+  // Remove the item (a series or a season with its episodes), and its files
+  // from disk where ticked. All went: back to the catalog list, which says
+  // what was deleted. Done in part: the dialog stays and shows what was kept
+  // or failed. A failed delete keeps the dialog open with the error in it.
   async function submitDelete() {
-    if (!item) return;
-    const asked = { files: delFiles, packages: delPackages };
+    if (!item || removal.preview.state === 'loading') return;
+    const asked = chosen({ files: delFiles, packages: delPackages }, removal.preview);
     if (deletesFromDisk(asked) && !confirmsTitle(delTyped, item.title)) return;
+    // what the dialog shows as going; null where katalog-manager couldn't say
+    const told = removal.preview.state === 'ready' ? removal.preview.preview : null;
     // the page the delete is sent from: it takes the admin to the list only
     // where the admin is still on it when the answer comes
     const startedOn = window.location.pathname;
+    setSendRefused(null);
     await deleteDialog.sendDelete(
       couldnt('delete', THE_TITLE),
       item.title,
       asked,
       async () => {
-        const d = await gql<{ deleteItem: DeleteResult }>(
-          `mutation($id:ID!,$f:Boolean,$p:Boolean){ deleteItem(id:$id, deleteFiles:$f, deletePackages:$p){ deleted itemsRemoved filesRemoved packagesRemoved errors } }`,
-          { id, f: asked.files, p: asked.packages },
-        );
-        return d.deleteItem;
+        try {
+          const d = await gql<{ deleteItem: DeleteResult }>(deleteMutation(!!told), {
+            id,
+            f: asked.files,
+            p: asked.packages,
+            ...(told ? { n: told.episodes } : {}),
+          });
+          return d.deleteItem;
+        } catch (e) {
+          const code = codeOf(e);
+          setSendRefused({ code, before: told?.episodes ?? null });
+          // the title is not what the dialog showed: what goes is read
+          // again, and the admin decides again, the title typed anew
+          if (code === 'EPISODES_CHANGED' || code === 'REMOVAL_UNFINISHED') {
+            setDelTyped('');
+            removal.reload();
+          }
+          if (code === 'REMOVAL_UNFINISHED') refetch();
+          throw e;
+        }
       },
       afterDelete(startedOn, () => window.location.pathname, {
         close: () => setDelOpen(false),
         toList: (state) => nav('/', { replace: true, state }),
         listChanged: () => titleDeleted.fire(),
+        show: (notice, result) => setPartly({ notice, result, asked }),
       }),
     );
+  }
+
+  // The delete dialog left: after a removal done in part the title is gone
+  // or changed, and the list says it too.
+  function closeDelete() {
+    setDelOpen(false);
+    if (!partly) return;
+    setPartly(null);
+    nav('/', { replace: true, state: { deleted: partly.notice } });
   }
 
   // Encode the title again (a series' episodes) with the instance's current
@@ -393,6 +444,12 @@ function ItemPage({ id }: { id: string }) {
   // on it
   const tab = tabOf(params, TABS.map((t) => t.value));
   const setTab = (t: string) => setParams(tabParamsOf(t), { replace: true, state: loc.state });
+
+  // what the delete dialog's boxes take from disk, and its button
+  const delAsked = chosen({ files: delFiles, packages: delPackages }, removal.preview);
+  const delFromDisk = deletesFromDisk(delAsked);
+  const delLabel = sendRefused?.code === 'CATALOG_BUSY' ? REMOVAL_WORDS.tryAgain : deleteLabel(item.type, delAsked);
+  const delWaits = removal.preview.state === 'loading';
 
   return (
     <div>
@@ -555,8 +612,11 @@ function ItemPage({ id }: { id: string }) {
                 setDelFiles(false);
                 setDelPackages(false);
                 setDelTyped('');
+                setSendRefused(null);
+                setPartly(null);
                 deleteDialog.clear();
                 outcome.clear();
+                removal.reload();
                 setDelOpen(true);
               }}
             >
@@ -565,68 +625,72 @@ function ItemPage({ id }: { id: string }) {
             {delOpen && (
               <Modal
                 open
-                onClose={() => setDelOpen(false)}
-                title={`delete ${item.title}`}
-                footer={
+                onClose={closeDelete}
+                title={
                   <>
-                    <Button variant="ghost" size="sm" onClick={() => setDelOpen(false)}>
-                      cancel
-                    </Button>
-                    {deletesFromDisk({ files: delFiles, packages: delPackages }) ? (
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        className="kat__btn-destroy"
-                        loading={deleteDialog.busy}
-                        disabled={!confirmsTitle(delTyped, item.title)}
-                        onClick={submitDelete}
-                      >
-                        <Trash2 size={13} /> delete{item.type === 'series' ? ' series + episodes' : ''} + files
-                      </Button>
-                    ) : (
-                      <Button size="sm" loading={deleteDialog.busy} onClick={submitDelete}>
-                        <Trash2 size={13} /> delete{item.type === 'series' ? ' series + episodes' : ''}
-                      </Button>
-                    )}
+                    delete <KeepCase>{item.title}</KeepCase>
                   </>
                 }
-              >
-                <div className="kat__form">
-                  <Text variant="muted">
-                    removes “{item.title}” from the catalog
-                    {item.type === 'series' ? ' — including ALL of its episodes' : ''}. this cannot be
-                    undone.
-                  </Text>
-                  <label style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start' }}>
-                    <Checkbox checked={delFiles} disabled={deleteDialog.busy} onChange={(e) => setDelFiles(e.target.checked)} />
-                    <span>
-                      <Text variant="ui">delete media file(s) from disk — irreversible</Text>
-                      {item.assets.filter((a) => a.kind !== 'packaged').map((a) => (
-                        <div key={a.path} className="kat__mono" style={{ fontSize: '0.6875rem', color: 'var(--fg-dim)' }}>
-                          {a.path}
-                        </div>
-                      ))}
-                      {!delFiles && (
-                        <Text variant="dim">left on disk, the next scan re-imports this item</Text>
+                footer={
+                  partly ? (
+                    <Button size="sm" onClick={closeDelete}>
+                      {REMOVAL_WORDS.close}
+                    </Button>
+                  ) : (
+                    <>
+                      <Button variant="ghost" size="sm" onClick={closeDelete}>
+                        cancel
+                      </Button>
+                      {delFromDisk ? (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          className="kat__btn-destroy"
+                          loading={deleteDialog.busy}
+                          disabled={delWaits || !confirmsTitle(delTyped, item.title)}
+                          onClick={submitDelete}
+                        >
+                          <Trash2 size={13} /> {delLabel}
+                        </Button>
+                      ) : (
+                        <Button size="sm" loading={deleteDialog.busy} disabled={delWaits} onClick={submitDelete}>
+                          <Trash2 size={13} /> {delLabel}
+                        </Button>
                       )}
-                    </span>
-                  </label>
-                  <label style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start' }}>
-                    <Checkbox checked={delPackages} disabled={deleteDialog.busy} onChange={(e) => setDelPackages(e.target.checked)} />
-                    <span>
-                      <Text variant="ui">delete packaged (HLS) files</Text>{' '}
-                      <Text variant="dim">regenerable by re-packaging</Text>
-                    </span>
-                  </label>
-                  {deletesFromDisk({ files: delFiles, packages: delPackages }) && (
-                    // the label keeps the title's case: it is what must be typed
-                    <div className="kat__confirm">
-                      <Field label={`type “${item.title}” to delete it and its files`}>
-                        <Input value={delTyped} autoComplete="off" disabled={deleteDialog.busy} onChange={(e) => setDelTyped(e.target.value)} />
-                      </Field>
-                    </div>
+                    </>
+                  )
+                }
+              >
+                <div className="kat__form" ref={delBody}>
+                  {partly ? (
+                    <RemovalResult asked={partly.asked} result={partly.result} holder={partlyShown} />
+                  ) : (
+                    <>
+                      <RemovalBody
+                        type={item.type}
+                        preview={removal.preview}
+                        asked={delAsked}
+                        before={sendRefused?.before ?? null}
+                        busy={deleteDialog.busy}
+                        paths={item.assets.filter((a) => a.kind !== 'packaged').map((a) => a.path)}
+                        onTick={(what, on) => {
+                          (what === 'files' ? setDelFiles : setDelPackages)(on);
+                          // another choice is not the send that found the catalog busy
+                          setSendRefused((r) => r && { ...r, code: null });
+                        }}
+                        onRetry={removal.reload}
+                      />
+                      {delFromDisk && (
+                        // the label keeps the title's case: it is what must be typed
+                        <div className="kat__confirm">
+                          <Field label={`type “${item.title}” to delete it and its files`}>
+                            <Input value={delTyped} autoComplete="off" disabled={deleteDialog.busy} onChange={(e) => setDelTyped(e.target.value)} />
+                          </Field>
+                        </div>
+                      )}
+                      {deleteDialog.banner}
+                    </>
                   )}
-                  {deleteDialog.banner}
                 </div>
               </Modal>
             )}

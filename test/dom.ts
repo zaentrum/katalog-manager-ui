@@ -20,7 +20,7 @@ export interface Asked {
 
 /** The server's answer to a request: GraphQL's data or errors, or a status
  *  that is no answer of GraphQL's. */
-export type Answered = { data?: unknown; errors?: { message: string; path?: (string | number)[] }[]; status?: number };
+export type Answered = { data?: unknown; errors?: { message: string; path?: (string | number)[]; extensions?: { code?: string } }[]; status?: number };
 
 export interface Console {
   /** every GraphQL request so far, in order */
