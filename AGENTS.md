@@ -69,8 +69,10 @@ docker run -e BASE_PATH=/katalog/ -p 8080:8080 katalog-manager-ui
 
 ## What the tests leave unchecked
 
-- The views: the tests cover the helpers in `src/**/*.ts`; the `.tsx` views have none and are
-  looked at in the harness, by hand.
+- The views only in part. `test/dom.ts` mounts the app in a DOM (happy-dom) against the
+  harness's stand-in; `src/katalog/views.*.test.ts` drive what they name. The DOM lays nothing
+  out and moves no focus on Tab, so widths, pop-ins and the look are seen in the harness, by
+  hand.
 - The queries: nothing holds the console's GraphQL against katalog-manager's schema. The
   stand-in answers what the console asks; a field katalog-manager lacks shows only against it.
 - Sign-in and the admin check meet a real sign-in service only on a platform; the harness
