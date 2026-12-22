@@ -34,7 +34,7 @@ test('the tables wider than a phone’s 350 px box drop their low columns there'
 // at its number and is wider below it keeps these; a change of one needs a
 // new measurement, so it is a change of this test too.
 test('every table’s popin widths are the measured need plus one', () => {
-  assert.deepEqual(SCANS_POPIN, { low: 449, medium: 314 });
+  assert.deepEqual(SCANS_POPIN, { low: 479, medium: 344 });
   assert.deepEqual(SETTINGS_POPIN, { low: 323, medium: 230 });
   assert.deepEqual(TITLES_POPIN, { low: 585, medium: 422 });
   assert.deepEqual(ASSETS_POPIN, { low: 374, medium: 237 });
