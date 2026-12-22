@@ -165,6 +165,7 @@ export function ProcessingView() {
   ];
 
   const total = o?.failedTotal ?? 0;
+  const shownSteps = o?.steps.filter((c) => c.step === step || stepTotal(c) > 0) ?? [];
 
   return (
     <div className="kat__view">
@@ -209,17 +210,22 @@ export function ProcessingView() {
         </div>
       ) : o ? (
         <>
-          <DataTable
-            columns={countCols}
-            rows={o.steps.filter((c) => c.step === step || stepTotal(c) > 0)}
-            rowKey={(r) => r.step}
-            aria-label="steps"
-            popinBelow={STEPS_POPIN}
-            className="kat__fit"
-            stickyHeader={false}
-            dense
-            empty={<Nothing title={EMPTY.steps} />}
-          />
+          {/* where no step counts anything, the empty state alone: the columns
+              over it are wider than a phone at a large text */}
+          {shownSteps.length === 0 ? (
+            <Nothing title={EMPTY.steps} />
+          ) : (
+            <DataTable
+              columns={countCols}
+              rows={shownSteps}
+              rowKey={(r) => r.step}
+              aria-label="steps"
+              popinBelow={STEPS_POPIN}
+              className="kat__fit"
+              stickyHeader={false}
+              dense
+            />
+          )}
           <div className="kat__section">
             <h3 className="kat__h3">
               failed steps <span className="kat__count">{fmtCount(total)}</span>

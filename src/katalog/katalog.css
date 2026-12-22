@@ -209,8 +209,11 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  container-type: inline-size;
 }
 .kat__event {
+  /* the side of an event's mark */
+  --kat-mark: 2rem;
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -223,8 +226,8 @@
 /* an event's and a step's mark: a square frame in its state's colours */
 .kat__event-dot {
   flex: none;
-  width: 2rem;
-  height: 2rem;
+  width: var(--kat-mark);
+  height: var(--kat-mark);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -255,6 +258,19 @@
 .kat__event-body {
   flex: 1;
   min-width: 0;
+}
+/* where the list is narrow, a step's status and menu take a line of their own
+   under its facts: beside them they leave the facts a letter's width */
+@container (max-width: 30rem) {
+  .kat__event {
+    flex-wrap: wrap;
+  }
+  .kat__event-body {
+    flex-basis: calc(100% - var(--kat-mark) - var(--s-3));
+  }
+  .kat__event-body + * {
+    margin-left: calc(var(--kat-mark) + var(--s-3));
+  }
 }
 .kat__event-line {
   font-size: 0.875rem;
@@ -376,9 +392,11 @@
   align-items: center;
   gap: 0 var(--s-5);
 }
-/* a season's facts take the room beside its name, so four of them stay on one line */
+/* a season's facts take the room beside its name, so four of them stay on one
+   line; where that room is under 14rem (large text on a phone) they take the
+   line under it, so that no word breaks */
 .kat__tree-head .kat__facts-row {
-  flex: 1 1 0;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 /* facts in one row: each name beside its value, the pairs side by side */
