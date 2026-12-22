@@ -262,14 +262,17 @@
 /* where the list is narrow, a step's status and menu take a line of their own
    under its facts: beside them they leave the facts a letter's width */
 @container (max-width: 30rem) {
+  /* the mark hangs in the left padding, so what wraps starts under the facts */
   .kat__event {
     flex-wrap: wrap;
+    padding-left: calc(var(--kat-mark) + var(--s-3) + var(--s-1));
+  }
+  .kat__event-dot {
+    margin-left: calc(-1 * (var(--kat-mark) + var(--s-3)));
   }
   .kat__event-body {
-    flex-basis: calc(100% - var(--kat-mark) - var(--s-3));
-  }
-  .kat__event-body + * {
-    margin-left: calc(var(--kat-mark) + var(--s-3));
+    /* the whole line, less a step for the mark's frame */
+    flex-basis: calc(100% - var(--s-1));
   }
 }
 .kat__event-line {
