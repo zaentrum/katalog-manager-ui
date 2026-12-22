@@ -136,7 +136,12 @@ export function limited<T>(run: () => Promise<T>, ms: number = SEND_LIMIT_MS, la
     run().then(
       (v) => {
         if (over) {
-          late?.(v);
+          // no one awaits this: a throw here would go unhandled
+          try {
+            late?.(v);
+          } catch (e) {
+            console.error(e);
+          }
           return;
         }
         clearTimeout(timer);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DialogSend, SEND_LIMIT_MS, SendGates, Signal, failedAs, reasonOf, type Fact, type Sink } from './outcome.ts';
+import { DialogSend, SEND_LIMIT_MS, SendGates, Signal, failedAs, limited, reasonOf, type Fact, type Sink } from './outcome.ts';
 import type { DeleteResult } from './deletion.ts';
 
 // What the dialogs' sends leave behind once they end: the banner of an
@@ -180,6 +180,23 @@ function watchTimers(t: import('node:test').TestContext) {
   });
   return { pending, seen };
 }
+
+test('a throw while a late answer is taken is reported, and breaks nothing', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const reported: unknown[] = [];
+  t.mock.method(console, 'error', (e: unknown) => reported.push(e));
+  let answer: (v: number) => void = () => {};
+  const broke = new Error('the page was gone');
+  const sent = limited(() => new Promise<number>((r) => (answer = r)), 10, () => {
+    throw broke;
+  });
+  t.mock.timers.tick(10);
+  await assert.rejects(sent);
+  // unhandled, the throw would fail this test
+  answer(1);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(reported, [broke]);
+});
 
 test('a send that answers in time stops its timer, and so does one that fails in time', async (t) => {
   const timers = watchTimers(t);
