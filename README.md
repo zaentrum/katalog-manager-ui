@@ -239,6 +239,13 @@ package. It needs a katalog-manager with `tracks` and `setTrackLanguage`:
 against an older one the tab says it cannot read them, and the rest of the
 page works.
 
+## Plain http
+
+At a home address (a private or link-local address, `localhost`, a `.local`
+name) the console brings the SHA-256 the sign-in needs, which a browser offers
+only on https (`src/lib/plainHttp.ts`). On plain http at any other host it
+starts no sign-in and shows only "can't sign in here".
+
 ## Runtime-configurable mount path
 
 The image is built once with a `/__BASE__/` placeholder base. The container
