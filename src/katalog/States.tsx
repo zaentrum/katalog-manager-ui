@@ -14,6 +14,13 @@ export function Loading({ what }: { what: string }) {
   );
 }
 
+// Nothing is a list or a part that holds nothing yet: the design system's
+// empty state, inside the table or the panel it stands for, with its one term
+// of the word list.
+export function Nothing({ title, headingLevel = 3 }: { title: string; headingLevel?: 2 | 3 | 4 | 5 | 6 }) {
+  return <EmptyState illustration="empty" size="sm" headingLevel={headingLevel} title={title} />;
+}
+
 // CouldntLoad is a view or a part that couldn't load: the design system's
 // empty state of the kind error, with the reason by its cause, try again,
 // and the details.

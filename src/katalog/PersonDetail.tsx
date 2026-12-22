@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, DataTable, Divider, EmptyState, Heading, NumberCell, Tabs, Text } from '@nalet/design-system';
+import { Badge, Button, DataTable, Divider, EmptyState, Heading, NumberCell, Tabs } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { CREDITS_POPIN } from './tables';
 import { ArrowLeft, Lock } from 'lucide-react';
@@ -19,8 +19,8 @@ import {
 import { fmtTime } from './status';
 import { TabLabel } from './TabLabel';
 import { useThingTitle } from './KatalogLayout';
-import { Loading, ReadFailed } from './States';
-import { NOT_IN_CATALOG } from './words';
+import { Loading, Nothing, ReadFailed } from './States';
+import { EMPTY, NOT_IN_CATALOG } from './words';
 
 interface Person {
   id: string;
@@ -198,11 +198,7 @@ export function PersonDetail() {
 function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[] | null; loading: boolean; error: string | null; retry: () => void }) {
   if (error && !credits) return <ReadFailed what="the credits" error={error} onRetry={retry} />;
   if (!credits) {
-    return loading ? (
-      <Loading what="loading credits…" />
-    ) : (
-      <Text variant="muted">no credits.</Text>
-    );
+    return loading ? <Loading what="loading credits…" /> : <Nothing title={EMPTY.credits} />;
   }
   const none = <span className="kat__muted">—</span>;
   const rows = credits.map(creditRow);
@@ -248,7 +244,7 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
       aria-label="credits"
       popinBelow={CREDITS_POPIN}
       dense
-      empty={<Text variant="muted">no credits.</Text>}
+      empty={<Nothing title={EMPTY.credits} />}
     />
   );
 }

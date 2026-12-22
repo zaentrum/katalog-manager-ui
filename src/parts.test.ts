@@ -25,6 +25,13 @@ test('a read that failed is the design system’s banner or empty state, not a l
   for (const f of views) assert.doesNotMatch(read(f), /className="kat__err">(error|tracks unavailable)/, f);
 });
 
+test('K.C1: no view draws an empty state as a line of its own: the design system’s empty state says it', () => {
+  for (const f of views) {
+    assert.doesNotMatch(read(f), /empty=\{<Text\b/, f);
+    assert.doesNotMatch(read(f), /<Text\b[^>]*>\s*(\{EMPTY\.|no [a-z ]+\.<)/, f);
+  }
+});
+
 test('there are views to read, and every one is read', () => {
   assert.ok(views.length >= 12, String(views.length));
   for (const f of ['ScanView.tsx', 'SettingsView.tsx', 'NeedsAttention.tsx', 'PersonDetail.tsx']) assert.ok(views.includes(f), f);

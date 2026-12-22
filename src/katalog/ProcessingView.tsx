@@ -8,7 +8,7 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { fmtCount } from './numbers';
 import { useRereadCounts } from './KatalogLayout';
 import { useDialog, useOutcome } from './useOutcome';
-import { ReadFailed } from './States';
+import { Nothing, ReadFailed } from './States';
 import { FailedStepsTable, type FailedStep } from './FailedSteps';
 import { EMPTY, RETRIES_UNAVAILABLE, couldnt, retryAnswer } from './words';
 import {
@@ -217,7 +217,7 @@ export function ProcessingView() {
             className="kat__fit"
             stickyHeader={false}
             dense
-            empty={<Text variant="muted">{EMPTY.steps}</Text>}
+            empty={<Nothing title={EMPTY.steps} />}
           />
           <div className="kat__section">
             <h3 className="kat__h3">

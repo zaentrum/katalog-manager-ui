@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { Badge, Button, DataTable, Facts, Field, Input, Modal, Select, Text } from '@nalet/design-system';
+import { Badge, Button, DataTable, Facts, Field, Input, Modal, Select } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { Languages } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
-import { Loading, ReadFailed } from './States';
+import { Loading, Nothing, ReadFailed } from './States';
 import { EMPTY, TOASTS, TRACK_WORDS, couldnt } from './words';
 import { useDialog } from './useOutcome';
 import { TRACKS_POPIN } from './tables';
@@ -105,7 +105,7 @@ export function TrackLanguages({ itemId, page }: { itemId: string; page: Sink })
         rows={tracks}
         rowKey={(t) => `${t.kind}/${t.ordinal}`}
         dense
-        empty={<Text variant="muted">{EMPTY.tracks}</Text>}
+        empty={<Nothing title={EMPTY.tracks} />}
       />
       {editing && (
         <TrackLanguageDialog

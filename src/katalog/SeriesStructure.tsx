@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Facts, Status, Text, Toolbar } from '@nalet/design-system';
+import { Badge, Facts, Status, Toolbar } from '@nalet/design-system';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useGql } from '../lib/gql';
@@ -7,7 +7,7 @@ import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState } from './status';
 import { episodeLabel } from './people';
 import { episodeState, episodeStateText, seasonFacts, seasonsOf, seriesFacts, type EpisodeRow } from './processing';
-import { Loading, ReadFailed } from './States';
+import { Loading, Nothing, ReadFailed } from './States';
 import { EMPTY } from './words';
 
 // katalog-manager answers at most this many episodes at a time.
@@ -68,7 +68,7 @@ export function SeriesStructure({ seriesId, from }: { seriesId: string; from: { 
 
   if (loading && !episodes) return <Loading what="loading episodes…" />;
   if (error && !episodes) return <ReadFailed what="the episodes" error={error} onRetry={() => void load()} />;
-  if (seasons.length === 0) return <Text variant="muted">{EMPTY.episodes}</Text>;
+  if (seasons.length === 0) return <Nothing title={EMPTY.episodes} />;
 
   return (
     <div>

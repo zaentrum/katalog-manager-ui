@@ -6,7 +6,7 @@ import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { statusState } from './status';
 import { Time } from './Time';
-import { ReadFailed } from './States';
+import { Nothing, ReadFailed } from './States';
 import { EMPTY } from './words';
 import { durationText, stepLabel, stepStatusText } from './processing';
 
@@ -121,7 +121,7 @@ export function ActivityView() {
           }
           hasRowDetails={(r) => !!r.error}
           dense
-          empty={<Text variant="muted">{EMPTY.activity}</Text>}
+          empty={<Nothing title={EMPTY.activity} />}
         />
       )}
     </div>

@@ -33,6 +33,7 @@ import { catalogItemHref } from './processing';
 import { checkFinished, handedRules } from './attention';
 import { useRereadCounts } from './KatalogLayout';
 import { CheckFacts } from './CheckFacts';
+import { Nothing } from './States';
 import { EMPTY, ROW_WORDS, STALE_LIST, couldnt } from './words';
 import { causeFacts, failedAs, failureText, type Sink } from './outcome';
 import { fmtCount } from './numbers';
@@ -1023,7 +1024,7 @@ function WorkerBlock({ slot, w }: { slot: string; w: WorkerRules | null }) {
             }))}
           />
         ) : (
-          <Text variant="muted">{EMPTY.rules}</Text>
+          <Nothing title={EMPTY.rules} headingLevel={4} />
         ))}
     </div>
   );

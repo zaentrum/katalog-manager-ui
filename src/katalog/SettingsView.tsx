@@ -7,9 +7,9 @@ import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { fmtTime } from './status';
 import { askFirst, isSecretKey, keyFact, secretStatus, settingActions, settingFor, type Setting, type SettingAction } from './settings';
-import { TOASTS, couldnt } from './words';
+import { EMPTY, TOASTS, couldnt } from './words';
 import { useDialog, useOutcome } from './useOutcome';
-import { CouldntLoad, Loading, ReadFailed } from './States';
+import { CouldntLoad, Loading, Nothing, ReadFailed } from './States';
 
 const Q = `{ settings { id key valueText valueType description isSecret isSet updatedAt } }`;
 const TYPES = ['string', 'list_csv', 'bool', 'int', 'float'];
@@ -217,7 +217,7 @@ export function SettingsView() {
           aria-label="settings"
           popinBelow={SETTINGS_POPIN}
           dense
-          empty={<Text variant="muted">no settings.</Text>}
+          empty={<Nothing title={EMPTY.settings} />}
         />
       )}
 

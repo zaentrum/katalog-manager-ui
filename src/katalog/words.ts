@@ -32,6 +32,14 @@ export const EMPTY = {
   episodes: 'no episodes',
   tracks: 'no tracks',
   rules: 'no rules',
+  assets: 'no assets',
+  segments: 'no segments',
+  chapters: 'no chapters',
+  trailers: 'no trailers',
+  cast: 'no cast',
+  diagnostics: 'no diagnostics',
+  credits: 'no credits',
+  settings: 'no settings',
 } as const;
 
 // The rules table's words for a row a keyboard or screen-reader user meets:

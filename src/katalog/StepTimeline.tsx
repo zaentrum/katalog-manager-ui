@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banner, Button, Facts, Status, Text } from '@nalet/design-system';
+import { Banner, Button, Facts, Status } from '@nalet/design-system';
 import type { Fact } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
@@ -7,7 +7,7 @@ import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
 import { fmtTime, statusState } from './status';
 import { useOutcome } from './useOutcome';
-import { Loading, ReadFailed } from './States';
+import { Loading, Nothing, ReadFailed } from './States';
 import { RETRIES_UNAVAILABLE, EMPTY, couldnt, retryAnswer } from './words';
 import { retryStepLabel, retryTerm } from './attention';
 import { canRetry, inPipelineOrder, stepFacts, stepLabel, stepStatusText, type StepRun } from './processing';
@@ -83,7 +83,7 @@ export function StepTimeline({ itemId }: { itemId: string }) {
       )}
       {outcome.banner}
       {steps.length === 0 ? (
-        <Text variant="muted">{EMPTY.steps}</Text>
+        <Nothing title={EMPTY.steps} />
       ) : (
         <ul className="kat__timeline" aria-label="steps">
           {steps.map((s) => {

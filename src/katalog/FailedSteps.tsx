@@ -1,4 +1,4 @@
-import { Button, DataTable, Facts, Status, Text } from '@nalet/design-system';
+import { Button, DataTable, Facts, Status } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RotateCcw } from 'lucide-react';
 import { BASE_NOSLASH } from '../lib/basepath';
@@ -6,6 +6,7 @@ import { Time } from './Time';
 import { retryLabel, retryTerm } from './attention';
 import { FAILED_POPIN, attemptsText, catalogItemHref, failedName, stepLabel } from './processing';
 import { EMPTY } from './words';
+import { Nothing } from './States';
 
 export interface FailedStep {
   itemId: string;
@@ -111,7 +112,7 @@ export function FailedStepsTable({
           : undefined
       }
       dense
-      empty={<Text variant="muted">{EMPTY.failed}</Text>}
+      empty={<Nothing title={EMPTY.failed} headingLevel={4} />}
     />
   );
 }

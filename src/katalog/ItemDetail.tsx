@@ -42,8 +42,8 @@ import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type 
 import { afterDelete, titleDeleted } from './outcome';
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
-import { CouldntLoad, Loading } from './States';
-import { EDIT_FACTS, IDENTIFY_FACT, LOCKED, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { CouldntLoad, Loading, Nothing } from './States';
+import { EDIT_FACTS, EMPTY, IDENTIFY_FACT, LOCKED, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { TabLabel } from './TabLabel';
 import { countUnread, withoutCounts } from './tabs';
@@ -823,7 +823,7 @@ function AssetsTab({ assets }: { assets: Asset[] }) {
       aria-label="assets"
       popinBelow={ASSETS_POPIN}
       dense
-      empty={<Text variant="muted">no assets.</Text>}
+      empty={<Nothing title={EMPTY.assets} />}
     />
   );
 }
@@ -836,7 +836,7 @@ function SegmentsTab({ segments }: { segments: Segment[] }) {
     { key: 'source', header: 'source', render: (r) => <span className="kat__mono">{r.source}</span> },
     { key: 'confidence', header: 'conf', align: 'right', render: (r) => (r.confidence != null ? r.confidence.toFixed(2) : '—') },
   ];
-  return <Table columns={cols} rows={segments} rowKey={(_, i) => i} dense empty={<Text variant="muted">no segments.</Text>} />;
+  return <Table columns={cols} rows={segments} rowKey={(_, i) => i} dense empty={<Nothing title={EMPTY.segments} />} />;
 }
 
 function ChaptersTab({ chapters }: { chapters: Chapter[] }) {
@@ -846,7 +846,7 @@ function ChaptersTab({ chapters }: { chapters: Chapter[] }) {
     { key: 'startMs', header: 'start', align: 'right', render: (r) => ms(r.startMs) },
     { key: 'endMs', header: 'end', align: 'right', render: (r) => ms(r.endMs) },
   ];
-  return <Table columns={cols} rows={chapters} rowKey={(_, i) => i} dense empty={<Text variant="muted">no chapters.</Text>} />;
+  return <Table columns={cols} rows={chapters} rowKey={(_, i) => i} dense empty={<Nothing title={EMPTY.chapters} />} />;
 }
 
 function TrailersTab({ trailers }: { trailers: Trailer[] }) {
@@ -868,7 +868,7 @@ function TrailersTab({ trailers }: { trailers: Trailer[] }) {
       render: (r) => (r.downloadedAt ? <Badge tone="green" dot>local</Badge> : <Badge tone="neutral">linked</Badge>),
     },
   ];
-  return <Table columns={cols} rows={trailers} rowKey={(_, i) => i} dense empty={<Text variant="muted">no trailers.</Text>} />;
+  return <Table columns={cols} rows={trailers} rowKey={(_, i) => i} dense empty={<Nothing title={EMPTY.trailers} />} />;
 }
 
 // role and name lead each row, so a row reads "director Colin Levy …"; the
@@ -895,12 +895,12 @@ function CastTab({ people, from }: { people: Credit[]; from: { id: string; title
   if (hasEpisodeCounts(people)) {
     cols.push({ key: 'episodeCount', header: 'episodes', align: 'right', render: (r) => <NumberCell value={r.episodeCount} /> });
   }
-  return <Table columns={cols} rows={people} rowKey={(r) => r.id} dense empty={<Text variant="muted">no cast.</Text>} />;
+  return <Table columns={cols} rows={people} rowKey={(r) => r.id} dense empty={<Nothing title={EMPTY.cast} />} />;
 }
 
 function DiagnosticsTab({ item }: { item: Item }) {
   const d = item.diagnostics;
-  if (!d) return <Text variant="muted">no diagnostics captured.</Text>;
+  if (!d) return <Nothing title={EMPTY.diagnostics} />;
   return (
     <Facts
       aria-label="diagnostics"
