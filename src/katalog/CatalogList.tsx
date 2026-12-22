@@ -203,7 +203,7 @@ export function CatalogList() {
             : []),
         ]}
         onClearAll={clearFilters}
-        resultCount={!loading && data ? <Facts items={tabCount('items', data.items.length)} aria-label="items" /> : undefined}
+        resultCount={!loading && data ? <Facts items={tabCount('items', data.items.length)} aria-label="items" className="kat__nowrap kat__listcount" /> : undefined}
       />
 
       {error && !refused && data && <ReadFailed what="the titles" error={error} onRetry={refetch} />}

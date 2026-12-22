@@ -586,6 +586,12 @@
 .kat__nowrap .nc-facts__value {
   white-space: nowrap;
 }
+/* the count in the titles' filter bar is as wide as its name and value, not
+   the width the design system's facts ask for on their own */
+.nc-facts.kat__listcount {
+  container-type: normal;
+  flex: none;
+}
 .kat__seltool + .kat__hscroll .nc-dt {
   border-top: 0;
 }
