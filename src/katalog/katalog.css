@@ -47,7 +47,7 @@
 .kat__titlewithposter {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--s-3);
   min-width: 0;
 }
 .kat__head + .kat__body {
@@ -548,7 +548,7 @@
 .kat__tablabel {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.4rem;
+  gap: var(--s-2);
   white-space: nowrap;
 }
 .kat__tabcount {
@@ -817,6 +817,6 @@
 @media (max-width: 389px) {
   .kat__fit .nc-dt__th,
   .kat__fit .nc-dt__cell {
-    padding-inline: 4px;
+    padding-inline: var(--s-1);
   }
 }
