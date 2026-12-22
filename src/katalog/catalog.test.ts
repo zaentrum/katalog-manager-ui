@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, hasOriginalVar, listVariables, withoutSizes } from './catalog.ts';
+import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, hasOriginalVar, listVariables, withoutSizes, yearOptions } from './catalog.ts';
+
+test('K.C1: the year filter offers any, then each year, and the year asked for whatever it is', () => {
+  const now = new Date(2026, 5, 1);
+  const years = yearOptions('', now);
+  assert.deepEqual(years.slice(0, 3).map((o) => o.label), ['any', '2027', '2026']);
+  assert.equal(years[0].value, '');
+  assert.equal(years[years.length - 1].value, '1888');
+  assert.equal(yearOptions('1987', now).length, years.length);
+  assert.equal(yearOptions('1500', now).at(-1)!.value, '1500');
+});
 
 test('the list asks for what each item has on disk and filters by it, and without them asks the rest the same', () => {
   for (const field of ['hasOriginal', 'originalBytes', 'packageBytes']) {

@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DataTable, Badge, Banner, Button, EmptyState, Facts, Input, Select, Field, Status, TextLink } from '@nalet/design-system';
+import { DataTable, Badge, Banner, Button, EmptyState, Facts, FilterBar, Status, TextLink } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { TITLES_POPIN } from './tables';
-import { Search } from 'lucide-react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { filtered, titlesFilterOf, titlesParamsOf, type ListHandOver, type TitlesFilter } from '../lib/apps';
 import { useArtwork, useSeen } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
 import { useCatalogStream, debounced } from '../lib/stream';
-import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, listVariables, withoutSizes } from './catalog';
+import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, listVariables, withoutSizes, yearOptions } from './catalog';
 import { sizeText } from './compliance';
 import { noticeFrom, type DeletionNotice } from './deletion';
 import { titleDeleted } from './outcome';
@@ -34,6 +33,14 @@ interface Item {
 }
 
 const GENRES_Q = `{ genres { name } }`;
+
+const TYPE_OPTIONS = [
+  { label: 'all', value: '' },
+  { label: 'movie', value: 'movie' },
+  { label: 'series', value: 'series' },
+  { label: 'episode', value: 'episode' },
+  { label: 'album', value: 'album' },
+];
 
 // What each item has on disk, after its year: whether it has an original,
 // badged as the packaged column badges its state, a word either way, '—'
@@ -91,6 +98,9 @@ export function CatalogList() {
   const setGenre = set('genre');
   const setYear = set('year');
   const setHasOriginal = set('hasOriginal');
+  // every filter and the search off, as the filter bar's clear all and the
+  // empty state's clear filters do
+  const clearFilters = () => setParams(new URLSearchParams(), { replace: true, state: loc.state });
   // A katalog-manager older than the sizes refuses a list that asks for
   // them: from then on the list is read without them, and shows neither
   // their columns nor their filter.
@@ -171,51 +181,30 @@ export function CatalogList() {
           onDismiss={() => nav({ pathname: loc.pathname, search: loc.search }, { replace: true, state: null })}
         />
       )}
-      <div className="kat__filters">
-        <Field label="search">
-          <Input
-            placeholder="title…"
-            value={search}
-            leading={<Search size={14} />}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </Field>
-        <Field label="type">
-          <Select
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            options={[
-              { label: 'all', value: '' },
-              { label: 'movie', value: 'movie' },
-              { label: 'series', value: 'series' },
-              { label: 'episode', value: 'episode' },
-              { label: 'album', value: 'album' },
-            ]}
-          />
-        </Field>
-        <Field label="genre">
-          <Select
-            value={genre}
-            onChange={(e) => setGenre(e.target.value)}
-            options={[
-              { label: 'all', value: '' },
-              ...(genresData.data?.genres ?? []).map((g) => ({ label: g.name, value: g.name })),
-            ]}
-          />
-        </Field>
-        <Field label="year">
-          <Input type="number" placeholder="any" value={year} onChange={(e) => setYear(e.target.value)} />
-        </Field>
-        {sized && (
-          <Field label="has original">
-            <Select value={hasOriginal} onChange={(e) => setHasOriginal(e.target.value)} options={HAS_ORIGINAL_OPTIONS} />
-          </Field>
-        )}
-        <div className="kat__spacer" />
-        <div className="kat__filter-end">
-          {!loading && data && <Facts items={tabCount('items', data.items.length)} aria-label="items" />}
-        </div>
-      </div>
+      {/* the design system's filter bar: the search, the facets, clear all
+          and the count; on a narrow screen the facets fold behind "filters".
+          The year is a select: the bar counts and clears its facets only */}
+      <FilterBar
+        className="kat__listbar"
+        search={{ value: search, onChange: setSearch, placeholder: 'search titles', label: 'search' }}
+        filters={[
+          { type: 'select', id: 'type', label: 'type', value: type, onChange: setType, options: TYPE_OPTIONS },
+          {
+            type: 'select',
+            id: 'genre',
+            label: 'genre',
+            value: genre,
+            onChange: setGenre,
+            options: [{ label: 'all', value: '' }, ...(genresData.data?.genres ?? []).map((g) => ({ label: g.name, value: g.name }))],
+          },
+          { type: 'select', id: 'year', label: 'year', value: year, onChange: setYear, options: yearOptions(year) },
+          ...(sized
+            ? [{ type: 'select' as const, id: 'original', label: 'has original', value: hasOriginal, onChange: setHasOriginal, options: HAS_ORIGINAL_OPTIONS }]
+            : []),
+        ]}
+        onClearAll={clearFilters}
+        resultCount={!loading && data ? <Facts items={tabCount('items', data.items.length)} aria-label="items" /> : undefined}
+      />
 
       {error && !refused && data && <ReadFailed what="the titles" error={error} onRetry={refetch} />}
       {error && !refused && !data ? (
@@ -238,7 +227,7 @@ export function CatalogList() {
                 headingLevel={3}
                 title="no matches"
                 actions={
-                  <Button size="sm" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+                  <Button size="sm" onClick={clearFilters}>
                     clear filters
                   </Button>
                 }

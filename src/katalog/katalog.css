@@ -65,22 +65,9 @@
   min-width: max-content;
 }
 
-/* the catalog's filters */
-.kat__filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s-3);
+/* the catalog's filter bar over its titles */
+.kat__listbar {
   margin-bottom: var(--s-4);
-}
-.kat__filters > * {
-  min-width: 8.75rem;
-}
-.kat__filters > .kat__filter-end {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  min-width: 0;
 }
 .kat__spacer {
   flex: 1;

@@ -45,6 +45,16 @@ export function hasOriginalVar(choice: string): boolean | null {
   return null;
 }
 
+/** The year filter: any, then every year a title may have, the newest first.
+ *  A year the address asks for beyond these is offered too, so the filter
+ *  shows what the list is asked for. */
+export function yearOptions(chosen: string, now = new Date()): { label: string; value: string }[] {
+  const years: string[] = [];
+  for (let y = now.getFullYear() + 1; y >= 1888; y--) years.push(String(y));
+  if (chosen && !years.includes(chosen)) years.push(chosen);
+  return [{ label: 'any', value: '' }, ...years.map((y) => ({ label: y, value: y }))];
+}
+
 /** The list's filters as the bar holds them. */
 export interface CatalogFilter {
   search: string;

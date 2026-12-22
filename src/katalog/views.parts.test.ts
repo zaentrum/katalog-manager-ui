@@ -79,6 +79,42 @@ test('a retry that fails is an error banner over the steps, and Esc closes the m
   await c.close();
 });
 
+/** The select of the filter bar's facet of this name; c.type takes it as it
+ *  takes an input. */
+const facet = (c: Console, name: string) =>
+  c.all('.nc-filterbar__facet').find((f) => c.text(f.querySelector('.nc-filterbar__facet-label')) === name)?.querySelector('select') as unknown as HTMLInputElement;
+
+test('K.C1: the titles list is narrowed by the design system’s filter bar, which counts and clears', async () => {
+  const c = await openConsole('/katalog/', server.answer);
+  const count = () => c.text(c.find('.nc-filterbar__count'));
+  await c.until(() => /items/.test(count()), 'the count');
+  assert.ok(c.find('input[type="search"][placeholder="search titles"]'));
+  assert.deepEqual(
+    c.all('.nc-filterbar__facet-label').map((l) => c.text(l)),
+    ['type', 'genre', 'year', 'has original'],
+  );
+  assert.equal((c.button('clear all') as HTMLButtonElement).disabled, true);
+  // a year alone is counted as a filter: clear all takes it off
+  await c.type(facet(c, 'year'), '2004');
+  await c.until(() => c.asked.some((a) => a.variables?.year === 2004), 'the list of that year');
+  assert.equal((c.button('clear all') as HTMLButtonElement).disabled, false);
+  await c.click(c.button('clear all'));
+  await c.until(() => facet(c, 'year').value === '', 'the year off');
+  await c.close();
+});
+
+test('K.C1: processing’s step is a filter of its filter bar, and “retry all failed” asks for that step', async () => {
+  const c = await openConsole('/katalog-manage/processing', server.answer);
+  await c.until(() => c.button('actions for transcode, Vellmar Station, 2004'), 'the failed steps');
+  await c.type(facet(c, 'step'), 'transcode');
+  await c.until(() => c.asked.some((a) => a.variables?.step === 'transcode'), 'the list of that step');
+  await c.click(c.button('retry all failed'));
+  await c.click(c.button(/^retry [\d,]+$/, c.dialog()!));
+  await c.until(() => c.requests(/retryFailed/).some((a) => /^mutation/.test(a.query)), 'the retry');
+  assert.equal(c.requests(/^mutation/)[0].variables.s, 'transcode');
+  await c.close();
+});
+
 test('K.C1: a series with no episodes yet is an empty state', async () => {
   const c = await openConsole('/katalog/item/s4?tab=episodes', server.answer);
   await c.until(() => emptyStates(c).length > 0, 'the empty state');

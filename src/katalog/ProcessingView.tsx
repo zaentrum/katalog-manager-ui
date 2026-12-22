@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banner, Button, DataTable, Facts, Field, Modal, NumberCell, Select, Spinner, Text, Toolbar } from '@nalet/design-system';
+import { Banner, Button, DataTable, Facts, FilterBar, Modal, NumberCell, Spinner, Text, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
@@ -168,6 +168,11 @@ export function ProcessingView() {
 
   return (
     <div className="kat__view">
+      {/* the step is a filter of the view, and of "retry all failed" */}
+      <FilterBar
+        filters={[{ type: 'select', id: 'step', label: 'step', value: step, onChange: setStep, options: stepOptions() }]}
+        onClearAll={() => setStep('')}
+      />
       <Toolbar
         label="processing"
         actions={[
@@ -186,11 +191,7 @@ export function ProcessingView() {
           },
           { id: 'refresh', label: 'refresh', icon: <RefreshCw size={14} />, onSelect: refetch },
         ]}
-      >
-        <Field label="step">
-          <Select value={step} onChange={(e) => setStep(e.target.value)} options={stepOptions()} />
-        </Field>
-      </Toolbar>
+      />
       {o &&
         (o.retry.available ? (
           <Facts items={retryFacts(o.retry)} aria-label="retry policy" className="kat__facts-row kat__policy" />
