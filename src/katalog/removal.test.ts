@@ -4,11 +4,13 @@ import { codeOf } from '../lib/errors.ts';
 import type { DeleteResult } from './deletion.ts';
 import { DialogSend, SEND_LIMIT_MS, SendGates, failedAs, type Sink } from './outcome.ts';
 import {
+  changedSince,
   chosen,
   deleteLabel,
   deleteMutation,
   keptCount,
   notPreviewedHere,
+  notSent,
   onlyCopyStatus,
   regenerable,
   removalFacts,
@@ -27,7 +29,7 @@ const facts = (...args: Parameters<typeof removalFacts>) => removalFacts(...args
 
 test('what goes and what stays follows the two boxes, each a name and its value', () => {
   assert.deepEqual(facts('series', preview, none), [
-    ['seasons', '2'], ['episodes', '8'], ['media files', 'kept'], ['packages', 'kept'], ['next scan', 're-imports'], ['undo', 'none'],
+    ['seasons', '2'], ['episodes', '8'], ['media files', 'kept'], ['packages', 'kept'], ['undo', 'none'],
   ]);
   assert.deepEqual(facts('series', preview, both), [
     ['seasons', '2'], ['episodes', '8'], ['media files', '5'], ['packages', '8'], ['gone for good', preview.onlyCopies], ['undo', 'none'],
@@ -43,13 +45,44 @@ test('what goes and what stays follows the two boxes, each a name and its value'
   }
 });
 
+test('a scan re-imports only what is known to stay: originals there and no title with its package alone', () => {
+  const next = (p: RemovalPreview | null, asked = none) => facts('series', p, asked).some(([name]) => name === 'next scan');
+  const whole = { ...preview, onlyCopies: [] };
+  assert.equal(next(whole), true);
+  assert.equal(next(preview), false, 'a title has its package alone');
+  assert.equal(next(whole, both), false, 'the originals go');
+  assert.equal(next({ ...whole, files: 0 }), false);
+  assert.equal(next(null), false, 'no preview');
+});
+
+test('a refused preview says no zero: what it did not count is left out', () => {
+  // a tree the server will not take: it counted nothing
+  const nothing = { ...preview, items: 0, seasons: 0, episodes: 0, files: 0, packages: 0, onlyCopies: [], refused: 'nothing was removed' };
+  assert.deepEqual(facts('series', nothing, none), [['undo', 'none']]);
+  assert.deepEqual(facts('series', nothing, both, 8), [['undo', 'none']]);
+  // a folder that is not there: its files are not counted, the rest is
+  assert.deepEqual(facts('series', { ...preview, files: 0, onlyCopies: [], refused: 'a folder is missing' }, none), [
+    ['seasons', '2'], ['episodes', '8'], ['packages', 'kept'], ['undo', 'none'],
+  ]);
+});
+
+test('what goes changed since it was shown: the episodes, the files, the packages or the only copies', () => {
+  assert.equal(changedSince(preview, { ...preview, onlyCopies: [...preview.onlyCopies].reverse(), items: 12, kept: ['x'] }), false);
+  for (const other of [{ episodes: 9 }, { files: 4 }, { packages: 9 }, { onlyCopies: [preview.onlyCopies[0], 'A Show · S01E03 · Three'] }]) {
+    assert.equal(changedSince(preview, { ...preview, ...other }), true, Object.keys(other)[0]);
+  }
+  const problem = failedAs('couldn’t delete the title', notSent());
+  assert.equal(problem.text, 'what goes: changed');
+  assert.equal(problem.facts, undefined, 'the dialog’s own: no server words to show');
+});
+
 test('the episodes shown before a refused send stand beside the new number, where it changed', () => {
   assert.deepEqual(facts('series', preview, none, 7).slice(1, 3), [['episodes', '8'], ['episodes before', '7']]);
   assert.ok(!facts('series', preview, none, 8).some(([name]) => name === 'episodes before'));
 });
 
 test('without a preview the dialog says only what needs none, and takes nothing from disk', () => {
-  assert.deepEqual(facts('series', null, none), [['media files', 'kept'], ['packages', 'kept'], ['next scan', 're-imports'], ['undo', 'none']]);
+  assert.deepEqual(facts('series', null, none), [['media files', 'kept'], ['packages', 'kept'], ['undo', 'none']]);
   for (const p of [{ state: 'loading' }, { state: 'old', error: 'x' }, { state: 'failed', error: 'x' }] as const) {
     assert.deepEqual(chosen(both, p), none, p.state);
   }
@@ -131,42 +164,65 @@ test('a refusal is read by its code: a busy catalog and changed episodes said ou
   ]);
 });
 
-// a delete that answers after the limit, its dialog open or left
-async function late(t: import('node:test').TestContext, errors: string[], open = true) {
+// a delete that answers after the limit: done, or failed; its dialog open or
+// left, the admin still on the title's page (here) or elsewhere
+async function late(t: import('node:test').TestContext, end: { errors: string[] } | { failure: Error }, { open = true, here = true } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const box = new DialogSend(open, 'delete late', new SendGates());
   const log: string[] = [];
   const sink = (name: string): Sink => ({
     clear: () => log.push(`${name} clear`),
     show: () => log.push(`${name} show`),
-    fail: () => log.push(`${name} fail`),
+    fail: (e, asked) => log.push(`${name} fail: ${failedAs(asked ?? null, e).text}`),
     partly: (text) => log.push(`${name} ${text}`),
   });
   box.enter();
   box.receives(sink('dialog'), () => log.push('dialog closes'));
   let answer: (r: DeleteResult) => void = () => {};
-  const sending = box.sendDelete(sink('dialog'), sink('page'), null, 'x', 'A Show', both, () => new Promise((r) => (answer = r)), {
+  let fail: (e: Error) => void = () => {};
+  const run = () => new Promise<DeleteResult>((r, j) => ((answer = r), (fail = j)));
+  const sending = box.sendDelete(sink('dialog'), sink('page'), null, 'couldn’t delete the title', 'A Show', both, run, {
     close: () => log.push('close'),
     toList: () => log.push('list'),
-    stillHere: () => true,
+    stillHere: () => here,
+    listChanged: () => log.push('list changed'),
     show: () => log.push('shows'),
   });
   t.mock.timers.tick(SEND_LIMIT_MS);
   assert.equal(await sending, false);
   log.length = 0;
-  answer({ deleted: true, itemsRemoved: 3, filesRemoved: 0, packagesRemoved: 0, errors });
+  if ('failure' in end) fail(end.failure);
+  else answer({ deleted: true, itemsRemoved: 3, filesRemoved: 0, packagesRemoved: 0, errors: end.errors });
   await new Promise((r) => setImmediate(r));
   return log;
 }
 
 test('a late answer with something kept shows in the open dialog, which stays', async (t) => {
-  assert.deepEqual(await late(t, ['kept']), ['dialog clear', 'shows']);
+  assert.deepEqual(await late(t, { errors: ['kept'] }), ['list changed', 'dialog clear', 'shows']);
 });
 
 test('a late answer with something kept, the dialog left, is said on the page and opens nothing', async (t) => {
-  assert.deepEqual(await late(t, ['kept'], false), ['page deleted', 'dialog closes']);
+  assert.deepEqual(await late(t, { errors: ['kept'] }, { open: false }), ['list changed', 'page deleted', 'dialog closes']);
 });
 
-test('a late answer where all went closes the dialog, and opens none', async (t) => {
-  assert.deepEqual(await late(t, []), ['dialog closes']);
+test('a late answer where all went takes the admin still on the title’s page to the list', async (t) => {
+  assert.deepEqual(await late(t, { errors: [] }), ['list changed', 'close', 'list']);
+});
+
+test('a late answer where all went, the admin elsewhere, takes them nowhere', async (t) => {
+  assert.deepEqual(await late(t, { errors: [] }, { here: false }), ['list changed', 'dialog closes']);
+});
+
+const unfinished = () => refusal('REMOVAL_UNFINISHED', '2 of 6 items were removed; stopped at x');
+
+test('a refusal after the limit is said where the admin is: the dialog, else the page', async (t) => {
+  assert.deepEqual(await late(t, { failure: unfinished() }), ['dialog fail: removal unfinished']);
+});
+
+test('a refusal after the limit, the dialog left and the admin elsewhere, is the page’s, and the list reads again', async (t) => {
+  assert.deepEqual(await late(t, { failure: unfinished() }, { open: false, here: false }), ['list changed', 'page fail: removal unfinished']);
+});
+
+test('a late failure that is no refusal of the server’s says nothing more', async (t) => {
+  assert.deepEqual(await late(t, { failure: new Error('katalog-manager 502') }), []);
 });

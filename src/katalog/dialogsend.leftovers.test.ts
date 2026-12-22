@@ -260,7 +260,7 @@ test('a late answer that is not done is dropped as a failure is', async (t) => {
   assert.equal(n.dialog.shown, n.shown);
 });
 
-test('a delete done after the limit tells the list, with no navigation and no outcome; one that fails late does nothing', async (t) => {
+test('a delete done after the limit tells the list and takes the admin still on the page there; one that fails late, with no refusal, does nothing', async (t) => {
   watchTimers(t);
   const box = new DialogSend(true, 'delete m1', new SendGates());
   box.enter();
@@ -280,7 +280,7 @@ test('a delete done after the limit tells the list, with no navigation and no ou
   assert.equal(await sending, false);
   answer(result);
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(calls, ['listChanged']);
+  assert.deepEqual(calls, ['listChanged', 'close', 'toList']);
   const later = new DialogSend(true, 'delete m2', new SendGates());
   const calls2: string[] = [];
   const sending2 = later.sendDelete(banner(), banner(), null, 'x', 'sample TITLE', noFiles, held, { ...after, listChanged: () => calls2.push('listChanged') });

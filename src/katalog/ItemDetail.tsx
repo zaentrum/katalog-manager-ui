@@ -35,7 +35,7 @@ import { episodeStateText } from './processing';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
 import { confirmsTitle, deletesFromDisk, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion';
-import { chosen, deleteLabel, deleteMutation } from './removal';
+import { CHANGED_SINCE, changedSince, chosen, deleteLabel, deleteMutation, notSent } from './removal';
 import { RemovalBody, RemovalResult, useRemovalPreview } from './RemovalDialog';
 import { codeOf } from '../lib/errors';
 import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type ReencodeResult } from './reencode';
@@ -351,6 +351,9 @@ function ItemPage({ id }: { id: string }) {
       asked,
       async () => {
         try {
+          // with files ticked, what goes is read again: nothing is sent where
+          // it is no longer what the dialog showed
+          if (told && deletesFromDisk(asked) && changedSince(told, await removal.reread())) throw notSent();
           const d = await gql<{ deleteItem: DeleteResult }>(deleteMutation(!!told), {
             id,
             f: asked.files,
@@ -362,11 +365,11 @@ function ItemPage({ id }: { id: string }) {
           const code = codeOf(e);
           setSendRefused({ code, before: told?.episodes ?? null });
           // the title is not what the dialog showed: what goes is read
-          // again, and the admin decides again, the title typed anew
-          if (code === 'EPISODES_CHANGED' || code === 'REMOVAL_UNFINISHED') {
-            setDelTyped('');
-            removal.reload();
-          }
+          // again (the dialog's own refusal has it), and the admin decides
+          // again, the title typed anew
+          const stale = code === 'EPISODES_CHANGED' || code === 'REMOVAL_UNFINISHED';
+          if (stale || code === CHANGED_SINCE) setDelTyped('');
+          if (stale) removal.reload();
           if (code === 'REMOVAL_UNFINISHED') refetch();
           throw e;
         }

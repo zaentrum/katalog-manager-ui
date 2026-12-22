@@ -49,7 +49,7 @@ async function open(id: string, answer: (a: Asked) => Answered | Promise<Answere
 
 test('a season’s dialog gives the number of its episodes, and its button names them', async () => {
   const c = await open('s1s1');
-  assert.deepEqual(facts(c), ['episodes: 4', 'media files: kept', 'packages: kept', 'next scan: re-imports', 'undo: none']);
+  assert.deepEqual(facts(c), ['episodes: 4', 'media files: kept', 'packages: kept', 'undo: none']);
   assert.equal(c.text(sender(c)), 'delete season + episodes');
   await c.close();
 });
@@ -68,7 +68,6 @@ test('where a package is the only copy the box says so with the number of titles
     'media files: kept',
     'packages: 8',
     'gone for good: Pellam Bay · S01E01 · Chapter 1 | Pellam Bay · S01E02 · Chapter 2 | Pellam Bay · S02E03 · Chapter 3',
-    'next scan: re-imports',
     'undo: none',
   ]);
   // what the server keeps, and why, under details
@@ -84,8 +83,10 @@ test('where a package is the only copy the box says so with the number of titles
 test('packages with their originals there say regenerable, until the originals go too', async () => {
   const c = await open('s2');
   assert.match(c.text(c.dialog()), /delete packages ?regenerable/);
+  assert.ok(facts(c).includes('next scan: re-imports'), 'the originals stay and are found again');
   await tick(c, FILES);
   assert.doesNotMatch(c.text(c.dialog()), /regenerable/);
+  assert.ok(!facts(c).some((f) => f.startsWith('next scan')), facts(c).join());
   await c.close();
 });
 
@@ -95,6 +96,7 @@ test('the delete sends the number of episodes shown; all gone, the list says so'
   await c.until(() => !c.dialog() && /deleted “Pellam Bay”/.test(c.text()), 'the list’s notice');
   const [sent] = c.requests(DELETE);
   assert.deepEqual(sent.variables, { id: 's1', f: false, p: false, n: 8 });
+  assert.equal(c.requests(PREVIEW).length, 1, 'with no box ticked nothing is read again');
   await c.close();
 });
 
@@ -141,7 +143,7 @@ test('a busy catalog is said outright with try again, the boxes and the typed ti
   assert.equal(typed(c).value, 'Pellam Bay');
   assert.equal(boxes(c)[PACKAGES].checked, true);
   assert.ok(focused(), 'the focus is in the dialog');
-  assert.equal(c.requests(PREVIEW).length, 1, 'nothing changed, nothing is read again');
+  assert.equal(c.requests(PREVIEW).length, 2, 'at opening and before the send; the refusal reads nothing again');
   // another choice is another send, by its own name
   await tick(c, FILES);
   assert.equal(c.text(sender(c)), 'delete series + episodes + files');
@@ -206,7 +208,7 @@ test('a preview that can’t be read: the boxes are off, a delete without files 
   assert.match(c.text(c.dialog()), /couldn’t load what goes/);
   assert.match(c.text(c.dialog()), /server problem/);
   assert.deepEqual(boxes(c).map((b) => b.disabled), [true, true]);
-  assert.deepEqual(facts(c), ['media files: kept', 'packages: kept', 'next scan: re-imports', 'undo: none']);
+  assert.deepEqual(facts(c), ['media files: kept', 'packages: kept', 'undo: none']);
   down = false;
   // the button that has the focus goes with the banner
   c.button('try again', c.dialog()!)!.focus();
@@ -220,10 +222,14 @@ test('a preview that can’t be read: the boxes are off, a delete without files 
 test('a preview that fails after boxes were ticked takes nothing from disk', async () => {
   let down = false;
   const answer = refusing('EPISODES_CHANGED', 'nothing was removed');
-  const c = await open('s1', (a) => (down && PREVIEW.test(a.query) ? { status: 502 } : answer(a)));
+  // the preview answers until the delete is refused
+  const c = await open('s1', (a) => {
+    if (down && PREVIEW.test(a.query)) return { status: 502 };
+    down ||= DELETE.test(a.query);
+    return answer(a);
+  });
   await tick(c, FILES);
   await c.type(typed(c), 'Pellam Bay');
-  down = true;
   await c.click(sender(c));
   await c.until(() => /couldn’t load what goes/.test(c.text(c.dialog())), 'the preview failed');
   assert.deepEqual(boxes(c).map((b) => [b.checked, b.disabled]), [[false, true], [false, true]]);
@@ -260,6 +266,74 @@ test('while a send is under way the button is off and the focus stays in the dia
   assert.ok(focused(), 'the focus is in the dialog');
   answer({ status: 502 });
   await c.until(() => /couldn’t delete the title/.test(c.text(c.dialog())), 'the failure');
+  await c.close();
+});
+
+test('while what goes is still being read, nothing can be sent', async () => {
+  let answer!: (a: Answered) => void;
+  const held = new Promise<Answered>((resolve) => (answer = resolve));
+  const c = await openConsole('/katalog/item/s1', (a) => (PREVIEW.test(a.query) ? held : server.answer(a)));
+  await c.click(await c.until(() => c.button('delete'), 'the delete button'));
+  await c.until(() => c.dialog() && c.find('.nc-spinner', c.dialog()!), 'the read under way');
+  assert.equal(sender(c).disabled, true);
+  await c.click(sender(c));
+  assert.equal(c.requests(DELETE).length, 0);
+  answer({ status: 502 });
+  await c.until(() => !sender(c).disabled, 'the read over');
+  await c.close();
+});
+
+// the dialog's read before the send finds the server's preview changed by change
+function changing(change: (p: Record<string, unknown>) => void) {
+  let reads = 0;
+  return async (a: Asked): Promise<Answered> => {
+    const answered = await server.answer(a);
+    if (PREVIEW.test(a.query) && ++reads > 1) change((answered.data as { removalPreview: Record<string, unknown> }).removalPreview);
+    return answered;
+  };
+}
+
+test('what goes changed since the dialog showed it: nothing is sent, the new numbers, the title typed anew', async () => {
+  const c = await open('s1', changing((p) => Object.assign(p, { packages: 9, onlyCopies: ['Pellam Bay · S02E04 · Chapter 4'] })));
+  await tick(c, PACKAGES);
+  await c.type(typed(c), 'Pellam Bay');
+  sender(c).focus();
+  await c.click(sender(c));
+  await c.until(() => /what goes: changed/.test(c.text(c.dialog())), 'the banner');
+  assert.equal(c.requests(DELETE).length, 0);
+  assert.ok(facts(c).includes('packages: 9'), facts(c).join());
+  assert.ok(facts(c).includes('gone for good: Pellam Bay · S02E04 · Chapter 4'), facts(c).join());
+  assert.equal(typed(c).value, '', 'the decision is made again');
+  assert.equal(sender(c).disabled, true);
+  assert.ok(focused(), 'the focus is in the dialog');
+  // the same again is what the dialog shows: it is sent
+  await c.type(typed(c), 'Pellam Bay');
+  await c.click(sender(c));
+  await c.until(() => c.requests(DELETE).length === 1, 'the send');
+  await c.close();
+});
+
+test('where the read before a send with files fails, nothing is sent', async () => {
+  let down = false;
+  const c = await open('s1', (a) => (down && PREVIEW.test(a.query) ? { status: 502 } : server.answer(a)));
+  await tick(c, FILES);
+  await c.type(typed(c), 'Pellam Bay');
+  down = true;
+  await c.click(sender(c));
+  await c.until(() => /couldn’t delete the title/.test(c.text(c.dialog())), 'the failure');
+  assert.equal(c.requests(DELETE).length, 0);
+  assert.equal(typed(c).value, 'Pellam Bay', 'nothing changed');
+  await c.close();
+});
+
+test('a refused preview says refused, and no count it did not make', async () => {
+  const nothing = { items: 0, seasons: 0, episodes: 0, files: 0, packages: 0, onlyCopies: [], unlinked: [], kept: [] };
+  const why = 'nothing was removed: not every item under s1 is an episode or a season of it';
+  const c = await open('s1', (a) => (PREVIEW.test(a.query) ? { data: { removalPreview: { ...nothing, refused: why } } } : server.answer(a)));
+  assert.match(c.text(c.dialog()), /warning: ?refused/);
+  assert.match(c.text(c.dialog()), /not every item under s1/);
+  assert.doesNotMatch(c.text(c.dialog()), /with files/);
+  assert.deepEqual(facts(c), ['undo: none']);
   await c.close();
 });
 

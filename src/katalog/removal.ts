@@ -78,21 +78,38 @@ export interface RemovalFact {
  *  showed when the send was refused, or stopped. */
 export function removalFacts(type: string, p: RemovalPreview | null, asked: DeleteFiles, before: number | null = null): RemovalFact[] {
   const facts: RemovalFact[] = [];
-  if (p && type === 'series') facts.push({ name: W.seasons, value: fmtCount(p.seasons) });
-  if (p && holdsEpisodes(type)) {
+  // a refused preview counted only what it could (nothing of a tree it won't
+  // take, no file in a folder that is not there): its zeros say nothing
+  const counted = (n: number | undefined) => !p?.refused || (p.items > 0 && n !== 0);
+  if (p && type === 'series' && counted(p.seasons)) facts.push({ name: W.seasons, value: fmtCount(p.seasons) });
+  if (p && holdsEpisodes(type) && counted(p.episodes)) {
     facts.push({ name: W.episodes, value: fmtCount(p.episodes) });
     if (before !== null && before !== p.episodes) facts.push({ name: W.episodesBefore, value: fmtCount(before) });
   }
   // none of a kind is 0, ticked or not
   const goes = (ticked: boolean, n: number | undefined) => (n === 0 ? '0' : ticked && n !== undefined ? fmtCount(n) : W.kept);
-  facts.push({ name: W.files, value: goes(asked.files, p?.files) });
-  facts.push({ name: W.packages, value: goes(asked.packages, p?.packages) });
+  if (counted(p?.files)) facts.push({ name: W.files, value: goes(asked.files, p?.files) });
+  if (counted(p?.packages)) facts.push({ name: W.packages, value: goes(asked.packages, p?.packages) });
   if (p && asked.packages && p.onlyCopies.length) facts.push({ name: W.goneForGood, value: p.onlyCopies });
   if (p && p.unlinked.length) facts.push({ name: W.withoutFile, value: p.unlinked });
-  if (!asked.files && p?.files !== 0) facts.push({ name: W.nextScan, value: W.reimports });
+  // said only where it is known: the originals stay, and no title has its
+  // package alone (of which a scan would find nothing)
+  if (p && !asked.files && p.files > 0 && !p.onlyCopies.length) facts.push({ name: W.nextScan, value: W.reimports });
   facts.push({ name: W.undo, value: W.none });
   return facts;
 }
+
+/** Whether what a tick takes is no longer what the dialog showed: the
+ *  episodes, the files, the packages or the only copies. */
+export function changedSince(seen: RemovalPreview, now: RemovalPreview): boolean {
+  const only = (p: RemovalPreview) => [...p.onlyCopies].sort().join('\n');
+  return seen.episodes !== now.episodes || seen.files !== now.files || seen.packages !== now.packages || only(seen) !== only(now);
+}
+
+/** The code of the dialog's own refusal, where it sent nothing as what goes
+ *  changed since it was shown, and the failure that carries it. */
+export const CHANGED_SINCE = 'WHAT_GOES_CHANGED';
+export const notSent = () => Object.assign(new Error(W.changedSince), { errors: [{ extensions: { code: CHANGED_SINCE } }] });
 
 /** The status of the packages box: the titles whose package is their only
  *  copy; in a series or a season with their number. null: none is. */

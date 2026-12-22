@@ -7,7 +7,7 @@
 
 import { NO_ANSWER, codeOf } from '../lib/errors.ts';
 import { deletionFacts, deletionNotice, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion.ts';
-import { removedOf } from './removal.ts';
+import { CHANGED_SINCE, removedOf } from './removal.ts';
 import { DELETED_FACTS, FAILURE_FACTS, REASONS, REMOVAL_WORDS, TOASTS, couldnt, type Answer, type Reason } from './words.ts';
 
 export interface Problem {
@@ -83,6 +83,9 @@ export interface Away {
   // read again (no outcome, no close). true: the dialog shows the answer
   // itself and stays open
   late?: () => boolean | void;
+  // where this is set, a refusal that came after the limit (the server names
+  // it by a code) is said all the same; called before it is shown
+  lost?: () => void;
   // the dialog of the same send in any view that is there now, open or not
   visitor?: () => Follower | null;
   // the dialog of the same send in a view entered again, where it is open
@@ -127,30 +130,30 @@ export const SEND_LIMIT_MS = 30_000;
 // limited is run with a limit: past ms it rejects as a request that got no
 // answer (reasonOf reads it as unreachable). An answer that comes later is
 // not shown: a late success goes to late (the request is not aborted, so the
-// server may have done the action), a late failure is dropped.
-export function limited<T>(run: () => Promise<T>, ms: number = SEND_LIMIT_MS, late?: (v: T) => void): Promise<T> {
+// server may have done the action), a late failure to lost, else dropped.
+export function limited<T>(run: () => Promise<T>, ms: number = SEND_LIMIT_MS, late?: (v: T) => void, lost?: (e: unknown) => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let over = false;
     const timer = setTimeout(() => {
       over = true;
       reject(new Error(NO_ANSWER));
     }, ms);
+    // no one awaits what comes late: a throw here would go unhandled
+    const after = (take: () => void) => {
+      try {
+        take();
+      } catch (e) {
+        console.error(e);
+      }
+    };
     run().then(
       (v) => {
-        if (over) {
-          // no one awaits this: a throw here would go unhandled
-          try {
-            late?.(v);
-          } catch (e) {
-            console.error(e);
-          }
-          return;
-        }
+        if (over) return after(() => late?.(v));
         clearTimeout(timer);
         resolve(v);
       },
       (e) => {
-        if (over) return;
+        if (over) return after(() => lost?.(e));
         clearTimeout(timer);
         reject(e);
       },
@@ -311,9 +314,18 @@ export async function submit(
       }
     : sink;
   const done = await attempt(routed, asked, () =>
-    limited(run, SEND_LIMIT_MS, (a) => {
-      if (a.done) away?.late?.();
-    }),
+    limited(
+      run,
+      SEND_LIMIT_MS,
+      (a) => {
+        if (a.done) away?.late?.();
+      },
+      (e) => {
+        if (!away?.lost || !codeOf(e)) return;
+        away.lost();
+        routed.fail(e, asked);
+      },
+    ),
   );
   if (done) {
     // a send done with no text to show (a delete's) took no banner away yet:
@@ -391,11 +403,12 @@ export class DialogSend implements Peer {
 
   // where a left dialog reports, read when the answer comes: its view's page,
   // or above the views once the view is gone too
-  away(page: Sink, above: Sink | null, also?: () => readonly Fact[] | undefined, late?: () => boolean | void): Away {
+  away(page: Sink, above: Sink | null, also?: () => readonly Fact[] | undefined, late?: () => boolean | void, lost?: () => void): Away {
     const mounted = () => this.isMounted;
     return {
       open: () => this.isOpen && this.isMounted,
       also,
+      lost,
       // a send done after its limit: what the caller adds, then the page's
       // data is read again, in the view of another visit if there is one,
       // else in this one where it is still there
@@ -422,8 +435,9 @@ export class DialogSend implements Peer {
     close: () => void,
     also?: () => readonly Fact[] | undefined,
     late?: () => boolean | void,
+    lost?: () => void,
   ): Promise<boolean> {
-    const r = await this.gates.through(this.key, () => submit(dialog, asked, run, close, this.away(page, above, also, late)));
+    const r = await this.gates.through(this.key, () => submit(dialog, asked, run, close, this.away(page, above, also, late, lost)));
     return r.sent ? r.value : false;
   }
 
@@ -498,14 +512,26 @@ export class DialogSend implements Peer {
       },
       // a failure on the title's own page has its heading: no title fact there
       () => (after.stillHere() ? undefined : [{ name: DELETED_FACTS.title, value: title }]),
-      // a delete done after the limit: the list reads again; what was kept or
-      // failed is said all the same, never closed over as if all went
+      // a delete done after the limit: the list reads again. The admin still
+      // on the title's page goes to the list, which says what was deleted;
+      // what was kept or failed is said, never closed over as if all went
       () => {
         after.listChanged?.();
-        if (!result?.errors?.length) return false;
+        if (!result) return false;
+        if (!result.errors?.length) {
+          if (!after.stillHere()) return false;
+          after.close();
+          after.toList({ deleted: deletionNotice(title, what, result) });
+          return true;
+        }
         if (stays()) return true;
         report(result);
         return false;
+      },
+      // a refusal after the limit is said (a removal that stopped has removed
+      // some of it); elsewhere the list reads again
+      () => {
+        if (!after.stillHere()) after.listChanged?.();
       },
     );
   }
@@ -534,6 +560,8 @@ export function failureText(e: unknown): string {
 // failure.
 function refusedAs(code: string | null, said: string, also: readonly Fact[]): Problem | null {
   const words: Fact = { name: FAILURE_FACTS.details, value: said };
+  // the dialog's own, with nothing of a server's to show
+  if (code === CHANGED_SINCE) return { text: REMOVAL_WORDS.changedSince, details: null, facts: also.length ? also : undefined };
   if (code === 'CATALOG_BUSY') return { text: REMOVAL_WORDS.catalogBusy, details: null, facts: [words, ...also] };
   if (code === 'EPISODES_CHANGED') return { text: REMOVAL_WORDS.episodesChanged, details: null, facts: [words, ...also] };
   if (code !== 'REMOVAL_UNFINISHED') return null;

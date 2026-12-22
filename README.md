@@ -125,11 +125,17 @@ media files and the packages (their number where ticked, "kept" where not), the
 titles whose package is the only copy (a status on the packages box, and by
 name under "gone for good" once ticked), the titles that stay and lose their
 file, and what stays on disk and why. "regenerable" is said only where every
-package has its original and the originals stay. The delete names the number of
-episodes shown (`expectedEpisodes`): where another number would go, or a removal
-stopped on its way, the dialog reads again and the title is typed anew. A busy
-catalog says so, with **try again**. A removal done with errors stays in the
-dialog with what went and what was kept; closed, the list says it too.
+package has its original and the originals stay; "next scan: re-imports" only
+where the originals stay and no title has its package alone. A preview that
+says the removal would be refused says so, with no count of zero. The delete
+names the number of episodes shown (`expectedEpisodes`): where another number
+would go, or a removal stopped on its way, the dialog reads again and the title
+is typed anew. With a box ticked the preview is read again before the send:
+where the episodes, files, packages or only copies differ, nothing is sent and
+the title is typed anew. A busy catalog says so, with **try again**. A removal
+done with errors stays in the dialog with what went and what was kept; closed,
+the list says it too. A delete answered after 30 seconds still takes the admin
+on the title's page to the list, and a refusal that late is still said.
 
 Without a preview nothing leaves the disk: the boxes are off and a delete
 removes the catalog's entry alone, where the preview couldn't be read and

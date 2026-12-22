@@ -100,8 +100,8 @@ export const REMOVAL_WORDS = {
   loading: 'loading',
   // where katalog-manager has no preview
   unknown: 'what goes: unknown',
-  // a preview that says deleteItem would refuse, asked with files and packages
-  refused: 'with files: refused',
+  // a preview that says deleteItem would refuse
+  refused: 'refused',
   seasons: 'seasons',
   episodes: 'episodes',
   episodesBefore: 'episodes before',
@@ -134,6 +134,7 @@ export const REMOVAL_WORDS = {
   // refusals said by themselves: nothing was changed
   catalogBusy: 'catalog busy',
   episodesChanged: 'episodes changed',
+  changedSince: 'what goes: changed',
 } as const;
 
 // The banner of a list that could not be read again, with what it shows.

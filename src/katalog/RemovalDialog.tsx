@@ -4,7 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { useGql } from '../lib/gql';
 import { read } from '../lib/read';
 import type { DeleteFiles, DeleteResult } from './deletion';
-import { causeFacts, limited } from './outcome';
+import { SEND_LIMIT_MS, causeFacts, limited } from './outcome';
 import {
   PREVIEW_QUERY,
   keptCount,
@@ -23,9 +23,14 @@ import { FAILURE_FACTS, REASONS, REMOVAL_WORDS as W, couldnt } from './words';
 // removalPreview: what goes and what stays, and after a removal done in part
 // what went.
 
+// REREAD_LIMIT_MS is how long the read before a delete may wait: less than
+// the send it is part of, so that nothing is sent once the send was given up.
+const REREAD_LIMIT_MS = SEND_LIMIT_MS / 2;
+
 // useRemovalPreview reads what removing the title would take, when its dialog
 // opens and again on reload. A read that gets no answer in time failed.
-export function useRemovalPreview(id: string, open: boolean): { preview: Preview; reload: () => void } {
+// reread reads it for a send: what is shown is replaced by the answer alone.
+export function useRemovalPreview(id: string, open: boolean): { preview: Preview; reload: () => void; reread: () => Promise<RemovalPreview> } {
   const gql = useGql();
   const [preview, setPreview] = useState<Preview>({ state: 'loading' });
   const [nonce, setNonce] = useState(0);
@@ -45,7 +50,12 @@ export function useRemovalPreview(id: string, open: boolean): { preview: Preview
     setPreview({ state: 'loading' });
     setNonce((n) => n + 1);
   }, []);
-  return { preview, reload };
+  const reread = async () => {
+    const d = await limited(() => gql<{ removalPreview: RemovalPreview }>(PREVIEW_QUERY, { id }), REREAD_LIMIT_MS);
+    setPreview({ state: 'ready', preview: d.removalPreview });
+    return d.removalPreview;
+  };
+  return { preview, reload, reread };
 }
 
 // lines is titles or the server's lines, one a line.
