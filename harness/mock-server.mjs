@@ -427,6 +427,80 @@ const nameOf = (r) =>
     ? `${r.seriesTitle} · S${String(r.season).padStart(2, '0')}E${String(r.episode).padStart(2, '0')} · ${r.title}`
     : `${r.title} (${r.year})`;
 
+// What removing a title takes, as katalog-manager's removalPreview counts it
+// (files and packages both asked for), made up for the titles the pages open.
+// m002's original was retired: its package is its only copy. So are the
+// packages of some episodes of s1 and of its first season, s1s1; s2 has none
+// that is.
+const SEASONS = [{ id: 's1s1', series: 's1', title: 'Season 1', episodes: 4 }];
+const chapter = (season, k) => `Pellam Bay · S0${season}E0${k} · Chapter ${k}`;
+const REMOVALS = {
+  s1: { items: 11, seasons: 2, episodes: 8, files: 5, packages: 8, onlyCopies: [chapter(1, 1), chapter(1, 2), chapter(2, 3)],
+    kept: ['media: /media/shows/pellam-bay/s01e04.mkv is a file of item s9e1 too, which is kept: it stays'] },
+  s1s1: { items: 5, seasons: 1, episodes: 4, files: 2, packages: 4, onlyCopies: [chapter(1, 1), chapter(1, 2)] },
+  s2: { items: 10, seasons: 3, episodes: 6, files: 6, packages: 6 },
+  s4: { items: 3, seasons: 2, episodes: 0, files: 0, packages: 0 },
+  m002: { files: 0, packages: 1, onlyCopies: ['Wenholm (1992)'] },
+};
+// the episodes added to a title while its dialog was open (mock-fail
+// deleteItem=changed), and the titles a removal that stopped left in part
+// (deleteItem=unfinished)
+const added = new Map();
+const stopped = new Set();
+function removalOf(id) {
+  const row = library.find((r) => r.itemId === id);
+  const p = { items: 1, seasons: 0, episodes: row?.kind === 'EPISODE' ? 1 : 0, files: 1, packages: 1, onlyCopies: [], unlinked: [], kept: [],
+    refused: null, ...REMOVALS[id] };
+  const more = added.get(id) ?? 0;
+  p.items += more;
+  p.episodes += more;
+  if (stopped.has(id)) {
+    // half of the episodes are gone, with their files
+    const gone = Math.ceil(p.episodes / 2);
+    p.items -= gone;
+    p.episodes -= gone;
+    p.files = Math.max(p.files - gone, 0);
+    p.packages = Math.max(p.packages - gone, 0);
+    p.onlyCopies = p.onlyCopies.slice(2);
+  }
+  return p;
+}
+const refusal = (code, message) => ({ errors: [{ message, path: ['deleteItem'], extensions: { code } }] });
+
+// deleteItem: the preview's counts for what was asked. mock-fail modes of its
+// own: busy (CATALOG_BUSY), changed (an episode was added meanwhile),
+// unfinished (REMOVAL_UNFINISHED), kept (done, with errors).
+function removal(query, vars, scenario, mode) {
+  // old: a katalog-manager without the preview has neither of these
+  if (scenario === 'old' && /\b(expectedEpisodes|onlyCopies)\b/.test(query)) {
+    return { errors: [{ message: 'Unknown argument "expectedEpisodes" on field "Mutation.deleteItem".' }] };
+  }
+  if (mode === 'busy') return refusal('CATALOG_BUSY', 'The catalog is busy. Nothing was changed. Try again.');
+  if (mode === 'changed' && !added.has(vars.id)) added.set(vars.id, 1);
+  const p = removalOf(vars.id);
+  if (vars.n != null && vars.n !== p.episodes) {
+    return refusal('EPISODES_CHANGED', `nothing was removed: ${vars.id} has ${p.episodes} episodes now, not the ${vars.n} expected`);
+  }
+  if (mode === 'unfinished' && !stopped.has(vars.id)) {
+    const gone = Math.ceil(p.episodes / 2);
+    stopped.add(vars.id);
+    return refusal('REMOVAL_UNFINISHED', `${gone} of ${p.items} items were removed; stopped at Chapter 3 (${vars.id}e3): media: permission denied; ` +
+      `gone: Chapter 1, Chapter 2; ${p.items - gone} left: Chapter 3, Chapter 4, and ${p.items - gone - 2} more; remove it again to finish`);
+  }
+  const kept = mode === 'kept';
+  return {
+    data: {
+      deleteItem: {
+        deleted: true, itemsRemoved: p.items,
+        filesRemoved: vars.f ? Math.max(p.files - (kept ? 1 : 0), 0) : 0,
+        packagesRemoved: vars.p ? p.packages : 0,
+        errors: kept ? ['media: /media/movies/dunmarch.mkv is a file of item m009 too, which is kept: it stays'] : [],
+        onlyCopies: vars.p ? p.onlyCopies : [],
+      },
+    },
+  };
+}
+
 const transcoderRules = new Set(['OVER_BITRATE_CAP', 'OVER_SIZE_CAP', 'VIDEO_NOT_HEVC']);
 const packagerRules = new Set(['NO_SURROUND', 'IMAGE_SUBTITLES_MISSING']);
 // every rule, as the summary lists them
@@ -764,7 +838,11 @@ function answer(query, vars, scenario, mode = null) {
         : { titles: 1, reencoded: 1, busy: 0, notSent: 0, message: '' };
     return { data: { reencodeItem: { itemId: vars.id, ...r } } };
   }
-  if (/\bdeleteItem\s*\(/.test(query)) return { data: { deleteItem: { deleted: true, itemsRemoved: 1, filesRemoved: 0, packagesRemoved: 0, errors: [] } } };
+  if (/\bdeleteItem\s*\(/.test(query)) return removal(query, vars, scenario, mode);
+  if (/\bremovalPreview\s*\(/.test(query)) {
+    if (scenario === 'old') return { errors: [{ message: 'Cannot query field "removalPreview" on type "Query".', locations: [{ line: 2, column: 3 }] }] };
+    return { data: { removalPreview: removalOf(vars.id) } };
+  }
   if (/\bpackageItem\s*\(/.test(query)) return { data: { packageItem: { status: 'queued', message: '', alreadyActive: false, episodesEnqueued: 0 } } };
   if (/\bvalidateItem\s*\(/.test(query)) {
     return { data: { validateItem: mode === 'notdone' ? { code: 'stale', message: 'The package is older than its source.', findings: [] } : { code: 'ok', message: '', findings: [] } } };
@@ -875,7 +953,8 @@ function answer(query, vars, scenario, mode = null) {
       ],
       // the second is the widest a row gets: a long path, the widest codec, resolution and audio, a six-digit size
       assets: [
-        { path: `/library/${r.itemId}/original.mkv`, kind: 'original', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 },
+        // m002's original was retired: it has its package alone
+        ...(r.itemId === 'm002' ? [] : [{ path: `/library/${r.itemId}/original.mkv`, kind: 'original', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 }]),
         { path: `/library/packaged/${r.itemId}/season-01/episode-01-the-long-name-of-a-file.2160p.hevc.mkv`, kind: 'packaged', codec: 'hevc', resolution: '3840x2160', sizeMB: 123456, audioCodec: 'eac3', audioChannels: 8 },
       ],
       segments: [], chapters: [{ ordinal: 1, title: 'Opening', startMs: 0, endMs: 300000 }], trailerLinks: [],
@@ -902,6 +981,13 @@ function answer(query, vars, scenario, mode = null) {
       diagnostics: { sourcePath: `/library/${x.id}`, sourceSize: 0, notes: [] },
       // s4 has no episodes yet: a zero
       episodeCount: x.id === 's4' ? 0 : x.episodes, trackCount: null };
+  }
+  // a season of a series: no files of its own
+  const season = /\bitem\s*\(id:/.test(query) ? SEASONS.find((x) => x.id === vars.id) : null;
+  if (season) {
+    data.item = { id: season.id, type: 'season', title: season.title, year: null, tagline: null, rating: null, description: 'A made-up season of the harness.',
+      posterUrl: null, runtimeMin: null, isPackaged: false, metadataLocked: false, overallStatus: null, processingSteps: [], tracks: [], assets: [],
+      segments: [], chapters: [], trailerLinks: [], genres: [], people: [], tags: [], externalIds: [], diagnostics: null, episodeCount: null, trackCount: null };
   }
   // old: it has no counts to answer
   if (scenario === 'old' && data.item) {
@@ -1061,7 +1147,7 @@ createServer((req, res) => {
         res.writeHead(400).end('bad json');
         return;
       }
-      if ((scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|settings|items)\b/.test(q.query ?? ''))) {
+      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|settings|items)\b/.test(q.query ?? ''))) {
         res.writeHead(502).end('bad gateway');
         return;
       }
