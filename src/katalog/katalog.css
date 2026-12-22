@@ -65,10 +65,6 @@
   min-width: max-content;
 }
 
-/* the catalog's filter bar over its titles */
-.kat__listbar {
-  margin-bottom: var(--s-4);
-}
 .kat__spacer {
   flex: 1;
 }
@@ -611,12 +607,6 @@
 .kat__nowrap .nc-facts__name,
 .kat__nowrap .nc-facts__value {
   white-space: nowrap;
-}
-/* the count in the titles' filter bar is as wide as its name and value, not
-   the width the design system's facts ask for on their own */
-.nc-facts.kat__listcount {
-  container-type: normal;
-  flex: none;
 }
 .kat__seltool + .kat__hscroll .nc-dt {
   border-top: 0;

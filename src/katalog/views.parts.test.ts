@@ -90,11 +90,12 @@ const facet = (c: Console, name: string) =>
 test('K.C1: the titles list is narrowed by the design system’s filter bar, which counts and clears', async () => {
   const c = await openConsole('/katalog/', server.answer);
   const count = () => c.text(c.find('.nc-filterbar__count'));
-  await c.until(() => /items/.test(count()), 'the count');
+  await c.until(() => /^\d+$/.test(count()), 'the count');
   assert.ok(c.find('input[type="search"][placeholder="search titles"]'));
+  await c.until(() => c.all('.nc-filterbar__facet-label').length === 7, 'the facets, the libraries’ among them');
   assert.deepEqual(
     c.all('.nc-filterbar__facet-label').map((l) => c.text(l)),
-    ['type', 'genre', 'year', 'has original'],
+    ['type', 'genre', 'year', 'library', 'match', 'has original', 'file'],
   );
   assert.equal((c.button('clear all') as HTMLButtonElement).disabled, true);
   // a year alone is counted as a filter: clear all takes it off

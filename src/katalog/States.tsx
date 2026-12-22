@@ -60,13 +60,14 @@ export function CouldntLoad({
 // ReadFailed is a read that failed in a part the chapter leaves as built:
 // the design system's error banner, what could not be read ("couldn’t
 // refresh the failed steps"), the cause as a term and the server's words
-// under details, and try again.
-export function ReadFailed({ what, error, onRetry, actions }: { what: string; error: string; onRetry: () => void; actions?: ReactNode }) {
+// under details, and try again. action: "load" where what failed was never
+// on the screen (the titles' next page).
+export function ReadFailed({ what, error, onRetry, actions, action = 'refresh' }: { what: string; error: string; onRetry: () => void; actions?: ReactNode; action?: 'refresh' | 'load' }) {
   const r = reasonOf(error);
   return (
     <Banner
       state="error"
-      details={<Facts items={causeFacts(error)} aria-label={`${couldnt('refresh', what)}, details`} />}
+      details={<Facts items={causeFacts(error)} aria-label={`${couldnt(action, what)}, details`} />}
       actions={
         <>
           <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} onClick={onRetry}>
@@ -76,7 +77,7 @@ export function ReadFailed({ what, error, onRetry, actions }: { what: string; er
         </>
       }
     >
-      {r.allowed ? couldnt('refresh', what) : 'you don’t have access to this'}
+      {r.allowed ? couldnt(action, what) : 'you don’t have access to this'}
     </Banner>
   );
 }

@@ -151,6 +151,40 @@ export const REMOVAL_WORDS = {
   changedSince: 'what goes: changed',
 } as const;
 
+// The view titles: its heading, its filters and their choices, its columns
+// and what stands in them, the footer and the toolbar, in the specification's
+// words.
+export const TITLES_WORDS = {
+  heading: 'titles',
+  searchPlaceholder: 'search titles',
+  search: 'search',
+  type: 'type',
+  genre: 'genre',
+  year: 'year',
+  library: 'library',
+  match: 'match',
+  hasOriginal: 'has original',
+  file: 'file',
+  all: 'all',
+  matched: 'matched',
+  notMatched: 'not matched',
+  byHand: 'by hand',
+  gone: 'gone',
+  title: 'title',
+  original: 'original',
+  package: 'package',
+  packaged: 'packaged',
+  ready: 'ready',
+  status: 'status',
+  added: 'added',
+  showMore: (n: string) => `show ${n} more`,
+  download: 'download',
+  noTitles: 'no titles yet',
+  noMatches: 'no matches',
+  clearFilters: 'clear filters',
+  openScans: 'open scans',
+} as const;
+
 // The banner of a list that could not be read again, with what it shows.
 export const STALE_LIST = 'couldn’t refresh the list';
 

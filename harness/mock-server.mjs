@@ -1,8 +1,9 @@
 // Stands in for katalog-manager's GraphQL, as much of it as the rules tab
 // and the catalog's list read: the report of the titles that break the
 // pipeline's rules, the re-encode queue they are reworked through, and the
-// settings and sweep the queue's pace is read from; and the catalog's items
-// with what each has on disk. Every title is made up: this repo is public.
+// settings and sweep the queue's pace is read from; and the catalog's titles,
+// a page at a time, with what each has on disk, and its libraries. Every
+// title is made up: this repo is public.
 //
 // The page's ?mock= picks the state it answers from (a cookie the dev proxy
 // passes on):
@@ -14,7 +15,8 @@
 //   unreported  the transcoder never reported its rules: its caps are not checked
 //   unreported-packager  the packager never reported: surround and image subtitles are not checked
 //   unreported-both      neither worker reported
-//   old         a katalog-manager without the report, nor the list's sizes: graph-gophers' validation errors
+//   old         a katalog-manager without the report, titles, libraries, nor the list's sizes: graph-gophers' validation errors
+//   nolibraries a catalog that has no libraries yet
 //   down        katalog-manager answers 502
 //   delete      library.originals deletes an original once its new version is complete
 //   stepsdown   the failed processing steps can't be read (502), the rest answers
@@ -23,8 +25,9 @@
 // Every state but empty and never has failed processing steps.
 // GET /api/portal/launchpad answers made-up spaces and tiles, for the top
 // bar's search; 502 in the state down.
-// GET /api/manage/compliance.csv answers the same report as a CSV. It keeps
-// the queue in memory; restart it for the seeded state.
+// GET /api/manage/compliance.csv answers the same report as a CSV, and
+// GET /api/manage/titles.csv the titles its parameters keep. It keeps the
+// queue in memory; restart it for the seeded state.
 import { createServer } from 'node:http';
 
 // MOCK_PORT=0 takes a free port, which the line it logs names (the tests)
@@ -397,28 +400,122 @@ const catalog = [
   ...episodeItems,
   ...library.filter((r) => r.kind === 'MOVIE').map(itemOf),
 ];
+// what titles says of each besides: its genre, its library by its kind, its
+// match (an episode's is its series'), when the catalog first listed it, and
+// now and then a file that is gone
+const newest = Date.now() - 3600_000;
+catalog.forEach((r, i) => {
+  const series = r.type === 'episode' ? r.id.slice(0, 2) : r.id;
+  Object.assign(r, {
+    genre: i % 3 === 0 ? 'Drama' : i % 7 === 0 ? 'Mystery' : null,
+    library: r.type === 'movie' ? 'movies' : 'shows',
+    match: series === 's2' || (r.type === 'movie' && i % 17 === 5) ? 'NOT_MATCHED' : 'MATCHED',
+    createdAt: newest - i * 5 * 3600_000,
+    missing: r.type === 'movie' && i % 29 === 11,
+  });
+});
 
 // items(type, genre, year, search, hasOriginal, limit): the fields the
 // query asks for what each has on disk, none where it doesn't
 function itemsOf(query, vars, scenario) {
   // ?mock=empty: a catalog that holds no title yet
   if (scenario === 'empty') return [];
-  const search = (vars.search ?? '').trim().toLowerCase();
   const sized = /\boriginalBytes\b/.test(query);
-  return catalog
-    .filter((r) => !vars.type || r.type === vars.type)
-    // the stand-in's titles have no genre
-    .filter(() => !vars.genre)
-    .filter((r) => vars.year == null || r.year === vars.year)
-    .filter((r) => !search || r.title.toLowerCase().includes(search))
-    .filter((r) => vars.hasOriginal == null || r.hasOriginal === vars.hasOriginal)
+  return picked(vars)
     .slice(0, 200)
-    .map(({ status, hasOriginal, originalBytes, packageBytes, ...r }) => ({
+    .map(({ status, hasOriginal, originalBytes, packageBytes, genre: _g, match: _m, library: _l, missing: _f, createdAt: _c, ...r }) => ({
       ...r,
       posterUrl: null,
       overallStatus: { overallStatus: status },
       ...(sized ? { hasOriginal, originalBytes, packageBytes } : {}),
     }));
+}
+
+// the items the filters of items and titles pick
+function picked(vars) {
+  const search = (vars.search ?? '').trim().toLowerCase();
+  return catalog
+    .filter((r) => !vars.type || r.type === vars.type)
+    .filter((r) => !vars.genre || r.genre === vars.genre)
+    .filter((r) => vars.year == null || r.year === vars.year)
+    .filter((r) => !search || r.title.toLowerCase().includes(search))
+    .filter((r) => vars.hasOriginal == null || r.hasOriginal === vars.hasOriginal)
+    .filter((r) => vars.missing == null || r.missing === vars.missing)
+    .filter((r) => !vars.library || r.library === vars.library)
+    .filter((r) => !vars.match || r.match === vars.match);
+}
+
+// ---- titles, a page of items counted and sorted (katalog-manager's titles)
+
+const LIBRARIES = [
+  { id: 'movies', name: 'Movies' },
+  { id: 'shows', name: 'Shows' },
+];
+const GENRES = ['Drama', 'Mystery'];
+// ?mock=nolibraries: a catalog that has none yet
+const librariesOf = (scenario) => (scenario === 'nolibraries' || scenario === 'empty' ? [] : LIBRARIES);
+const libraryName = (id) => LIBRARIES.find((l) => l.id === id)?.name ?? null;
+
+const TITLE_ORDERS = {
+  ADDED: (r) => r.createdAt,
+  TITLE: (r) => r.title.toLowerCase(),
+  YEAR: (r) => r.year,
+  ORIGINAL_SIZE: (r) => r.originalBytes,
+  PACKAGE_SIZE: (r) => r.packageBytes,
+};
+// a title without the value comes last either way
+function ordered(rows, sort, descending) {
+  const key = TITLE_ORDERS[sort] ?? TITLE_ORDERS.ADDED;
+  const dir = descending ?? sort !== 'TITLE' ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    const x = key(a);
+    const y = key(b);
+    const c = x == null || y == null ? (x == null) - (y == null) : dir * (typeof x === 'string' ? x.localeCompare(y) : x - y);
+    return c || a.id.localeCompare(b.id);
+  });
+}
+
+// the filters and the order a cursor belongs to
+const questionOf = (vars) =>
+  JSON.stringify([vars.search, vars.type, vars.genre, vars.year, vars.hasOriginal, vars.missing, vars.library, vars.match, vars.sort, vars.descending].map((v) => v ?? null));
+
+function titlesPage(vars, scenario) {
+  if (vars.library && !librariesOf(scenario).length) return { refused: { message: 'the catalog has no libraries yet, so no title can be picked by one' } };
+  const rows = scenario === 'empty' ? [] : ordered(picked(vars), vars.sort, vars.descending);
+  let from = 0;
+  if (vars.after) {
+    const [of, id] = JSON.parse(Buffer.from(String(vars.after), 'base64url').toString());
+    if (of !== questionOf(vars)) return { refused: { message: 'after is a cursor of other filters or another order: pass the nextCursor of a page of these', extensions: { code: 'BAD_CURSOR' } } };
+    from = rows.findIndex((r) => r.id === id) + 1;
+  }
+  const first = vars.first >= 1 && vars.first <= 200 ? vars.first : 50;
+  const page = rows.slice(from, from + first);
+  return {
+    total: rows.length,
+    nextCursor: from + first < rows.length ? Buffer.from(JSON.stringify([questionOf(vars), page.at(-1).id])).toString('base64url') : null,
+    rows: page.map(({ status, genre: _g, match, library, missing: _f, createdAt, ...r }) => ({
+      ...r,
+      posterUrl: null,
+      overallStatus: { overallStatus: status },
+      inLibrary: librariesOf(scenario).length ? { id: library, name: libraryName(library) } : null,
+      match,
+      createdAt: new Date(createdAt).toISOString(),
+    })),
+  };
+}
+
+// titles.csv: every title the filters match, in the order asked
+const TITLE_PARAMETERS = ['search', 'type', 'genre', 'year', 'hasOriginal', 'missing', 'library', 'match', 'sort', 'descending'];
+function titlesCsv(q) {
+  const flag = (name) => (q.get(name) ? q.get(name) === 'true' : null);
+  const vars = { search: q.get('search'), type: q.get('type'), genre: q.get('genre'), year: q.get('year') ? Number(q.get('year')) : null,
+    hasOriginal: flag('hasOriginal'), missing: flag('missing'), library: q.get('library'), match: q.get('match'), sort: q.get('sort') ?? 'ADDED',
+    descending: flag('descending') };
+  const lines = ordered(picked(vars), vars.sort, vars.descending).map((r) =>
+    [text(r.title), r.type, r.year, libraryName(r.library), r.match, r.hasOriginal, r.originalBytes, r.packageBytes, r.isPackaged, r.status,
+      new Date(r.createdAt).toISOString().replace(/\.\d+Z$/, 'Z'), r.id].map(cell).join(','),
+  );
+  return ['title,type,year,library,match,has_original,original_bytes,package_bytes,packaged,status,added,id', ...lines].join('\r\n') + '\r\n';
 }
 
 // a title as the server names it in its answers
@@ -922,6 +1019,28 @@ function answer(query, vars, scenario, mode = null) {
     }
     data.items = itemsOf(query, vars, scenario);
   }
+  if (/\btitles\s*\(/.test(query)) {
+    // old: a katalog-manager without titles, its validation errors
+    if (scenario === 'old') {
+      return {
+        errors: [
+          { message: 'Unknown type "TitleMatch".', locations: [{ line: 1, column: 120 }] },
+          { message: 'Unknown type "TitleSort".', locations: [{ line: 1, column: 140 }] },
+          { message: 'Cannot query field "titles" on type "Query".', locations: [{ line: 2, column: 3 }] },
+        ],
+      };
+    }
+    const { refused, ...page } = titlesPage(vars, scenario);
+    if (refused) return { errors: [{ path: ['titles'], ...refused }] };
+    data.titles = page;
+    // while anything is filtered, how many there are in all
+    if (vars.filtered) data.all = { total: scenario === 'empty' ? 0 : catalog.length };
+  }
+  if (/\blibraries\s*\{/.test(query)) {
+    // old: it has no libraries either
+    if (scenario === 'old') return { errors: [{ message: 'Cannot query field "libraries" on type "Query".', locations: [{ line: 1, column: 3 }] }] };
+    data.libraries = librariesOf(scenario);
+  }
   // old: a katalog-manager without the counts of a title's tabs
   if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\b(episodeCount trackCount)\b/.test(query)) {
     return {
@@ -1019,7 +1138,7 @@ function answer(query, vars, scenario, mode = null) {
       ],
     };
   }
-  if (/\bgenres\b/.test(query)) data.genres = [];
+  if (/\bgenres\s*\{\s*name\s*\}\s*\}$/.test(query)) data.genres = scenario === 'empty' ? [] : GENRES.map((name) => ({ name }));
   if (/\bsettings\b/.test(query)) data.settings = SETTINGS;
   if (/\bretryPolicy\b/.test(query)) data.retryPolicy = POLICY;
   // old: a katalog-manager whose failed steps have no year
@@ -1127,6 +1246,21 @@ createServer((req, res) => {
     res.end(csvOf(rows));
     return;
   }
+  if (path === '/api/manage/titles.csv' && req.method === 'GET') {
+    const q = new URL(req.url ?? '/', 'http://localhost').searchParams;
+    const unknown = [...q.keys()].find((name) => !TITLE_PARAMETERS.includes(name));
+    if (scenario === 'down' || scenario === 'old' || unknown) {
+      res.writeHead(unknown ? 400 : scenario === 'old' ? 404 : 502).end(unknown ? `${unknown} is no parameter of titles.csv` : 'no');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8; header=present',
+      'Content-Disposition': `attachment; filename=titles-${new Date().toISOString().slice(0, 16).replace(':', '')}Z.csv`,
+      'Cache-Control': 'no-store',
+    });
+    res.end(titlesCsv(q));
+    return;
+  }
   if (path === '/api/portal/launchpad' && req.method === 'GET') {
     if (scenario === 'down') {
       res.writeHead(502).end('bad gateway');
@@ -1147,7 +1281,7 @@ createServer((req, res) => {
         res.writeHead(400).end('bad json');
         return;
       }
-      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|settings|items)\b/.test(q.query ?? ''))) {
+      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|settings|items|titles)\b/.test(q.query ?? ''))) {
         res.writeHead(502).end('bad gateway');
         return;
       }

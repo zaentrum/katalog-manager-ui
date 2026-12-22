@@ -121,12 +121,12 @@ test('signing in keeps the address: it goes as the sign-in’s state and comes b
 
 test('the filters of titles are in the address, by the section’s names', () => {
   const f = titlesFilterOf(new URLSearchParams('q=bunny&type=movie&genre=Drama&year=2008&original=no'));
-  assert.deepEqual(f, { search: 'bunny', type: 'movie', genre: 'Drama', year: '2008', hasOriginal: 'no' });
+  assert.deepEqual(f, { search: 'bunny', type: 'movie', genre: 'Drama', year: '2008', library: '', match: '', hasOriginal: 'no', file: '' });
   assert.equal(titlesParamsOf(f).toString(), 'q=bunny&type=movie&genre=Drama&year=2008&original=no');
   // all is left out
   assert.equal(titlesParamsOf(titlesFilterOf(new URLSearchParams())).toString(), '');
   // a value that isn't one is all
-  assert.deepEqual(titlesFilterOf(new URLSearchParams('original=maybe&year=soon')), { search: '', type: '', genre: '', year: '', hasOriginal: '' });
+  assert.deepEqual(titlesFilterOf(new URLSearchParams('original=maybe&year=soon')), { search: '', type: '', genre: '', year: '', library: '', match: '', hasOriginal: '', file: '' });
 });
 
 test('a title’s tab is in the address, by the section’s names; the first is left out', () => {

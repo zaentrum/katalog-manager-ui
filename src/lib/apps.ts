@@ -150,45 +150,96 @@ export function afterSignIn(base: string, state: unknown): string {
 
 // ---- a view's filters, and a title's tab, in the address
 
-// The filters of titles that the view has today, by their names in the
-// address (section Titles).
+// The filters of titles, by their names in the address (section Titles).
 export interface TitlesFilter {
   search: string;
   type: string;
   genre: string;
   year: string;
+  library: string;
+  match: string;
   hasOriginal: string;
+  file: string;
 }
+
+export const NO_TITLES_FILTER: Readonly<TitlesFilter> = { search: '', type: '', genre: '', year: '', library: '', match: '', hasOriginal: '', file: '' };
 
 const TITLES_PARAMS: readonly [keyof TitlesFilter, string][] = [
   ['search', 'q'],
   ['type', 'type'],
   ['genre', 'genre'],
   ['year', 'year'],
+  ['library', 'library'],
+  ['match', 'match'],
   ['hasOriginal', 'original'],
+  ['file', 'file'],
 ];
 
+// The values of the filters that have a fixed list; '' is all of them.
+export const TITLE_TYPES = ['movie', 'series', 'episode', 'album'] as const;
+export const TITLE_MATCHES = ['matched', 'not-matched', 'by-hand'] as const;
+const FIXED: Partial<Record<keyof TitlesFilter, readonly string[]>> = {
+  type: TITLE_TYPES,
+  match: TITLE_MATCHES,
+  hasOriginal: ['yes', 'no'],
+  file: ['gone'],
+};
+
 // titlesFilterOf reads the filters from the address's query; a filter it
-// doesn't name is all.
+// doesn't name, or names with a value the filter doesn't have, is all. The
+// genres and the libraries there are, the server says (effectiveFilter).
 export function titlesFilterOf(params: URLSearchParams): TitlesFilter {
-  const f: TitlesFilter = { search: '', type: '', genre: '', year: '', hasOriginal: '' };
-  for (const [key, name] of TITLES_PARAMS) f[key] = params.get(name) ?? '';
-  if (f.hasOriginal !== 'yes' && f.hasOriginal !== 'no') f.hasOriginal = '';
+  const f: TitlesFilter = { ...NO_TITLES_FILTER };
+  for (const [key, name] of TITLES_PARAMS) {
+    const v = params.get(name) ?? '';
+    const values = FIXED[key];
+    f[key] = values && !values.includes(v) ? '' : v;
+  }
+  // no title holds this character, and katalog-manager refuses a search with it
+  f.search = f.search.replaceAll('\u0000', '');
   if (f.year && !/^\d{1,4}$/.test(f.year)) f.year = '';
   return f;
 }
 
 // filtered says whether any filter of titles is set: an empty list is then
-// no match, not a catalog without titles.
+// no match, not a catalog without titles. A search of spaces alone is none.
 export function filtered(f: TitlesFilter): boolean {
-  return Object.values(f).some((v) => v !== '');
+  return Object.values({ ...f, search: f.search.trim() }).some((v) => v !== '');
 }
 
-// titlesParamsOf is the address's query for the filters: each one set, none
-// for all, in the section's order.
-export function titlesParamsOf(f: TitlesFilter): URLSearchParams {
+// The sort of titles: the five columns that sort, and the direction.
+export const TITLE_SORTS = ['added', 'title', 'year', 'original', 'package'] as const;
+export type TitleSortKey = (typeof TITLE_SORTS)[number];
+export type SortDir = 'asc' | 'desc';
+export interface TitlesSort {
+  sort: TitleSortKey;
+  dir: SortDir;
+}
+
+// firstDir is the direction a column sorts in first: A first by title, else
+// the newest and the largest.
+export function firstDir(sort: TitleSortKey): SortDir {
+  return sort === 'title' ? 'asc' : 'desc';
+}
+
+// The view opens on the newest added.
+export const DEFAULT_SORT: Readonly<TitlesSort> = { sort: 'added', dir: 'desc' };
+
+// titlesSortOf reads the sort from the address's query: added where it names
+// none that sorts, the column's first direction where it names none.
+export function titlesSortOf(params: URLSearchParams): TitlesSort {
+  const sort = TITLE_SORTS.find((s) => s === params.get('sort')) ?? DEFAULT_SORT.sort;
+  const dir = params.get('dir');
+  return { sort, dir: dir === 'asc' || dir === 'desc' ? dir : firstDir(sort) };
+}
+
+// titlesParamsOf is the address's query for the filters and the sort: each
+// one set, none for a default, in the section's order.
+export function titlesParamsOf(f: TitlesFilter, s: TitlesSort = DEFAULT_SORT): URLSearchParams {
   const p = new URLSearchParams();
   for (const [key, name] of TITLES_PARAMS) if (f[key]) p.set(name, f[key]);
+  if (s.sort !== DEFAULT_SORT.sort) p.set('sort', s.sort);
+  if (s.dir !== firstDir(s.sort)) p.set('dir', s.dir);
   return p;
 }
 

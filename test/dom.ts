@@ -49,6 +49,10 @@ export interface Console {
   text: (el?: Element | null) => string;
   /** the module of the console the test holds a part of */
   exports: Record<string, unknown>;
+  /** every request for a file so far (neither GraphQL nor the stream) */
+  fetched: string[];
+  /** an event on the catalog's live stream */
+  note: (event: { type: string; itemId?: string }) => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -160,12 +164,26 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
   const code = await bundle(mount);
   const win = new Window({ url: `http://console.test${path}`, width: 1400, height: 900 });
   const asked: Asked[] = [];
+  const fetched: string[] = [];
+  let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
 
   const fetchStub = async (input: unknown, init?: { body?: string }): Promise<Response> => {
     const url = String(input);
-    // the live stream stays silent; nothing else is there
-    if (url.endsWith('/stream')) return new Promise<Response>(() => {});
-    if (!url.endsWith('/query')) return new Response('', { status: 404 });
+    // the live stream is silent until a test says what happened (note)
+    if (url.endsWith('/stream')) {
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            stream = c;
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    if (!url.endsWith('/query')) {
+      fetched.push(url);
+      return new Response('', { status: 404 });
+    }
     const body = JSON.parse(init?.body ?? '{}') as Asked;
     asked.push(body);
     const { status = 200, ...json } = await answer(body);
@@ -255,6 +273,13 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
       ),
     text,
     exports,
+    fetched,
+    async note(event) {
+      await act(async () => {
+        stream?.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+        await new Promise<void>((r) => setTimeout(r, 5));
+      });
+    },
     close,
   };
 }

@@ -114,7 +114,7 @@ test('the rules table’s reason is in the row’s details, not drawn under the 
   assert.doesNotMatch(rules, /kat__status|kat__disclosure|kat__rowdetails/);
   assert.doesNotMatch(read('src/katalog/katalog.css'), /kat__status|kat__disclosure|kat__rowdetails/);
   const list = read('src/katalog/CatalogList.tsx');
-  assert.match(list, /<DataTable\s+columns=\{columns\}\s+rows=\{data\?\.items \?\? \[\]\}[\s\S]*popinBelow=\{TITLES_POPIN\}[\s\S]*empty=\{/);
+  assert.match(list, /<DataTable\s+columns=\{columns\}\s+rows=\{rows\}[\s\S]*popinBelow=\{TITLES_POPIN\}[\s\S]*empty=\{/);
   assert.doesNotMatch(list, /empty state alone/);
 });
 
@@ -162,7 +162,8 @@ test('a step that has not failed has no retry facts; a failed one has them', () 
 
 test('the titles list tells a filter that matches nothing from a catalog with no titles, in that order', () => {
   const list = read('src/katalog/CatalogList.tsx');
-  assert.match(list, /empty=\{\s*filtered\(filter\) \? \(\s*<EmptyState[^>]*illustration="search"[\s\S]*?title="no matches"[\s\S]*?\) : \(\s*<EmptyState[^>]*illustration="empty"[\s\S]*?title="no titles yet"/);
+  assert.match(list, /const filtering = filtered\(filter\);/);
+  assert.match(list, /empty=\{\s*!current \? undefined : filtering \? \(\s*<EmptyState[^>]*illustration="search"[\s\S]*?title=\{W\.noMatches\}[\s\S]*?\) : \(\s*<EmptyState[^>]*illustration="empty"[\s\S]*?title=\{W\.noTitles\}/);
 });
 
 test('the overview has the steps done as a fact, where the steps are known', () => {
@@ -211,7 +212,8 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
   assert.match(read('src/katalog/deletion.ts'), /\$\{fmtCount\(n\)\}/);
   // each count the review found bare is wrapped
   assert.match(read('src/katalog/ScanView.tsx'), /<NumberCell value=\{r\.filesSeen\} \/>[\s\S]*<NumberCell value=\{r\.itemsInserted\} \/>[\s\S]*<NumberCell value=\{r\.itemsUpdated\} \/>/);
-  assert.match(read('src/katalog/CatalogList.tsx'), /<Facts items=\{tabCount\('items', data\.items\.length\)\}/);
+  assert.match(read('src/katalog/CatalogList.tsx'), /resultCount=\{current && paged\.read \? titlesCount\(paged\.total, paged\.all, filtering\) : undefined\}/);
+  assert.match(read('src/katalog/titles.ts'), /`\$\{fmtCount\(total\)\} of \$\{fmtCount\(all\)\}` : fmtCount\(total\)/);
   // the retry-all dialog's count is a fact, through fmtCount
   assert.match(processing, /<Facts items=\{retryAllDialogFacts\(total, step \|\| null\)\}/);
   assert.match(read('src/katalog/processing.ts'), /\{ name: 'failed steps', value: fmtCount\(failed\) \}/);
@@ -280,7 +282,7 @@ test('a link outside a table’s cell takes the system’s look: the class nc-li
 });
 
 test('a header of two words that sets its column’s width may wrap: the titles list’s has original and the tracks’ title tag', () => {
-  assert.match(read('src/katalog/CatalogList.tsx'), /header: 'has original',\s*wrapHeader: true,/);
+  assert.match(read('src/katalog/CatalogList.tsx'), /header: W\.hasOriginal,\s*wrapHeader: true,/);
   assert.match(read('src/katalog/TrackLanguages.tsx'), /header: 'title tag', wrapHeader: true,/);
   // and no column of ours takes the rule of the table's header away from the system
   assert.doesNotMatch(read('src/katalog/katalog.css'), /\.kat__results \.nc-dt__th \{/);

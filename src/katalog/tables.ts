@@ -26,13 +26,27 @@ export const SCANS_POPIN: Popin = { low: 479, medium: 344 };
  *  description, 229 px (without the type too, 154 px). */
 export const SETTINGS_POPIN: Popin = { low: 323, medium: 230 };
 
-/** a title's list: poster, title, type, year, has original, original,
- *  package, packaged, status need 584 px, the header of has original on two
- *  lines (wrapHeader; on one line, 612 px); without the three sizes and has
- *  original, 401 px (without type, year and packaged too, 199 px). Both edges
- *  measured again with the design system's 0.11.0, by fresh loads at every
- *  width: the same. */
-export const TITLES_POPIN: Popin = { low: 585, medium: 422 };
+/** the view titles: title with its poster, type, year, library, match, has
+ *  original, original, package, packaged, status, added need 870 px; without
+ *  the low ones (has original, the two sizes, packaged, added), 451 px
+ *  (without year, library and match too, 233 px). The medium edge is the
+ *  specification's: a column that moves second does so at 480 px, above the
+ *  452 that the table needs. Measured with the design system's 0.11.8. */
+export const TITLES_POPIN: Popin = { low: 871, medium: 480 };
+
+/** The view titles' narrow boxes, in root font sizes, where a title would
+ *  break in the middle of its words. Below the first the poster goes: a 320 px
+ *  phone's box is 278 px, 17 of them. Below the second type and status drop
+ *  under the title as well: with the text at 200 % that box is under 9. */
+export const TITLES_POSTER_REM = 20;
+export const TITLES_NARROW_REM = 16;
+
+/** Whether a box is narrower than rem root font sizes, so that the edge moves
+ *  with the text size, as one in px does not. A box not laid out yet (0) is
+ *  not narrow. */
+export function narrowerThan(width: number, rootFontPx: number, rem: number): boolean {
+  return width > 0 && width < rem * rootFontPx;
+}
 
 /** a title's assets: kind, path, codec, res, mb, audio need 373 px with the
  *  widest row the mock holds (packaged, hevc, 3840x2160, eac3 8ch, 123456

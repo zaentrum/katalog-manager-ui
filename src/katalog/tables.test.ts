@@ -12,6 +12,9 @@ import {
   TITLES_POPIN,
   TRACKS_POPIN,
   resultsPopin,
+  TITLES_NARROW_REM,
+  TITLES_POSTER_REM,
+  narrowerThan,
 } from './tables.ts';
 import { FAILED_POPIN, STEPS_POPIN } from './processing.ts';
 
@@ -29,14 +32,29 @@ test('the tables wider than a phone’s 350 px box drop their low columns there'
   assert.ok(SETTINGS_POPIN.low < 350 && BY_RULE_POPIN.low < 350);
 });
 
+test('K.C4: a narrow box of the view titles loses the poster, and with larger text type and status drop under the title', () => {
+  const posterless = (box: number, font: number) => narrowerThan(box, font, TITLES_POSTER_REM);
+  const alone = (box: number, font: number) => narrowerThan(box, font, TITLES_NARROW_REM);
+  // a 320 px phone's box keeps three columns without the poster, a 390 px one the poster too
+  assert.deepEqual([posterless(278, 16), alone(278, 16)], [true, false]);
+  assert.deepEqual([posterless(348, 16), alone(348, 16)], [false, false]);
+  // the same phones with the text at 200 %: the title alone
+  assert.deepEqual([alone(254, 32), alone(324, 32)], [true, true]);
+  // a wide box keeps its columns with large text too, and one not laid out yet is not narrow
+  assert.equal(alone(700, 32), false);
+  assert.deepEqual([posterless(0, 16), alone(0, 16)], [false, false]);
+});
+
 // The numbers themselves: each is the width the table needs (measured in the
 // harness, with the widest rows the mock holds) plus one. A table that fits
 // at its number and is wider below it keeps these; a change of one needs a
-// new measurement, so it is a change of this test too.
+// new measurement, so it is a change of this test too. The view titles' medium
+// edge is the specification's 480 px instead, where its second columns move
+// though the table would still fit.
 test('every table’s popin widths are the measured need plus one', () => {
   assert.deepEqual(SCANS_POPIN, { low: 479, medium: 344 });
   assert.deepEqual(SETTINGS_POPIN, { low: 323, medium: 230 });
-  assert.deepEqual(TITLES_POPIN, { low: 585, medium: 422 });
+  assert.deepEqual(TITLES_POPIN, { low: 871, medium: 480 });
   assert.deepEqual(ASSETS_POPIN, { low: 374, medium: 237 });
   assert.deepEqual(BY_RULE_POPIN, { low: 347, medium: 272 });
   assert.deepEqual(TRACKS_POPIN, { low: 720, medium: 419 });

@@ -13,7 +13,7 @@ after(() => server.stop());
 
 test('the titles list reads again when a title was deleted elsewhere, and stops listening once it is left', async () => {
   const c = await openConsole('/katalog/', server.answer);
-  const reads = () => c.requests(/query Catalog\b/).length;
+  const reads = () => c.requests(/query Titles\b/).length;
   const deleted = c.exports.titleDeleted as { fire: () => void };
   const act = c.exports.act as (f: () => unknown) => Promise<void>;
   await c.until(() => c.find('table[aria-label="titles"] tbody tr a'));

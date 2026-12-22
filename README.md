@@ -40,8 +40,8 @@ step has failed or a title breaks a rule (or either count couldn't be read),
 and on **scans** where nothing does; the count beside needs attention is read
 when the app opens and every minute. The window's title names the view (or
 the title or person a page is about), the app and the product: "titles ·
-catalog · zaentrum". The titles list's filters are in the address (`q`,
-`type`, `genre`, `year`, `original`), and so is a title's tab (`tab`:
+catalog · zaentrum". The titles list's search, filters and sort are in the
+address (see The catalog), and so is a title's tab (`tab`:
 `details`, `episodes`, `steps`, `files`, `tracks`, `segments`, `chapters`,
 `trailers`, `cast`, `diagnostics`). An address opened signed out is the one
 shown once signed in: it goes to the identity provider as the sign-in's
@@ -64,26 +64,37 @@ set, and sets or clears it, but never shows a value.
 
 ## The catalog
 
-The catalog's list is the newest 200 items its filters keep (type, genre,
-year, a search of the title, and whether it has an original), each with
-what it has on disk as katalog-manager records it, after its year: whether
-it has an original (`hasOriginal`), and the sizes of its originals and of
-its package (`originalBytes`, `packageBytes`, as katalog-manager reads them
-for the page at once), written as the rules view writes sizes, "—" for none.
-Whether it has an original reads "yes" or "no", and "—" for a series, a
-season or an album, which have no file of their own. A title whose
-original was retired has its package alone; an episode another's file
-covers has an original while its holder has one, and no sizes of its own.
-**has original** (all, yes, no) is katalog-manager's filter
-(`items(hasOriginal:)`), of every item and not of the page: "no" lists the
-titles whose original is gone, or that have no file, and never a series, a
-season or an album. The list has no order by size: katalog-manager's
-`items` lists the newest first and orders by nothing else (the rules view's
-report sorts its titles by their sizes).
+The catalog's **titles** view lists every title its filters keep, 50 at a
+time (**show 50 more**), with the count of all that match ("312 of 2,644"
+where a search or a filter narrows them). katalog-manager searches, filters,
+sorts and pages them (`titles`). The filters are a search of the title,
+type, genre, year, **library**, **match** (all, matched, not matched, by
+hand), **has original** (all, yes, no) and **file** (all, gone). The list
+sorts by title, year, the originals' size, the package's size and when a
+title was added, the newest first. The column **library** and the filters
+**library** and **file** show only once the catalog has libraries. The
+search, the filters and the sort are in the address (`q`, `type`, `genre`,
+`year`, `library`, `match`, `original`, `file`, `sort`, `dir`), replaced in
+place; a value that is none of them is ignored. A catalog event reads the
+rows shown again, as many as are shown. **download CSV** saves
+`/api/manage/titles.csv` with the filters and the sort shown.
 
-These need a katalog-manager with `hasOriginal`, `originalBytes` and
-`packageBytes` and `items(hasOriginal:)`: against an older one the list reads
-without them, and shows neither the columns nor the filter.
+Each title has what it has on disk as katalog-manager records it: whether
+it has an original (`hasOriginal`), and the sizes of its originals and of
+its package (`originalBytes`, `packageBytes`), written as the rules view
+writes sizes, "—" for none. Whether it has an original reads "yes" or "no",
+and "—" for a series, a season or an album, which have no file of their own.
+A title whose original was retired has its package alone; an episode
+another's file covers has an original while its holder has one, and no sizes
+of its own. **has original** "no" lists the titles whose original is gone,
+or that have no file, and never a series, a season or an album.
+
+Against a katalog-manager without `titles` the view reads `items` instead:
+the newest 200 the search, type, genre, year and has original keep, counted
+where they are fewer, with no sort, no **show 50 more**, no **download CSV**
+and none of library, match, file and added. Against one without
+`hasOriginal`, `originalBytes`, `packageBytes` and `items(hasOriginal:)` it
+also shows neither those columns nor that filter.
 
 ## Processing
 
@@ -339,8 +350,9 @@ rules), `unreported-packager` (the packager never did), `unreported-both`
 answers 502) and `delete` (originals deleted once their new version is
 complete). The stand-in keeps what is queued in memory; restart it for the
 seeded state. With `HARNESS_BASE=/katalog/`, http://localhost:8794/katalog/
-is the catalog's list, its items with what each has on disk; `?mock=old` is
-a katalog-manager without them too.
+is the titles view, with `titles.csv`; `?mock=nolibraries` is a catalog
+without libraries, and `?mock=old` a katalog-manager without `titles`,
+libraries or what each item has on disk.
 
 ## Container
 
