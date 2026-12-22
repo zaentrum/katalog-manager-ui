@@ -656,7 +656,7 @@ function ItemPage({ id }: { id: string }) {
                           <Trash2 size={13} /> {delLabel}
                         </Button>
                       ) : (
-                        <Button size="sm" loading={deleteDialog.busy} disabled={delWaits} onClick={submitDelete}>
+                        <Button size="sm" variant="danger" loading={deleteDialog.busy} disabled={delWaits} onClick={submitDelete}>
                           <Trash2 size={13} /> {delLabel}
                         </Button>
                       )}

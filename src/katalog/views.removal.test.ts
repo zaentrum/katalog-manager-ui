@@ -90,6 +90,14 @@ test('packages with their originals there say regenerable, until the originals g
   await c.close();
 });
 
+test('K.C1: what deletes is on a danger button, with files ticked or not', async () => {
+  const c = await open('s2');
+  assert.ok(sender(c).classList.contains('nc-btn--danger'), `no box ticked: ${sender(c).className}`);
+  await tick(c, FILES);
+  assert.ok(sender(c).classList.contains('nc-btn--danger'), `files ticked: ${sender(c).className}`);
+  await c.close();
+});
+
 test('the delete sends the number of episodes shown; all gone, the list says so', async () => {
   const c = await open('s1');
   await c.click(sender(c));
