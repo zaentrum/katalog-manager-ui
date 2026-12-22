@@ -28,6 +28,9 @@ export interface DeleteResult {
   filesRemoved: number;
   packagesRemoved: number;
   errors: string[];
+  /** the titles whose package, the only copy, was deleted; none where the
+   *  server is not asked for them */
+  onlyCopies?: string[];
 }
 
 /** What the list says after a delete: the title, what went, and the errors
@@ -59,12 +62,16 @@ function counted(asked: DeleteFiles, r: DeleteResult): Counted[] {
   return parts;
 }
 
+/** The removed counts of what was asked, each a name and its value. */
+export function deletionCounts(asked: DeleteFiles, r: DeleteResult): { name: string; value: string }[] {
+  return counted(asked, r).map((p) => ({ name: DELETED_FACTS[p.kind], value: fmtCount(p.n) }));
+}
+
 /** The same outcome as the list shows after a delete, as facts, for where the
  *  admin is not on the list: the title as data, the removed counts (or that
  *  the files were left), and the errors the delete met. */
 export function deletionFacts(title: string, asked: DeleteFiles, r: DeleteResult): { name: string; value: string }[] {
-  const facts: { name: string; value: string }[] = [{ name: DELETED_FACTS.title, value: title }];
-  for (const p of counted(asked, r)) facts.push({ name: DELETED_FACTS[p.kind], value: fmtCount(p.n) });
+  const facts = [{ name: DELETED_FACTS.title as string, value: title }, ...deletionCounts(asked, r)];
   if (!deletesFromDisk(asked)) facts.push({ name: DELETED_FACTS.left, value: DELETED_FACTS.leftValue });
   for (const e of r.errors ?? []) facts.push({ name: DELETED_FACTS.error, value: e });
   return facts;

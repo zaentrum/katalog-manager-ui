@@ -20,6 +20,19 @@ export async function reaching<T>(call: Promise<T>): Promise<T> {
   }
 }
 
+/** The code katalog-manager gives a refusal (a GraphQL error's
+ *  extensions.code), of the first error of a failed request that has one;
+ *  null for any other failure. */
+export function codeOf(e: unknown): string | null {
+  const errors = (e as { errors?: unknown } | null | undefined)?.errors;
+  if (!Array.isArray(errors)) return null;
+  for (const one of errors) {
+    const code = (one as { extensions?: { code?: unknown } } | null)?.extensions?.code;
+    if (typeof code === 'string') return code;
+  }
+  return null;
+}
+
 /** How many of a request's messages the console shows. */
 export const SHOWN_ERRORS = 3;
 

@@ -90,6 +90,50 @@ export const DELETED_FACTS = {
   left: 'files',
   leftValue: 'left on disk',
   error: 'error',
+  onlyCopies: 'only copies removed',
+} as const;
+
+// The delete dialog's words: what goes and what stays, each a name and its
+// value, the two boxes, the statuses and the button.
+export const REMOVAL_WORDS = {
+  whatGoes: 'what goes',
+  loading: 'loading',
+  // where katalog-manager has no preview
+  unknown: 'what goes: unknown',
+  // a preview that says deleteItem would refuse, asked with files and packages
+  refused: 'with files: refused',
+  seasons: 'seasons',
+  episodes: 'episodes',
+  episodesBefore: 'episodes before',
+  files: 'media files',
+  packages: 'packages',
+  kept: 'kept',
+  goneForGood: 'gone for good',
+  withoutFile: 'left without a file',
+  nextScan: 'next scan',
+  reimports: 're-imports',
+  undo: 'undo',
+  none: 'none',
+  deleteFiles: 'delete media files',
+  deletePackages: 'delete packages',
+  onlyCopy: 'only copy',
+  title: 'title',
+  titles: 'titles',
+  regenerable: 'regenerable',
+  keptOnDisk: 'kept on disk',
+  delete: 'delete',
+  series: 'series + episodes',
+  season: 'season + episodes',
+  plusFiles: '+ files',
+  tryAgain: 'try again',
+  close: 'close',
+  // a removal done in part, one that stopped, and how much it had removed
+  partly: 'partly deleted',
+  removed: 'removed',
+  unfinished: 'removal unfinished',
+  // refusals said by themselves: nothing was changed
+  catalogBusy: 'catalog busy',
+  episodesChanged: 'episodes changed',
 } as const;
 
 // The banner of a list that could not be read again, with what it shows.

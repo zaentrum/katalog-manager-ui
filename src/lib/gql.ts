@@ -18,6 +18,8 @@ export interface GraphQLError {
   /** the field that failed, from the answer's root; none for an error of the
    *  request itself */
   path?: (string | number)[];
+  /** what katalog-manager adds to a refusal: its code (errors.codeOf) */
+  extensions?: { code?: string };
 }
 
 /** True for an error a query can do without: the field it names is then null

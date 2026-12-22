@@ -5,9 +5,10 @@
 // dismissed; a view that couldn't load says so in the design system's empty
 // state, with the reason by its cause. Pure, so npm test runs it under node.
 
-import { NO_ANSWER } from '../lib/errors.ts';
+import { NO_ANSWER, codeOf } from '../lib/errors.ts';
 import { deletionFacts, deletionNotice, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion.ts';
-import { DELETED_FACTS, FAILURE_FACTS, REASONS, TOASTS, couldnt, type Answer, type Reason } from './words.ts';
+import { removedOf } from './removal.ts';
+import { DELETED_FACTS, FAILURE_FACTS, REASONS, REMOVAL_WORDS, TOASTS, couldnt, type Answer, type Reason } from './words.ts';
 
 export interface Problem {
   // a few fixed words: what could not be done
@@ -79,8 +80,9 @@ export interface Away {
   // a dialog, which is about its own title already), read when it comes
   also?: () => readonly Fact[] | undefined;
   // what the send did once it was done after its limit: the page's data is
-  // read again (no outcome, no close)
-  late?: () => void;
+  // read again (no outcome, no close). true: the dialog shows the answer
+  // itself and stays open
+  late?: () => boolean | void;
   // the dialog of the same send in any view that is there now, open or not
   visitor?: () => Follower | null;
   // the dialog of the same send in a view entered again, where it is open
@@ -255,9 +257,14 @@ export function goesToList(startedOn: string, now: string): boolean {
 export function afterDelete(
   startedOn: string,
   here: () => string,
-  act: { close: () => void; toList: (state: { deleted: DeletionNotice }) => void; listChanged?: () => void },
-): { close: () => void; toList: (state: { deleted: DeletionNotice }) => void; stillHere: () => boolean; listChanged?: () => void } {
-  return { close: act.close, toList: act.toList, listChanged: act.listChanged, stillHere: () => goesToList(startedOn, here()) };
+  act: {
+    close: () => void;
+    toList: (state: { deleted: DeletionNotice }) => void;
+    listChanged?: () => void;
+    show?: (notice: DeletionNotice, result: DeleteResult) => void;
+  },
+): typeof act & { stillHere: () => boolean } {
+  return { ...act, stillHere: () => goesToList(startedOn, here()) };
 }
 
 // submit runs a dialog's send with attempt, and calls close only where it was
@@ -384,7 +391,7 @@ export class DialogSend implements Peer {
 
   // where a left dialog reports, read when the answer comes: its view's page,
   // or above the views once the view is gone too
-  away(page: Sink, above: Sink | null, also?: () => readonly Fact[] | undefined, late?: () => void): Away {
+  away(page: Sink, above: Sink | null, also?: () => readonly Fact[] | undefined, late?: () => boolean | void): Away {
     const mounted = () => this.isMounted;
     return {
       open: () => this.isOpen && this.isMounted,
@@ -393,7 +400,7 @@ export class DialogSend implements Peer {
       // data is read again, in the view of another visit if there is one,
       // else in this one where it is still there
       late: () => {
-        late?.();
+        if (late?.() === true) return;
         (this.gates.visitor(this.key, this) ?? (this.isMounted ? this.to : null))?.landed();
       },
       follower: () => this.gates.follower(this.key, this),
@@ -414,7 +421,7 @@ export class DialogSend implements Peer {
     run: () => Promise<Answer>,
     close: () => void,
     also?: () => readonly Fact[] | undefined,
-    late?: () => void,
+    late?: () => boolean | void,
   ): Promise<boolean> {
     const r = await this.gates.through(this.key, () => submit(dialog, asked, run, close, this.away(page, above, also, late)));
     return r.sent ? r.value : false;
@@ -443,9 +450,29 @@ export class DialogSend implements Peer {
       // the title is gone and the admin is not on its page: whoever shows the
       // list reads it again
       listChanged?: () => void;
+      // the answer says that something was kept or failed: the dialog, open
+      // on the title's page, shows it and stays
+      show?: (notice: DeletionNotice, result: DeleteResult) => void;
     },
   ): Promise<boolean> {
     let result: DeleteResult | null = null;
+    // shown in this dialog, where the answer has errors and it is still open
+    const stays = (): boolean => {
+      if (!result?.errors?.length || !after.show || !this.here() || !after.stillHere()) return false;
+      dialog.clear();
+      after.show(deletionNotice(title, what, result), result);
+      return true;
+    };
+    // the outcome on the page the admin is on, in the form of the console's
+    // other outcomes with facts (the banner with its facts): the status term,
+    // the title as data and the counts the list says; a warning where the
+    // delete met errors
+    const report = (r: DeleteResult) => {
+      const notice = deletionNotice(title, what, r);
+      const where = pageFor(this.isMounted, page, above);
+      if (where.partly) where.partly(TOASTS.deleted, deletionFacts(title, what, r), notice.errors.length ? 'warning' : 'success');
+      else where.show(!notice.errors.length, TOASTS.deleted, notice.errors.join('; ') || null);
+    };
     return this.send(
       dialog,
       page,
@@ -457,28 +484,29 @@ export class DialogSend implements Peer {
         return { done: true, text: '' };
       },
       () => {
+        if (stays()) return;
         after.close();
         if (!result) return;
-        const notice = deletionNotice(title, what, result);
         if (after.stillHere()) {
-          after.toList({ deleted: notice });
+          after.toList({ deleted: deletionNotice(title, what, result) });
           return;
         }
         // the admin is elsewhere (the list included): the outcome shows
         // there, and a list on screen reads again
         after.listChanged?.();
-        const where = pageFor(this.isMounted, page, above);
-        // in the form of the console's other outcomes with facts (the banner
-        // with its facts): the status term, the title as data and the
-        // counts the list says; a warning where the delete met errors
-        const facts = deletionFacts(title, what, result);
-        if (where.partly) where.partly(TOASTS.deleted, facts, notice.errors.length ? 'warning' : 'success');
-        else where.show(!notice.errors.length, TOASTS.deleted, notice.errors.join('; ') || null);
+        report(result);
       },
       // a failure on the title's own page has its heading: no title fact there
       () => (after.stillHere() ? undefined : [{ name: DELETED_FACTS.title, value: title }]),
-      // a delete done after the limit: the list reads again
-      () => after.listChanged?.(),
+      // a delete done after the limit: the list reads again; what was kept or
+      // failed is said all the same, never closed over as if all went
+      () => {
+        after.listChanged?.();
+        if (!result?.errors?.length) return false;
+        if (stays()) return true;
+        report(result);
+        return false;
+      },
     );
   }
 }
@@ -499,13 +527,27 @@ export function failureText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+// refusedAs is the banner of a refusal katalog-manager names by a code, where
+// the sentence of what was asked would say less than the code does: a busy
+// catalog and a changed number of episodes are said outright, and a removal
+// that stopped did remove some (how many, from its words). null: any other
+// failure.
+function refusedAs(code: string | null, said: string, also: readonly Fact[]): Problem | null {
+  const words: Fact = { name: FAILURE_FACTS.details, value: said };
+  if (code === 'CATALOG_BUSY') return { text: REMOVAL_WORDS.catalogBusy, details: null, facts: [words, ...also] };
+  if (code === 'EPISODES_CHANGED') return { text: REMOVAL_WORDS.episodesChanged, details: null, facts: [words, ...also] };
+  if (code !== 'REMOVAL_UNFINISHED') return null;
+  const removed = removedOf(said);
+  return { text: REMOVAL_WORDS.unfinished, details: null, facts: [...(removed ? [{ name: REMOVAL_WORDS.removed, value: removed }] : []), words, ...also] };
+}
+
 // failedAs is the banner of an action that failed on its way: the sentence
 // of what was asked ("couldn’t start the scan"), and under details the
 // cause as a term of REASONS with the server's or network's own words; without
 // a sentence, those words.
 export function failedAs(asked: string | null, e: unknown, also: readonly Fact[] = []): Problem {
   const said = failureText(e);
-  if (asked) return { text: asked, details: null, facts: [...causeFacts(said), ...also] };
+  if (asked) return refusedAs(codeOf(e), said, also) ?? { text: asked, details: null, facts: [...causeFacts(said), ...also] };
   return { text: said.startsWith(NO_ANSWER) ? said.slice(NO_ANSWER.length) : said, details: null };
 }
 
