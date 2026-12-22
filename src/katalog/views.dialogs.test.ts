@@ -106,3 +106,11 @@ for (const k of KINDS) {
     await c.close();
   });
 }
+
+test('K.C4: updated in the list of API keys is the date cell', async () => {
+  const c = await openConsole(settings, server.answer);
+  const time = await c.until(() => c.find('.kat__keys .nc-cell-date time'), 'the date cell of a set key');
+  assert.match(time.getAttribute('title') ?? '', /\d{1,2}:\d\d/);
+  assert.doesNotMatch(c.text(c.find('.kat__keys')), /\d{4}, \d\d:\d\d/);
+  await c.close();
+});

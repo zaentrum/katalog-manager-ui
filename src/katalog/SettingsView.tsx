@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { ActionMenu, Card, DataTable, Facts, Button, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
+import { ActionMenu, Card, DataTable, DateCell, Facts, Button, Modal, Field, Input, Select, Textarea, Badge, Status, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { SETTINGS_POPIN } from './tables';
 import { Plus, Pencil, Trash2, KeyRound, Eraser, RefreshCw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
-import { fmtTime } from './status';
 import { askFirst, isSecretKey, keyFact, secretStatus, settingActions, settingFor, type Setting, type SettingAction } from './settings';
 import { EMPTY, TOASTS, actionsFor, couldnt } from './words';
 import { useDialog, useOutcome } from './useOutcome';
@@ -280,7 +279,7 @@ function ApiKeysPanel({
     <Card header="api keys" className="kat__keys">
       {API_KEYS.map((k) => {
         const stored = settingFor(settings, k.key);
-        const fact = keyFact(stored, fmtTime(stored?.updatedAt));
+        const fact = keyFact(stored, <DateCell value={stored?.updatedAt} />);
         return (
           <div className="kat__keyrow" key={k.key}>
             <div className="kat__keymeta">

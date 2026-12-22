@@ -62,8 +62,8 @@ export function askFirst(action: 'clear' | 'delete', key: string): { title: stri
 }
 
 // A key row's one fact besides its status: when it was last set, or, where
-// it is not set, what stands in its place. The time comes in formatted (a dash
-// where unknown).
-export function keyFact(s: { isSet: boolean } | null | undefined, updated: string): { name: string; value: string } {
+// it is not set, what stands in its place. The time comes in as the view
+// draws it, the design system's date cell (a dash where unknown).
+export function keyFact<T>(s: { isSet: boolean } | null | undefined, updated: T): { name: string; value: T | 'built-in' } {
   return s?.isSet ? { name: 'updated', value: updated } : { name: 'default', value: 'built-in' };
 }
