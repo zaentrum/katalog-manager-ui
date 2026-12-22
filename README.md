@@ -91,16 +91,17 @@ Catalog admin's **processing** view is what the pipeline holds: every step
 with how many items are pending, running, done, failed, retrying, stalled past
 their timeout, skipped and not applicable; the failed steps with their last
 error, attempts, retry and next try; and how katalog-manager retries a failed step
-by itself. A failed step is retried from its row, or all at once (Retry All
-Failed asks first). An item's **Steps** tab is its step timeline, in pipeline
-order, with each step's attempts, error and retry, and a Retry for a failed
-step; a series' **Episodes** tab is its seasons and episodes as a tree, each
+by itself. A failed step is retried from its row's menu, or all at once
+(**retry all failed**, for the step the filter bar names; it asks first). An
+item's **Steps** tab is its step timeline, in pipeline order, with each step's
+attempts, error and retry, and **retry** in a failed step's menu; a series'
+**Episodes** tab is its seasons and episodes as a tree, each
 episode with its processing state. A delete removes files from disk only when
 ticked (see Delete). The **Episodes** and **Tracks** tabs carry their counts from the
 page's first read, without reading the tabs' rows (katalog-manager's
 `Item.episodeCount` and `trackCount`); where katalog-manager gives no count, or
 is older than them, the tab has its name alone. A failed step of a movie names
-its year, in its row and in its retry button's name, so two movies of one title
+its year, in its row and in its menu's name, so two movies of one title
 are told apart (`FailedStep.year`; an older katalog-manager's list has none).
 
 These need a katalog-manager with the step retries (its `processingOverview`,
