@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, mock, test } from 'node:test';
+import { after, afterEach, before, beforeEach, mock, test } from 'node:test';
 import { openConsole, standIn, type Answered, type Asked, type Console } from '../../test/dom.ts';
 
 // K.C21: the view scans, driven against the harness's stand-in.
@@ -15,6 +15,10 @@ after(() => {
   older.stop();
   empty.stop();
 });
+// the 10 s re-read comes only when a test says so: a slow run adds no read
+// of its own to what a test counts
+beforeEach(() => mock.timers.enable({ apis: ['setInterval'] }));
+afterEach(() => mock.timers.reset());
 
 const PATH = '/katalog-manage/scans';
 const SCANS = /query Scans\b/;
@@ -118,6 +122,7 @@ test('K.C21: an unknown value in the address is ignored: every scan, no error', 
   const v = last(c);
   assert.deepEqual([v.library, v.by, v.state, v.changes, v.sort, v.descending], [null, null, null, null, 'WHEN', true]);
   assert.equal((c.button('clear all') as HTMLButtonElement).disabled, true);
+  await c.until(() => address() === '', 'the library the catalog doesn’t have leaves the address');
   await c.close();
 });
 
@@ -244,29 +249,24 @@ test('K.C21: a katalog-manager that is updated meanwhile is listed by its scans 
 });
 
 test('K.C21: while a scan runs, the list is read again every 10 seconds, and no longer once none does', async () => {
-  mock.timers.enable({ apis: ['setInterval'] });
-  try {
-    let running = true;
-    const c = await open(PATH, async (a) => {
-      const answer = await server.answer(a);
-      if (SCANS.test(a.query) && !running) {
-        for (const r of (answer.data as { scans: { rows: { status: string }[] } }).scans.rows) r.status = 'done';
-      }
-      return answer;
-    });
-    const reads = () => c.requests(SCANS).length;
-    const first = reads();
-    mock.timers.tick(9_999);
-    assert.equal(reads(), first);
-    running = false;
-    mock.timers.tick(1);
-    await c.until(() => reads() === first + 1 && !c.text(rows(c)[0]).includes('running'), 'read again');
-    mock.timers.tick(60_000);
-    assert.equal(reads(), first + 1);
-    await c.close();
-  } finally {
-    mock.timers.reset();
-  }
+  let running = true;
+  const c = await open(PATH, async (a) => {
+    const answer = await server.answer(a);
+    if (SCANS.test(a.query) && !running) {
+      for (const r of (answer.data as { scans: { rows: { status: string }[] } }).scans.rows) r.status = 'done';
+    }
+    return answer;
+  });
+  const reads = () => c.requests(SCANS).length;
+  const first = reads();
+  mock.timers.tick(9_999);
+  assert.equal(reads(), first);
+  running = false;
+  mock.timers.tick(1);
+  await c.until(() => reads() === first + 1 && !c.text(rows(c)[0]).includes('running'), 'read again');
+  mock.timers.tick(60_000);
+  assert.equal(reads(), first + 1);
+  await c.close();
 });
 
 const bar = (c: Console) => c.find('[role="toolbar"]')!;
@@ -447,5 +447,168 @@ test('K.C21: a change on the catalog’s stream reads the libraries’ next scan
   const [schedules, watches] = [asked(/query LibraryScans\b/), asked(/query LibraryWatching\b/)];
   await c.note({ type: 'item' });
   await c.until(() => asked(/query LibraryScans\b/) > schedules && asked(/query LibraryWatching\b/) > watches, 'asked again');
+  await c.close();
+});
+
+/** Out of sight, or back, as the browser says it. */
+const sight = (state: 'hidden' | 'visible') => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  document.dispatchEvent(new window.Event('visibilitychange'));
+};
+/** Lets ms pass, as long as a debounced catalog event takes to be read. */
+const pass = async (c: Console, ms = 1500) => {
+  const end = Date.now() + ms;
+  await c.until(() => Date.now() > end);
+};
+/** The stand-in with its libraries cut to those keep keeps. */
+const onlyLibraries = (keep: (id: string) => boolean) => async (a: Asked) => {
+  const answer = await server.answer(a);
+  const data = answer.data as { libraries?: { id: string }[] } | undefined;
+  if (data?.libraries) data.libraries = data.libraries.filter((l) => keep(l.id));
+  return answer;
+};
+
+test('K.C21: after show 50 more the focus is back on the button, and once every row is there on the first new one', async () => {
+  let release: (() => void) | null = null;
+  const c = await open(PATH, async (a) => {
+    if (SCANS.test(a.query) && a.variables.after) await new Promise<void>((r) => (release = r));
+    return server.answer(a);
+  });
+  const more = () => c.button(/^show /) as HTMLElement;
+  // a browser takes the focus from a button that waits; this one does not
+  const press = async () => {
+    more().focus();
+    await c.click(more());
+    await c.until(() => release, 'the page is held');
+    // (this one won't blur a disabled button either: enabled for the blur)
+    const held = document.activeElement as HTMLButtonElement;
+    held.disabled = false;
+    held.blur();
+    held.disabled = true;
+    assert.ok(document.activeElement === document.body, 'the focus is dropped');
+    release!();
+    release = null;
+  };
+  await press();
+  await c.until(() => rows(c).length === 100 && document.activeElement === more(), 'back on the button');
+  // the stand-in's scans grow as tests start some
+  const all = await total();
+  await press();
+  await c.until(() => rows(c).length === all && document.activeElement === rows(c)[100], 'on the first new row');
+  await c.close();
+});
+
+test('K.C21: a re-read that fails leaves the rows under a banner, and when the next one succeeds the focus on its try again goes to the list', async () => {
+  let down = false;
+  const c = await open(PATH, (a) => (down && SCANS.test(a.query) ? { status: 502 } : server.answer(a)));
+  down = true;
+  await c.note({ type: 'item' });
+  await c.until(() => c.text().includes('couldn’t refresh the scans'), 'the banner');
+  assert.equal(rows(c).length, 50);
+  (c.button('try again') as HTMLElement).focus();
+  down = false;
+  await c.note({ type: 'item' });
+  await c.until(() => !c.text().includes('couldn’t refresh') && document.activeElement === rows(c)[0], 'the focus on the list');
+  await c.close();
+});
+
+test('K.C21: a next page that fails leaves the rows under a banner; a later re-read takes it away and the focus goes to show more', async () => {
+  const c = await open(PATH, (a) => (SCANS.test(a.query) && a.variables.after ? { status: 502 } : server.answer(a)));
+  (c.button('show 50 more') as HTMLElement).focus();
+  await c.click(c.button('show 50 more'));
+  await c.until(() => c.button('try again') && document.activeElement === c.button('try again'), 'on try again');
+  assert.ok(c.text().includes('couldn’t load the scans'));
+  assert.equal(rows(c).length, 50);
+  await c.note({ type: 'item' });
+  await c.until(() => !c.button('try again') && document.activeElement === c.button('show 50 more'), 'on show more');
+  await c.close();
+});
+
+test('K.C21: a window out of sight is not read again, by its timer or the catalog’s stream; back, it is read once', async () => {
+  const c = await open();
+  const reads = () => c.requests(SCANS).length;
+  const first = reads();
+  sight('hidden');
+  mock.timers.tick(10_000);
+  await c.note({ type: 'item' });
+  await pass(c);
+  assert.equal(reads(), first);
+  sight('visible');
+  await c.until(() => reads() === first + 1, 'read once');
+  await pass(c, 200);
+  assert.equal(reads(), first + 1);
+  await c.close();
+});
+
+test('K.C21: with one library its facts are there without a filter', async () => {
+  const c = await open(PATH, onlyLibraries((id) => id === 'movies'));
+  await c.until(() => libraryFacts(c, 'Movies'), 'its facts');
+  await c.close();
+});
+
+test('K.C21: a filter on a library that is gone leaves the address, the others staying', async () => {
+  let gone = false;
+  const kept = onlyLibraries((id) => id !== 'shows');
+  const c = await open(`${PATH}?library=shows&state=failed`, (a) => (gone ? kept(a) : server.answer(a)));
+  await c.until(() => facet(c, 'library')?.value === 'shows', 'the filter');
+  gone = true;
+  await c.note({ type: 'item' });
+  await c.until(() => address() === '?state=failed' && last(c).library === null, 'gone from the address and the question');
+  await c.close();
+});
+
+test('K.C21: another column picked in the sort select starts with the most first', async () => {
+  const c = await open(`${PATH}?sort=added&dir=asc`, server.answer, { box: 390 });
+  await c.type(c.find('.kat__sort select') as unknown as HTMLInputElement, 'gone');
+  await c.until(() => last(c).sort === 'GONE', 'sorted by gone');
+  assert.deepEqual([last(c).descending, address()], [true, '?sort=gone']);
+  await c.close();
+});
+
+test('K.C21: a katalog-manager with libraries but without the list of scans has no menu of libraries', async () => {
+  const c = await open(PATH, (a) => (/\blibraries\s*\{/.test(a.query) ? server.answer(a) : older.answer(a)));
+  // the libraries are answered
+  await pass(c, 200);
+  assert.equal(scanNow(c).getAttribute('aria-haspopup'), null);
+  await c.click(scanNow(c));
+  await c.until(() => started(c).length, 'sent');
+  assert.deepEqual(started(c), [['triggerScan', null]]);
+  await c.close();
+});
+
+test('K.C21: a next page refused because the list of scans is gone reads the older list from the top, not onto the rows', async () => {
+  let turned = false;
+  const c = await open(PATH, (a) => (turned ? older.answer(a) : server.answer(a)));
+  turned = true;
+  await c.click(c.button('show 50 more'));
+  await c.until(() => columns(c).includes('files') && rows(c).length === 5, 'the older list, from the top');
+  await c.close();
+});
+
+test('K.C21: only a failed scan has its error under the state', async () => {
+  const c = await open(PATH, async (a) => {
+    const answer = await server.answer(a);
+    if (SCANS.test(a.query)) {
+      for (const r of (answer.data as { scans: { rows: { errorMessage: string | null }[] } }).scans.rows) r.errorMessage ??= 'left over from an earlier run';
+    }
+    return answer;
+  });
+  assert.ok(c.text().includes('permission denied'));
+  assert.ok(!c.text().includes('left over'));
+  await c.close();
+});
+
+test('K.C21: the timer re-reads an older katalog-manager’s scan jobs alone, not the list it refused or the libraries', async () => {
+  const c = await open(PATH, older.answer);
+  await pass(c, 200);
+  const before = c.asked.length;
+  const since = (what: RegExp) => c.asked.slice(before).filter((a) => what.test(a.query)).length;
+  mock.timers.tick(10_000);
+  await c.until(() => since(JOBS), 'read again');
+  await pass(c, 200);
+  assert.deepEqual([since(JOBS), since(SCANS), since(/\blibraries\s*\{/)], [1, 0, 0]);
+  // what comes by the catalog's stream asks the list of scans first again
+  await c.note({ type: 'item' });
+  await c.until(() => since(SCANS), 'the list of scans is asked');
   await c.close();
 });

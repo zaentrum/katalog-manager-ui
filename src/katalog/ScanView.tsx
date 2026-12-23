@@ -38,6 +38,7 @@ import { scanStatusText } from './processing';
 import { ONE_ANSWER_MOST, listNumbers } from './lists';
 import type { ReadPage } from './paged';
 import { usePagedList } from './usePagedList';
+import { hidden } from '../lib/visible';
 import { ListFooter, SortSelect } from './ListParts';
 import { useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, ReadFailed } from './States';
@@ -88,8 +89,14 @@ export function ScanView() {
 
   // A katalog-manager older than the list of scans refuses it: the list is
   // then the one it has, the newest scan jobs, without a filter, a sort or a
-  // next page. Every read asks scans first, so an updated one is used at once.
+  // next page. A read asks scans first, so an updated one is used at once;
+  // only the timer's re-read of an older one asks its scan jobs alone.
   const [older, setOlder] = useState(false);
+  const olderRef = useRef(older);
+  olderRef.current = older;
+  // true while the timer asks for a read
+  const timed = useRef(false);
+  const onlyJobs = () => timed.current && olderRef.current;
 
   const librariesData = useQuery<{ libraries: { id: string; name: string }[] }>(LIBRARIES_Q);
   const libraries = librariesData.data?.libraries ?? (noLibraries(librariesData.error) ? [] : null);
@@ -128,6 +135,7 @@ export function ScanView() {
     return { rows: scanJobs, total: scanJobs.length < ONE_ANSWER_MOST ? scanJobs.length : null, nextCursor: null };
   };
   const reader: ReadPage<ScanRow> = async (ask) => {
+    if (onlyJobs()) return readJobs(ask);
     try {
       const page = await readScans(ask);
       setOlder(false);
@@ -145,6 +153,7 @@ export function ScanView() {
     // a cursor refused, or a next page asked of one without scans: from the top
     refused: (e) => codeOf(e) === 'BAD_CURSOR' || noScans(e),
     reread: () => {
+      if (onlyJobs()) return;
       librariesData.refetch();
       schedules.refetch();
       watches.refetch();
@@ -155,22 +164,26 @@ export function ScanView() {
     links: 'tbody tr[data-nc-item]',
   });
 
-  // a scan that runs is read again until it has ended
+  // a scan that runs is read again until it has ended, while the window is in
+  // sight and no read is under way; back from out of sight the list is read
+  // once, as every list is
   const running = paged.rows.some((r) => r.status === 'running');
   useEffect(() => {
     if (!running) return;
-    const t = setInterval(() => list.refresh(), SCAN_REREAD_MS);
+    const t = setInterval(() => {
+      if (hidden() || list.snapshot().reading) return;
+      // refresh() asks reread and the reader before it returns
+      timed.current = true;
+      list.refresh();
+      timed.current = false;
+    }, SCAN_REREAD_MS);
     return () => clearInterval(t);
   }, [running, list]);
-  // and the rows when the window comes back to the front: what the schedule
-  // started meanwhile may have changed nothing
+
+  // a library that is gone leaves the address too
   useEffect(() => {
-    const back = () => {
-      if (document.visibilityState === 'visible') list.refresh();
-    };
-    document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
-  }, [list]);
+    if (asked.library && libraries && !libraries.some((l) => l.id === asked.library)) change(filter, sort);
+  });
 
   // a box too narrow, at this text size, for three columns, and one in which
   // the columns that move first, and sort, are folded
