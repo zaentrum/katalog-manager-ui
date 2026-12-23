@@ -178,6 +178,8 @@ export const TITLES_WORDS = {
   status: 'status',
   added: 'added',
   showMore: (n: string) => `show ${n} more`,
+  newest: (n: string) => `newest ${n}`,
+  sort: 'sort',
   download: 'download',
   noTitles: 'no titles yet',
   noMatches: 'no matches',

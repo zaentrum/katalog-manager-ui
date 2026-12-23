@@ -75,9 +75,14 @@ title was added, the newest first. The column **library** and the filters
 **library** and **file** show only once the catalog has libraries. The
 search, the filters and the sort are in the address (`q`, `type`, `genre`,
 `year`, `library`, `match`, `original`, `file`, `sort`, `dir`), replaced in
-place; a value that is none of them is ignored. A catalog event reads the
-rows shown again, as many as are shown. **download CSV** saves
-`/api/manage/titles.csv` with the filters and the sort shown.
+place; a value that is none of them is ignored. Where the columns that sort
+are folded under the title (a table of 871 px and less), a select **sort**
+beside **download CSV** sorts by those five, each in its first direction. A
+catalog event reads the rows shown again, on until the last row shown is in
+the list again and at most 200 rows beyond them; past that the rows stay and
+the count tells. **download CSV** saves `/api/manage/titles.csv` with the
+filters and the sort shown, under the name katalog-manager gives the file
+(`titles-<time>.csv`).
 
 Each title has what it has on disk as katalog-manager records it: whether
 it has an original (`hasOriginal`), and the sizes of its originals and of
@@ -90,9 +95,11 @@ of its own. **has original** "no" lists the titles whose original is gone,
 or that have no file, and never a series, a season or an album.
 
 Against a katalog-manager without `titles` the view reads `items` instead:
-the newest 200 the search, type, genre, year and has original keep, counted
-where they are fewer, with no sort, no **show 50 more**, no **download CSV**
-and none of library, match, file and added. Against one without
+the newest 200 the search, type, genre, year and has original keep, with no
+sort, no **show 50 more**, no **download CSV** and none of library, match,
+file and added. The footer reads "newest 200" where 200 rows come back, and
+"N of N" where fewer do. Every read asks `titles` first, so an updated
+katalog-manager is used at the next one. Against one without
 `hasOriginal`, `originalBytes`, `packageBytes` and `items(hasOriginal:)` it
 also shows neither those columns nor that filter.
 

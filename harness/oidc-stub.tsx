@@ -2,7 +2,7 @@
 // identity provider: an administrator is signed in. The token carries the
 // admin role where the console reads it (src/auth/admin.ts); the console never
 // checks its signature, and the mock never reads it.
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { ADMIN_ROLE, ROLES_CLAIM } from '../src/auth/admin';
 
 const part = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -20,18 +20,32 @@ path.forEach((step, i) => {
   }
 });
 
-const auth = {
+const token = (signature: string) => `${part({ alg: 'none', typ: 'JWT' })}.${part(claims)}.${signature}`;
+
+let auth = {
   isAuthenticated: true,
   isLoading: false,
   activeNavigator: undefined,
   error: undefined,
-  user: { access_token: `${part({ alg: 'none', typ: 'JWT' })}.${part(claims)}.harness`, profile: { preferred_username: 'admin' } },
+  user: { access_token: token('harness'), profile: { preferred_username: 'admin' } },
   signinRedirect: async () => {},
   signoutRedirect: async () => {},
 };
 
+const watching = new Set<() => void>();
+const watch = (fn: () => void) => {
+  watching.add(fn);
+  return () => void watching.delete(fn);
+};
+
 export function useAuth() {
-  return auth;
+  return useSyncExternalStore(watch, () => auth);
+}
+
+/** A silent renew of the token, for the tests: every useAuth gets the new one. */
+export function renewToken(signature: string) {
+  auth = { ...auth, user: { ...auth.user, access_token: token(signature) } };
+  for (const fn of watching) fn();
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

@@ -51,6 +51,10 @@ export interface Console {
   exports: Record<string, unknown>;
   /** every request for a file so far (neither GraphQL nor the stream) */
   fetched: string[];
+  /** the token each GraphQL request carried, in order */
+  bearers: string[];
+  /** a silent renew: the console's token from now on ends in signature */
+  renew: (signature: string) => Promise<void>;
   /** an event on the catalog's live stream */
   note: (event: { type: string; itemId?: string }) => Promise<void>;
   close: () => Promise<void>;
@@ -114,6 +118,7 @@ const APP_ENTRY = `
   import { App } from './src/App';
   export { act };
   export { titleDeleted } from './src/katalog/outcome';
+  export { renewToken } from './harness/oidc-stub';
   export function mount(at, basename) {
     const root = createRoot(at);
     root.render(h(BrowserRouter, { basename }, h(App)));
@@ -158,16 +163,18 @@ export async function standIn(state = ''): Promise<{ answer: (a: Asked) => Promi
 }
 
 /** Opens the console at path ("/katalog-manage/processing"), its GraphQL
- *  answered by answer. */
-export async function openConsole(path: string, answer: (a: Asked) => Answered | Promise<Answered>): Promise<Console> {
+ *  answered by answer. box: a width every box has and says it has, so what
+ *  goes by a box's width (the columns a table folds) is as on such a screen. */
+export async function openConsole(path: string, answer: (a: Asked) => Answered | Promise<Answered>, { box }: { box?: number } = {}): Promise<Console> {
   const mount = path.startsWith('/katalog-manage') ? '/katalog-manage' : '/katalog';
   const code = await bundle(mount);
   const win = new Window({ url: `http://console.test${path}`, width: 1400, height: 900 });
   const asked: Asked[] = [];
+  const bearers: string[] = [];
   const fetched: string[] = [];
   let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
 
-  const fetchStub = async (input: unknown, init?: { body?: string }): Promise<Response> => {
+  const fetchStub = async (input: unknown, init?: { body?: string; headers?: Record<string, string> }): Promise<Response> => {
     const url = String(input);
     // the live stream is silent until a test says what happened (note)
     if (url.endsWith('/stream')) {
@@ -186,12 +193,30 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
     }
     const body = JSON.parse(init?.body ?? '{}') as Asked;
     asked.push(body);
+    bearers.push(init?.headers?.Authorization ?? '');
     const { status = 200, ...json } = await answer(body);
     return new Response(JSON.stringify(json), { status, headers: { 'Content-Type': 'application/json' } });
   };
 
   const exports = run(win, code);
   (globalThis as unknown as Record<string, unknown>).fetch = fetchStub;
+  // happy-dom lays nothing out and its ResizeObserver says nothing
+  const observer = globalThis.ResizeObserver;
+  if (box !== undefined) {
+    Object.defineProperty(win.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => box });
+    win.document.documentElement.style.fontSize = '16px';
+    globalThis.ResizeObserver = class {
+      private readonly say: (entries: { contentRect: { width: number } }[]) => void;
+      constructor(say: (entries: { contentRect: { width: number } }[]) => void) {
+        this.say = say;
+      }
+      observe() {
+        this.say([{ contentRect: { width: box } }]);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  }
   const act = exports.act as (f: () => unknown) => Promise<void>;
   const mountApp = exports.mount as (at: unknown, basename: string) => { unmount: () => void };
 
@@ -215,6 +240,7 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
     still.delete(close);
     await act(async () => app.unmount());
     await win.happyDOM.close();
+    globalThis.ResizeObserver = observer;
   };
   still.add(close);
 
@@ -274,6 +300,11 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
     text,
     exports,
     fetched,
+    bearers,
+    async renew(signature) {
+      await act(async () => (exports.renewToken as (s: string) => void)(signature));
+      await settle();
+    },
     async note(event) {
       await act(async () => {
         stream?.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Banner, Button, EmptyState, Facts, Spinner, Text } from '@nalet/design-system';
 import { RefreshCw } from 'lucide-react';
 import { causeFacts, couldntLoad, reasonOf } from './outcome';
@@ -30,12 +30,15 @@ export function CouldntLoad({
   onRetry,
   size,
   headingLevel,
+  retryRef,
 }: {
   what: string;
   error: string;
   onRetry?: () => void;
   size?: 'sm' | 'md' | 'lg';
   headingLevel?: 2 | 3 | 4 | 5 | 6;
+  /** for a view that puts the focus back on try again */
+  retryRef?: Ref<HTMLButtonElement>;
 }) {
   const c = couldntLoad(what, error);
   return (
@@ -48,7 +51,7 @@ export function CouldntLoad({
       details={c.details || undefined}
       actions={
         onRetry ? (
-          <Button size="sm" leading={<RefreshCw size={14} />} onClick={onRetry}>
+          <Button ref={retryRef} size="sm" leading={<RefreshCw size={14} />} onClick={onRetry}>
             try again
           </Button>
         ) : undefined
@@ -62,7 +65,22 @@ export function CouldntLoad({
 // refresh the failed steps"), the cause as a term and the server's words
 // under details, and try again. action: "load" where what failed was never
 // on the screen (the titles' next page).
-export function ReadFailed({ what, error, onRetry, actions, action = 'refresh' }: { what: string; error: string; onRetry: () => void; actions?: ReactNode; action?: 'refresh' | 'load' }) {
+export function ReadFailed({
+  what,
+  error,
+  onRetry,
+  actions,
+  action = 'refresh',
+  retryRef,
+}: {
+  what: string;
+  error: string;
+  onRetry: () => void;
+  actions?: ReactNode;
+  action?: 'refresh' | 'load';
+  /** for a view that puts the focus back on try again */
+  retryRef?: Ref<HTMLButtonElement>;
+}) {
   const r = reasonOf(error);
   return (
     <Banner
@@ -70,7 +88,7 @@ export function ReadFailed({ what, error, onRetry, actions, action = 'refresh' }
       details={<Facts items={causeFacts(error)} aria-label={`${couldnt(action, what)}, details`} />}
       actions={
         <>
-          <Button variant="ghost" size="sm" leading={<RefreshCw size={14} />} onClick={onRetry}>
+          <Button ref={retryRef} variant="ghost" size="sm" leading={<RefreshCw size={14} />} onClick={onRetry}>
             try again
           </Button>
           {actions}

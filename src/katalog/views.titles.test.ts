@@ -210,10 +210,233 @@ test('K.C4: against a katalog-manager without titles the page shows the list it 
   assert.ok(!c.button('download CSV'), 'no CSV');
   assert.ok(!c.button(/^show /), 'no show more');
   assert.equal(c.all('table[aria-label="titles"] thead button').length, 0);
-  // 200 rows may not be all of them: no count is made up
+  // 200 rows may not be all of them: no count is made up, and the footer says
+  // which they are
   assert.equal(count(c), '');
+  assert.equal(footer(c), 'newest 200');
   await c.type(facet(c, 'type'), 'series');
   await c.until(() => links(c).length === 4);
   assert.equal(count(c), '4');
+  assert.equal(footer(c), '4 of 4');
   await c.close();
+});
+
+test('K.C4: a katalog-manager that had no titles is asked again at the next read, and used once it has them', async () => {
+  let updated = false;
+  const c = await open('/katalog/?type=movie', (a) => (updated ? server.answer(a) : older.answer(a)));
+  assert.deepEqual(columns(c), ['title', 'type', 'year', 'packaged', 'status']);
+  updated = true;
+  await c.note({ type: 'catalog.updated' });
+  await c.until(() => columns(c).includes('library') && columns(c).includes('added'), 'the list of titles');
+  assert.ok(columns(c).includes('original'), 'and its sizes');
+  const next = () => c.button(/^show \d+ more$/);
+  await c.until(next, 'and its next page');
+  assert.match(footer(c), /^200 of [\d,]+$/);
+  // and the other way: a next page asked of one without titles
+  updated = false;
+  await c.click(next());
+  await c.until(() => footer(c) === 'newest 200', 'its list again');
+  assert.ok(!columns(c).includes('added'));
+  assert.ok(!c.text().includes('couldn’t'), 'and no banner');
+  // a changed filter asks titles again too
+  updated = true;
+  await c.type(facet(c, 'type'), 'series');
+  await c.until(() => columns(c).includes('added') && links(c).length === 4, 'the series of titles');
+  await c.close();
+});
+
+// the button that has the focus is off while its page is read: a browser takes
+// the focus from it, happy-dom doesn't
+const dropFocus = () => (document.activeElement as HTMLElement).blur();
+
+test('K.C4: after show 50 more the focus is back on it, or on the first new row once every row is there', async () => {
+  let release: (() => void) | null = null;
+  let last = false;
+  const c = await open('/katalog/', async (a) => {
+    const answer = await server.answer(a);
+    if (a.variables.after) {
+      await new Promise<void>((r) => (release = r));
+      if (last) (answer.data as { titles: { nextCursor: null } }).titles.nextCursor = null;
+    }
+    return answer;
+  });
+  const press = async () => {
+    (c.button('show 50 more') as HTMLElement).focus();
+    await c.click(c.button('show 50 more'));
+    await c.until(() => release, 'the page is held');
+    dropFocus();
+    release!();
+    release = null;
+  };
+  await press();
+  await c.until(() => links(c).length === 100 && document.activeElement === c.button('show 50 more'), 'back on the button');
+  last = true;
+  await press();
+  await c.until(() => links(c).length === 150 && document.activeElement === links(c)[100], 'on the first new row');
+  await c.close();
+});
+
+test('K.C4: after a next page that failed the focus is on try again, and after it on the first new row', async () => {
+  let down = true;
+  const c = await open('/katalog/', (a) => (a.variables.after && down ? { status: 502 } : server.answer(a)));
+  (c.button('show 50 more') as HTMLElement).focus();
+  await c.click(c.button('show 50 more'));
+  await c.until(() => c.button('try again') && document.activeElement === c.button('try again'), 'on try again');
+  await c.click(c.button('try again'));
+  await c.until(() => c.requests(TITLES).length === 3 && c.button('try again') && document.activeElement === c.button('try again'), 'on try again, again');
+  down = false;
+  await c.click(c.button('try again'));
+  await c.until(() => links(c).length === 100 && document.activeElement === links(c)[50], 'on the first new row');
+  await c.close();
+});
+
+test('K.C4: try again on a list that couldn’t be read or read again gives the focus to a row', async () => {
+  let down = true;
+  const c = await openConsole('/katalog/', (a) => (TITLES.test(a.query) && down ? { status: 502 } : server.answer(a)));
+  const retry = async () => {
+    const button = await c.until(() => c.button('try again'), 'try again');
+    button.focus();
+    await c.click(button);
+  };
+  await retry();
+  await c.until(() => c.requests(TITLES).length === 2 && c.button('try again') && document.activeElement === c.button('try again'), 'on try again');
+  down = false;
+  await retry();
+  await c.until(() => links(c).length === 50 && document.activeElement === links(c)[0], 'the first row');
+  // the rows are there and a read of them again fails
+  down = true;
+  dropFocus();
+  await c.note({ type: 'catalog.updated' });
+  await c.until(() => c.text().includes('couldn’t refresh the titles'), 'the banner');
+  down = false;
+  await retry();
+  await c.until(() => !c.text().includes('couldn’t refresh') && document.activeElement === links(c)[0], 'the first row again');
+  await c.close();
+});
+
+test('K.C4: after a silent renew of the token the next page is asked with the new one', async () => {
+  const c = await open();
+  await c.renew('renewed');
+  await c.click(c.button('show 50 more'));
+  await c.until(() => links(c).length === 100);
+  const at = c.asked.findIndex((a) => TITLES.test(a.query) && a.variables.after);
+  assert.match(c.bearers[at], /\.renewed$/);
+  await c.close();
+});
+
+test('K.C4: a cursor the server refuses brings the next page all the same, without a banner', async () => {
+  let refused = false;
+  const c = await open('/katalog/', (a) => {
+    if (!a.variables.after || refused) return server.answer(a);
+    refused = true;
+    return { errors: [{ message: 'after is a cursor of other filters or another order', extensions: { code: 'BAD_CURSOR' } }] };
+  });
+  await c.click(c.button('show 50 more'));
+  await c.until(() => links(c).length === 100, 'the next rows');
+  assert.ok(!c.text().includes('couldn’t'), 'no banner');
+  await c.close();
+});
+
+test('K.C4: a catalog event reads the libraries again', async () => {
+  const LIBRARIES = /\blibraries\s*\{/;
+  const c = await open();
+  await c.until(() => columns(c).includes('library'), 'the libraries');
+  const reads = c.requests(LIBRARIES).length;
+  await c.note({ type: 'catalog.updated' });
+  await c.until(() => c.requests(LIBRARIES).length > reads, 'read again');
+  await c.close();
+});
+
+test('K.C4: the title page goes back to the list with its filters and sort', async () => {
+  const c = await open('/katalog/?type=series&sort=title');
+  await c.click(links(c)[0]);
+  await c.until(() => window.location.pathname.startsWith('/katalog/item/') && c.button('titles'), 'the title page');
+  await c.click(c.button('titles'));
+  await c.until(() => links(c).length === 4, 'the series again');
+  assert.equal(address(), '?type=series&sort=title');
+  await c.close();
+});
+
+test('K.C4: a title deleted from its page goes back to the list with its filters, done whole or in part', async (t) => {
+  for (const partly of [false, true]) {
+    // its own stand-in: the delete changes what it holds
+    const own = await standIn();
+    t.after(() => own.stop());
+    const c = await open('/katalog/?type=series&sort=title', async (a) => {
+      const answer = await own.answer(a);
+      if (partly && /\bdeleteItem\(/.test(a.query)) Object.assign((answer.data as { deleteItem: object }).deleteItem, { errors: ['one file stays'] });
+      return answer;
+    });
+    const foot = (name: string | RegExp) => c.button(name, c.find('.nc-modal__footer', c.dialog()!)!);
+    await c.click(links(c).find((a) => c.text(a) === 'Pellam Bay'));
+    await c.click(await c.until(() => c.button('delete'), 'the delete button'));
+    await c.until(() => c.dialog() && !c.find('.nc-spinner', c.dialog()!), 'what goes');
+    await c.click(foot(/^delete/));
+    // done in part, the dialog stays until it is closed
+    if (partly) await c.click(await c.until(() => c.text(c.dialog()).includes('partly deleted') && foot('close'), 'what went'));
+    await c.until(() => !c.dialog() && c.text().includes('deleted “Pellam Bay”') && links(c).length, 'the list and its notice');
+    assert.equal(address(), '?type=series&sort=title', partly ? 'closed after a part' : 'all gone');
+    await c.close();
+  }
+});
+
+test('K.C4: the filter bar and the footer give one number, when titles were removed under the rows', async () => {
+  const c = await open('/katalog/', async (a) => {
+    const answer = await server.answer(a);
+    // fewer match now than the two pages hold
+    if (a.variables.after) (answer.data as { titles: { total: number } }).titles.total = 90;
+    return answer;
+  });
+  await c.click(c.button('show 50 more'));
+  await c.until(() => links(c).length === 100);
+  assert.equal(footer(c), '100 of 100');
+  assert.equal(count(c), '100');
+  await c.close();
+});
+
+test('K.C4: where the columns that sort are folded, a select beside download CSV sorts by the five, each in its first direction', async () => {
+  // the widest box in which the table folds them
+  const c = await openConsole('/katalog/?type=movie&sort=year', server.answer, { box: 871 });
+  await c.until(() => links(c).length);
+  const sort = c.field('sort');
+  assert.deepEqual(c.all('option', sort).map((o) => c.text(o)), ['title', 'year', 'original', 'package', 'added']);
+  assert.equal(sort.value, 'year');
+  assert.ok(!c.find('.nc-filterbar')!.contains(sort), 'not in the filter bar');
+  await c.type(sort, 'title');
+  await c.until(() => last(c).sort === 'TITLE' && last(c).descending === false, 'title, from a to z');
+  assert.equal(address(), '?type=movie&sort=title');
+  await c.type(c.field('sort'), 'package');
+  await c.until(() => last(c).sort === 'PACKAGE_SIZE' && last(c).descending === true, 'package, the biggest first');
+  assert.equal(address(), '?type=movie&sort=package');
+  await c.click(c.button('clear all'));
+  await c.until(() => last(c).type === null);
+  assert.equal(address(), '?sort=package');
+  await c.close();
+});
+
+test('K.C4: no sort select where every column that sorts has its header, nor for an older katalog-manager', async () => {
+  const labels = (c: Console) => c.all('label').map((l) => c.text(l));
+  for (const [box, answer] of [
+    [872, server.answer],
+    [500, older.answer],
+  ] as const) {
+    const c = await openConsole('/katalog/', answer, { box });
+    await c.until(() => links(c).length);
+    assert.ok(!labels(c).includes('sort'), `at ${box}`);
+    await c.close();
+  }
+});
+
+test('K.C4: in a very narrow box type and status stand under the title too', async () => {
+  for (const [box, heads] of [
+    [250, ['title']],
+    [300, ['title', 'type', 'status']],
+  ] as const) {
+    const c = await openConsole('/katalog/', server.answer, { box });
+    await c.until(() => links(c).length);
+    assert.deepEqual(columns(c), heads, `at ${box}`);
+    const under = c.all('table[aria-label="titles"] tbody tr:first-child .nc-dt__popin-label').map((l) => c.text(l));
+    assert.equal(under.includes('type') && under.includes('status'), box === 250, under.join());
+    await c.close();
+  }
 });
