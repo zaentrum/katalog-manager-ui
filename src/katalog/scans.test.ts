@@ -6,6 +6,7 @@ import {
   SCAN_SORTS,
   effectiveScansFilter,
   noScans,
+  scanModeText,
   scanState,
   scansFilterOf,
   scansFiltered,
@@ -81,6 +82,17 @@ test('K.C21: a katalog-manager without the list of scans, and a catalog older th
 
 test('K.C21: a running scan is information, a done one neutral, a failed one an error', () => {
   assert.deepEqual(['running', 'done', 'failed', 'other'].map(scanState), ['information', 'neutral', 'error', 'neutral']);
+});
+
+test('K.C21: when a library is scanned, its interval in the largest unit that divides it', () => {
+  assert.equal(scanModeText('WATCH', 60), 'when files change');
+  assert.equal(scanModeText('MANUAL', 60), 'only by hand');
+  assert.deepEqual(
+    [1, 30, 60, 90, 360, 1440, 2880, 1500].map((m) => scanModeText('SCHEDULE', m)),
+    ['every minute', 'every 30 minutes', 'every hour', 'every 90 minutes', 'every 6 hours', 'every day', 'every 2 days', 'every 25 hours'],
+  );
+  assert.equal(scanModeText('SCHEDULE', 0), null);
+  assert.equal(scanModeText('SOMETIMES', 60), null);
 });
 
 test('K.C21: the toast counts the scans, one without a number', () => {

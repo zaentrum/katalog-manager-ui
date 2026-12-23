@@ -119,6 +119,11 @@ nothing on the stream.
 not scanned twice: its running scan is the answer. Where the libraries can't
 be had it scans everything.
 
+For the library the filter names, or the only one, the view says when it is
+scanned by itself, when next, and whether its folders are watched (or why they
+can't be), where katalog-manager says it. A scan that took in only what had
+changed says **the changed files** under what started it.
+
 Against a katalog-manager without `scans`, or a catalog whose database is
 older than that list, the view reads `scanJobs` instead: the newest 200, with
 when, state, files, inserted and updated, and no filter or sort. Every read

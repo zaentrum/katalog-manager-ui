@@ -129,6 +129,38 @@ export function noScans(e: unknown): boolean {
   return /Cannot query field "scans" on type "Query"|Unknown type "Scan(Starter|State|Sort)"/.test(message) || codeOf(e) === 'UNAVAILABLE';
 }
 
+// ---- what a library's scans do by themselves
+
+/** When a library is scanned by itself, and next; and whether its folders are
+ *  watched. Two questions of their own, as a katalog-manager without these
+ *  fields refuses them: the view then says nothing of it. */
+export const LIBRARY_SCANS_Q = `query LibraryScans { libraries { id scanMode scanInterval nextScan } }`;
+export const LIBRARY_WATCH_Q = `query LibraryWatching { libraries { id watching watchingNote } }`;
+
+export interface LibraryScans {
+  id: string;
+  scanMode: string;
+  scanInterval: number;
+  nextScan: string | null;
+}
+export interface LibraryWatch {
+  id: string;
+  watching: string | null;
+  watchingNote: string | null;
+}
+
+/** When a library is scanned, as its settings say it; null for a mode the
+ *  console doesn't know. minutes: the interval of a schedule, in the largest
+ *  unit that divides it. */
+export function scanModeText(mode: string, minutes: number): string | null {
+  if (mode === 'WATCH') return W.whenFilesChange;
+  if (mode === 'MANUAL') return W.onlyByHand;
+  if (mode !== 'SCHEDULE' || !(minutes > 0)) return null;
+  if (minutes % 1440 === 0) return W.everyDays(minutes / 1440);
+  if (minutes % 60 === 0) return W.everyHours(minutes / 60);
+  return W.everyMinutes(minutes);
+}
+
 // ---- what starts a scan
 
 export const SCAN_LIBRARY = `mutation ScanLibrary($id: ID!) { scanLibrary(id: $id) { id } }`;

@@ -8,7 +8,10 @@ import { useNarrow } from '../lib/useNarrow';
 import { codeOf } from '../lib/errors';
 import { SCANS_NARROW_REM, SCANS_POPIN, OLDER_SCANS_POPIN } from './tables';
 import { LIBRARIES_Q, noLibraries } from './titles';
+import { LibraryScanFacts } from './LibraryScanFacts';
 import {
+  LIBRARY_SCANS_Q,
+  LIBRARY_WATCH_Q,
   NO_SCANS_FILTER,
   SCANS_Q,
   SCAN_JOBS_Q,
@@ -24,6 +27,8 @@ import {
   scansSortOf,
   scansStarted,
   scansVariables,
+  type LibraryScans,
+  type LibraryWatch,
   type ScanRow,
   type ScanSortKey,
   type ScansFilter,
@@ -88,6 +93,8 @@ export function ScanView() {
 
   const librariesData = useQuery<{ libraries: { id: string; name: string }[] }>(LIBRARIES_Q);
   const libraries = librariesData.data?.libraries ?? (noLibraries(librariesData.error) ? [] : null);
+  const schedules = useQuery<{ libraries: LibraryScans[] }>(LIBRARY_SCANS_Q);
+  const watches = useQuery<{ libraries: LibraryWatch[] }>(LIBRARY_WATCH_Q);
   const filter = effectiveScansFilter(asked, libraries);
   // a library in the address is asked only once the libraries say whether it
   // is one
@@ -137,7 +144,11 @@ export function ScanView() {
     idOf: (r) => r.id,
     // a cursor refused, or a next page asked of one without scans: from the top
     refused: (e) => codeOf(e) === 'BAD_CURSOR' || noScans(e),
-    reread: librariesData.refetch,
+    reread: () => {
+      librariesData.refetch();
+      schedules.refetch();
+      watches.refetch();
+    },
     vars,
     ready: !needsLibraries,
     reader,
@@ -279,7 +290,18 @@ export function ScanView() {
     : [
         when,
         { id: 'library', header: W.library, importance: stays, sortable: false, cell: (r) => <span className="kat__break">{r.library?.name ?? '—'}</span> },
-        { id: 'startedBy', header: W.startedBy, importance: 'medium', sortable: false, cell: (r) => <span className="kat__break">{r.startedBy ?? '—'}</span> },
+        {
+          id: 'startedBy',
+          header: W.startedBy,
+          importance: 'medium',
+          sortable: false,
+          cell: (r) => (
+            <>
+              <span className="kat__break">{r.startedBy ?? '—'}</span>
+              {r.scope === 'CHANGES' && <span className="kat__line kat__muted">{W.theChangedFiles}</span>}
+            </>
+          ),
+        },
         state,
         counted('added', 'low', W.added, (r) => r.added),
         counted('changed', 'low', W.changed, (r) => r.changed),
@@ -303,6 +325,11 @@ export function ScanView() {
     select('changes', W.changes, CHANGES_OPTIONS),
   ];
 
+  // the library the filter names, or the only one: what its scans do by
+  // themselves
+  const picked = filter.library ? named.find((l) => l.id === filter.library) : named.length === 1 ? named[0] : undefined;
+  const scheduled = picked && schedules.data?.libraries.find((l) => l.id === picked.id);
+
   // a shared link's library, while the libraries can't be read: the list asked
   // for can't be shown
   const unread = needsLibraries && librariesData.error ? librariesData.error : null;
@@ -324,6 +351,7 @@ export function ScanView() {
         </Toolbar>
       </div>
       {outcome.banner}
+      {picked && scheduled && <LibraryScanFacts name={picked.name} scans={scheduled} watch={watches.data?.libraries.find((l) => l.id === picked.id)} />}
 
       {failed && paged.read && <ReadFailed what="the scans" error={failed} retryRef={retryRead} onRetry={() => readAgain(() => list.refresh())} />}
       {unread ? (

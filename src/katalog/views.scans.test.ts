@@ -317,7 +317,8 @@ test('K.C21: without libraries, without a list of scans, or with libraries that 
 test('K.C21: scan now waits for the libraries', async () => {
   let release: () => void = () => {};
   const c = await open(PATH, async (a) => {
-    if (/\blibraries\s*\{/.test(a.query)) await new Promise<void>((r) => (release = r));
+    // the libraries' names, not what their scans do
+    if (/libraries \{ id name \}/.test(a.query)) await new Promise<void>((r) => (release = r));
     return server.answer(a);
   });
   assert.equal(scanNow(c).disabled, true);
@@ -348,6 +349,60 @@ test('K.C21: the empty state of several libraries has the same menu', async () =
   await c.click(c.button(/^scan now/, c.find('.nc-empty')!));
   assert.deepEqual(menuItems(c), ['every library', 'Movies', 'Shows']);
   await c.close();
+});
+
+const libraryFacts = (c: Console, name: string) => c.find(`[aria-label="${name}"].kat__facts-row`);
+const factPairs = (c: Console, name: string) => {
+  const facts = libraryFacts(c, name)!;
+  const names = c.all('dt', facts).map((e) => c.text(e));
+  const values = c.all('dd', facts).map((e) => c.text(e));
+  return names.map((n, i) => [n, values[i]]);
+};
+
+test('K.C21: the library the filter names says when it is scanned, when next, and that its folders can’t be watched', async () => {
+  const c = await open();
+  await c.until(() => facet(c, 'library'), 'the libraries');
+  assert.equal(c.find('.kat__facts-row'), null, 'none while every library is listed');
+  await c.type(facet(c, 'library'), 'movies');
+  await c.until(() => libraryFacts(c, 'Movies'), 'its facts');
+  const movies = factPairs(c, 'Movies');
+  assert.deepEqual(movies.map(([n]) => n), ['scans', 'next scan']);
+  assert.equal(movies[0][1], 'every 6 hours');
+  assert.ok(libraryFacts(c, 'Movies')!.querySelector('time'), 'next scan is the date cell');
+  await c.type(facet(c, 'library'), 'shows');
+  await c.until(() => libraryFacts(c, 'Shows'), 'the shows');
+  const shows = factPairs(c, 'Shows');
+  assert.deepEqual(shows.map(([n]) => n), ['scans', 'next scan', 'watching']);
+  assert.equal(shows[0][1], 'when files change');
+  assert.equal(shows[2][1], 'warning: unavailablethe folder reports no changes to the catalog');
+  await c.close();
+});
+
+test('K.C21: a katalog-manager without the next scan or without watching says neither, and the list works', async () => {
+  const refuse = (field: string) => (a: Asked) =>
+    new RegExp(`libraries \\{[^}]*\\b${field}\\b`).test(a.query)
+      ? { errors: [{ message: `Cannot query field "${field}" on type "Library".` }] }
+      : server.answer(a);
+  const older1 = await open(`${PATH}?library=shows`, refuse('nextScan'));
+  await older1.until(() => facet(older1, 'library'), 'the libraries');
+  await older1.until(() => older1.requests(/query LibraryScans\b/).length, 'asked');
+  assert.equal(older1.find('.kat__facts-row'), null);
+  assert.ok(rows(older1).length);
+  assert.ok(!older1.text().includes('couldn’t'));
+  await older1.close();
+  const older2 = await open(`${PATH}?library=shows`, refuse('watching'));
+  await older2.until(() => libraryFacts(older2, 'Shows'), 'its facts');
+  assert.deepEqual(factPairs(older2, 'Shows').map(([n]) => n), ['scans', 'next scan']);
+  await older2.close();
+});
+
+test('K.C21: a scan of the changed files says so under what started it', async () => {
+  const c = await open(`${PATH}?by=watch`);
+  assert.equal(c.text(rows(c)[0].children[2] as Element), 'a file changethe changed files');
+  await c.close();
+  const full = await open(`${PATH}?by=admin`);
+  assert.ok(!full.text(rows(full)[0]).includes('changed files'));
+  await full.close();
 });
 
 test('K.C21: the list is read again when the window comes back to the front', async () => {

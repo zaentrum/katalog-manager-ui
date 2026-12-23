@@ -447,9 +447,11 @@ function picked(vars) {
 
 // ---- titles, a page of items counted and sorted (katalog-manager's titles)
 
+// one on a schedule, one watched whose folders can't be
+const inHours = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
 const LIBRARIES = [
-  { id: 'movies', name: 'Movies' },
-  { id: 'shows', name: 'Shows' },
+  { id: 'movies', name: 'Movies', scanMode: 'SCHEDULE', scanInterval: 360, nextScan: inHours(5), watching: 'OFF', watchingNote: null },
+  { id: 'shows', name: 'Shows', scanMode: 'WATCH', scanInterval: 60, nextScan: inHours(26), watching: 'UNAVAILABLE', watchingNote: 'the folder reports no changes to the catalog' },
 ];
 const GENRES = ['Drama', 'Mystery'];
 // ?mock=nolibraries: a catalog that has none yet

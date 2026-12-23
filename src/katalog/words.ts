@@ -224,6 +224,19 @@ export const SCANS_WORDS = {
   everyLibrary: 'every library',
   scansStarted: (n: string) => `${n} scans started`,
   noScans: 'no scans yet',
+  // a scan that took in only what had changed
+  theChangedFiles: 'the changed files',
+  // what a library's scans do by themselves, and whether its folders are watched
+  scans: 'scans',
+  nextScan: 'next scan',
+  watching: 'watching',
+  on: 'on',
+  unavailable: 'unavailable',
+  whenFilesChange: 'when files change',
+  onlyByHand: 'only by hand',
+  everyMinutes: (n: number) => (n === 1 ? 'every minute' : `every ${n} minutes`),
+  everyHours: (n: number) => (n === 1 ? 'every hour' : `every ${n} hours`),
+  everyDays: (n: number) => (n === 1 ? 'every day' : `every ${n} days`),
 } as const;
 
 // The banner of a list that could not be read again, with what it shows.
