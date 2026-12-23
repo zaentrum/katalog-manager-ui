@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 import { openConsole, standIn, type Console } from '../../test/dom.ts';
 
 // K.C1: the views' parts as they are drawn, against the harness's stand-in:
@@ -80,6 +80,37 @@ test('a retry that fails is an error banner over the steps, and Esc closes the m
   await c.click(c.button('retry'));
   await c.until(() => /couldn’t retry transcode/.test(c.text()), 'the banner');
   await c.close();
+});
+
+test('K.C21: processing reads nothing again while the window is out of sight, and once when it is back', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  try {
+    const c = await openConsole('/katalog-manage/processing', server.answer);
+    const reads = () => c.requests(/processingOverview/).length;
+    await c.until(() => c.text().includes('failed steps'), 'the view');
+    const sight = (state: string) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new window.Event('visibilitychange'));
+    };
+    // long enough for a debounced catalog event to have been read
+    const pass = async (ms: number) => {
+      const end = Date.now() + ms;
+      await c.until(() => Date.now() > end);
+    };
+    const first = reads();
+    sight('hidden');
+    mock.timers.tick(30_000);
+    await c.note({ type: 'item' });
+    await pass(2300);
+    assert.equal(reads(), first);
+    sight('visible');
+    await c.until(() => reads() === first + 1, 'read once');
+    await pass(200);
+    assert.equal(reads(), first + 1);
+    await c.close();
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 /** The select of the filter bar's facet of this name; c.type takes it as it

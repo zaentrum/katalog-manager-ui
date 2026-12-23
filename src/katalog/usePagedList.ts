@@ -3,6 +3,7 @@
 // and the focus goes back where a button that read was.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { debounced, useCatalogStream } from '../lib/stream';
+import { hidden, useBackToFront } from '../lib/visible';
 import { PagedList, type ReadPage } from './paged';
 
 export function usePagedList<R, V>({
@@ -64,12 +65,20 @@ export function usePagedList<R, V>({
 
   // Live refresh: the rows shown are read again, and what is read with them,
   // so new and updated rows appear without a reload (debounced: one read per
-  // pipeline burst). With no list read yet, only what is read with them.
+  // pipeline burst). With no list read yet, only what is read with them. A
+  // window out of sight reads nothing, and once when it is back.
+  const again = () => (shown.current ? list.refresh() : rereadRef.current?.());
   const refresh = useMemo(
-    () => debounced(() => (shown.current ? list.refresh() : rereadRef.current?.()), 1200),
+    () =>
+      debounced(() => {
+        if (!hidden()) again();
+      }, 1200),
+    // again reads only refs and the list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [list],
   );
   useCatalogStream(refresh);
+  useBackToFront(again);
 
   // A button that reads loses the focus: "show more" is disabled while its
   // page is read, and "try again" goes. The focus goes back to "show more",
@@ -81,6 +90,20 @@ export function usePagedList<R, V>({
   const table = useRef<HTMLDivElement | null>(null);
   // the button pressed, and the first row its read brings
   const pressed = useRef<{ what: 'more' | 'again'; from: number } | null>(null);
+  // A read that comes by itself takes a failure's banner and its try again
+  // away: a focus that stood there goes on as after a press. The list says so
+  // before the button is gone.
+  useEffect(
+    () =>
+      list.subscribe(() => {
+        const s = list.snapshot();
+        const at = document.activeElement;
+        if (pressed.current || !at) return;
+        if (!s.error && at === retryRead.current) pressed.current = { what: 'again', from: 0 };
+        else if (!s.moreError && at === retryMore.current) pressed.current = { what: 'more', from: Math.max(0, s.rows.length - 1) };
+      }),
+    [list],
+  );
   useEffect(() => {
     const p = pressed.current;
     if (!p || paged.moreAsked || paged.reading === 'more' || paged.reading === 'first' || (p.what === 'again' && paged.reading)) return;

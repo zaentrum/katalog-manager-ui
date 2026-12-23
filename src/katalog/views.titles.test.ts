@@ -314,6 +314,17 @@ test('K.C4: try again on a list that couldn’t be read or read again gives the 
   await c.close();
 });
 
+test('K.C21: a read that comes by itself and takes try again away gives the focus to a row', async () => {
+  let down = true;
+  const c = await openConsole('/katalog/', (a) => (TITLES.test(a.query) && down ? { status: 502 } : server.answer(a)));
+  const retry = await c.until(() => c.button('try again'), 'try again');
+  retry.focus();
+  down = false;
+  await c.note({ type: 'catalog.updated' });
+  await c.until(() => links(c).length === 50 && document.activeElement === links(c)[0], 'the first row');
+  await c.close();
+});
+
 test('K.C4: after a silent renew of the token the next page is asked with the new one', async () => {
   const c = await open();
   await c.renew('renewed');

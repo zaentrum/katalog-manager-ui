@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Banner, Button, DataTable, Facts, FilterBar, Modal, NumberCell, Spinner, Text, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { useCatalogStream, debounced } from '../lib/stream';
+import { hidden, useBackToFront } from '../lib/visible';
 import { fmtCount } from './numbers';
 import { useRereadCounts } from './KatalogLayout';
 import { useDialog, useOutcome } from './useOutcome';
@@ -89,15 +90,26 @@ export function ProcessingView() {
   });
   const [now, setNow] = useState(() => Date.now());
 
-  const refresh = useMemo(() => debounced(refetch, 2000), [refetch]);
+  // a window out of sight reads nothing again, and once when it is back
+  const again = useCallback(() => {
+    setNow(Date.now());
+    refetch();
+  }, [refetch]);
+  const refresh = useMemo(
+    () =>
+      debounced(() => {
+        if (!hidden()) refetch();
+      }, 2000),
+    [refetch],
+  );
   useCatalogStream(refresh);
+  useBackToFront(again);
   useEffect(() => {
     const t = setInterval(() => {
-      setNow(Date.now());
-      refetch();
+      if (!hidden()) again();
     }, POLL_MS);
     return () => clearInterval(t);
-  }, [refetch]);
+  }, [again]);
 
   const rereadCounts = useRereadCounts();
   const o = data?.processingOverview;
