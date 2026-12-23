@@ -404,10 +404,16 @@
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-5);
 }
+/* a value that has no room beside its name takes the line under it: a name
+   never breaks inside a word, and a status is not cut */
 .kat__facts-row .nc-facts__item {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--s-2);
+}
+.kat__facts-row .nc-facts__name {
+  flex: none;
 }
 .kat__tree-episodes {
   padding: 0 0 var(--s-3) var(--s-5);
