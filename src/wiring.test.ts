@@ -212,8 +212,12 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
   assert.match(read('src/katalog/deletion.ts'), /\$\{fmtCount\(n\)\}/);
   // each count the review found bare is wrapped
   assert.match(read('src/katalog/ScanView.tsx'), /<NumberCell value=\{r\.filesSeen\} \/>[\s\S]*<NumberCell value=\{r\.itemsInserted\} \/>[\s\S]*<NumberCell value=\{r\.itemsUpdated\} \/>/);
-  assert.match(read('src/katalog/CatalogList.tsx'), /resultCount=\{current && paged\.read \? titlesCount\(matching, ofAll, filtering\) : undefined\}/);
-  assert.match(read('src/katalog/titles.ts'), /`\$\{fmtCount\(total\)\} of \$\{fmtCount\(all\)\}` : fmtCount\(total\)/);
+  // the lists read a page at a time write theirs in one place
+  for (const view of ['CatalogList', 'ScanView']) {
+    assert.match(read(`src/katalog/${view}.tsx`), /const \{ count, footer \} = listNumbers\(paged, \{ current, older, filtering \}\);[\s\S]*resultCount=\{count\}/, view);
+  }
+  assert.match(read('src/katalog/lists.ts'), /`\$\{fmtCount\(total\)\} of \$\{fmtCount\(all\)\}` : fmtCount\(total\)/);
+  assert.match(read('src/katalog/lists.ts'), /count: current && paged\.read \? listCount\(matching, all, filtering\) : undefined/);
   // the retry-all dialog's count is a fact, through fmtCount
   assert.match(processing, /<Facts items=\{retryAllDialogFacts\(total, step \|\| null\)\}/);
   assert.match(read('src/katalog/processing.ts'), /\{ name: 'failed steps', value: fmtCount\(failed\) \}/);

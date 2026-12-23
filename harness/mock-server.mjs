@@ -456,6 +456,70 @@ const GENRES = ['Drama', 'Mystery'];
 const librariesOf = (scenario) => (scenario === 'nolibraries' || scenario === 'empty' ? [] : LIBRARIES);
 const libraryName = (id) => LIBRARIES.find((l) => l.id === id)?.name ?? null;
 
+// ---- scans, every scan of every library (katalog-manager's scans; an older one
+// has only the newest scan jobs, without a library or what a scan changed)
+
+const minutesAgo = (min) => new Date(Date.now() - min * 60_000).toISOString();
+const scanRow = (id, minutes, library, trigger, startedBy, counts, more = {}) => {
+  const [added, changed, gone, passedOver, seconds] = counts;
+  return {
+    id, status: 'done', startedAt: minutesAgo(minutes), errorMessage: null, library, scope: trigger === 'WATCH' ? 'CHANGES' : 'FULL',
+    trigger, startedBy, added, changed, gone, passedOver, seconds, ...more,
+  };
+};
+// one running, one failed, one with the widest counts, then five days of the
+// schedule's, every third one with something to say
+const SCANS = [
+  scanRow('s001', 2, 'movies', 'SCHEDULE', 'the schedule', [3, 0, 0, 12, null], { status: 'running' }),
+  scanRow('s002', 20, 'shows', 'ADMIN', 'demo admin', [0, 0, 0, 0, 2], { status: 'failed', errorMessage: 'reading /library/shows: permission denied' }),
+  scanRow('s003', 90, 'movies', 'SCHEDULE', 'the catalog, after it started', [123456, 654321, 98765, 1234567, 74040]),
+  scanRow('s004', 95, 'shows', 'WATCH', 'a file change', [1, 0, 0, 0, 4]),
+  ...Array.from({ length: 116 }, (_, i) => {
+    const counts = i % 3 ? [0, 0, 0, 0] : [i % 5, i % 7, i % 2, i % 4];
+    return scanRow(`s${String(i + 5).padStart(3, '0')}`, 160 + 60 * i, i % 2 ? 'movies' : 'shows', 'SCHEDULE', 'the schedule', [...counts, 30 + ((i * 37) % 300)]);
+  }),
+];
+const tookText = (s) => (s == null ? null : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`);
+const SCAN_ORDER = { WHEN: (s) => Date.parse(s.startedAt), ADDED: (s) => s.added, CHANGED: (s) => s.changed, GONE: (s) => s.gone, PASSED: (s) => s.passedOver, TOOK: (s) => s.seconds };
+const scanOut = ({ library, trigger, seconds, ...s }) => ({ ...s, library: { id: library, name: libraryName(library) }, took: tookText(seconds) });
+
+function scansPage(vars, scenario) {
+  const value = SCAN_ORDER[vars.sort ?? 'WHEN'];
+  const dir = (vars.descending ?? true) ? -1 : 1;
+  const rows = (scenario === 'empty' || scenario === 'nolibraries' ? [] : SCANS)
+    .filter((s) => !vars.library || s.library === vars.library)
+    .filter((s) => !vars.by || s.trigger === vars.by)
+    .filter((s) => !vars.state || s.status === vars.state.toLowerCase())
+    .filter((s) => !vars.changes || s.added + s.changed + s.gone + s.passedOver > 0)
+    // a scan without the value comes last either way
+    .sort((a, b) => (value(a) == null || value(b) == null ? (value(a) == null) - (value(b) == null) : dir * (value(a) - value(b))) || a.id.localeCompare(b.id));
+  const of = JSON.stringify([vars.library, vars.by, vars.state, vars.changes, vars.sort, vars.descending].map((v) => v ?? null));
+  let from = 0;
+  if (vars.after) {
+    const [asked, id] = JSON.parse(Buffer.from(String(vars.after), 'base64url').toString());
+    if (asked !== of) return { refused: { message: 'after is a cursor of another order', extensions: { code: 'BAD_CURSOR' } } };
+    from = rows.findIndex((r) => r.id === id) + 1;
+  }
+  const first = vars.first >= 1 && vars.first <= 200 ? vars.first : 50;
+  const page = rows.slice(from, from + first);
+  return {
+    total: rows.length,
+    nextCursor: from + first < rows.length ? Buffer.from(JSON.stringify([of, page.at(-1).id])).toString('base64url') : null,
+    rows: page.map(scanOut),
+  };
+}
+
+// a scan of the library: the one that runs is the answer, else one starts and
+// ends a while later
+function scanOf(library) {
+  const running = SCANS.find((s) => s.library === library && s.status === 'running');
+  if (running) return { id: running.id };
+  const scan = scanRow(`s${String(SCANS.length + 1).padStart(3, '0')}`, 0, library, 'ADMIN', 'demo admin', [0, 0, 0, 0, null], { status: 'running' });
+  SCANS.push(scan);
+  setTimeout(() => Object.assign(scan, { status: 'done', seconds: 6 }), 6000).unref();
+  return { id: scan.id };
+}
+
 // what a row is ordered by: a switch, as the name comes from the request
 function orderValue(sort, r) {
   switch (sort) {
@@ -905,9 +969,9 @@ const ACTIVITY = [
 // 400, 403 and 404 answer that HTTP status; notdone answers what the server
 // says when it did not do it; partly answers some done, some not; slow502
 // waits three seconds, then answers 502 (the page can be left meanwhile).
-const MUTATIONS = ['retryStep', 'retryFailed', 'updateItem', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework'];
+const MUTATIONS = ['retryStep', 'retryFailed', 'updateItem', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
 function mutationOf(query) {
-  return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*\\(`).test(query)) ?? null;
+  return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*[({]`).test(query)) ?? null;
 }
 function failMode(req, op) {
   const raw = cookie(req, 'mock-fail');
@@ -1162,12 +1226,38 @@ function answer(query, vars, scenario, mode = null) {
   // the scans, as the scan sends them (running, done, failed): the last has the widest counts
   if (/\bscanJobs\b/.test(query)) {
     data.scanJobs = scenario === 'empty' ? [] : [
-      { id: 'sj1', source: 'source-a', status: 'done', startedAt: ago(90), finishedAt: ago(80), filesSeen: 12345, itemsInserted: 1234, itemsUpdated: 567 },
-      { id: 'sj2', source: '/folder-one/batch-two/a-long-folder-name-for-the-width', status: 'failed', startedAt: ago(300), finishedAt: ago(290), filesSeen: 98765, itemsInserted: 0, itemsUpdated: 0 },
-      { id: 'sj3', source: 'source-a', status: 'running', startedAt: ago(5), finishedAt: null, filesSeen: 3, itemsInserted: 1, itemsUpdated: 0 },
-      { id: 'sj4', source: 'source-a', status: 'failed', startedAt: ago(700), finishedAt: ago(690), filesSeen: 0, itemsInserted: 0, itemsUpdated: 0 },
-      { id: 'sj5', source: 'source-a', status: 'done', startedAt: ago(1500), finishedAt: ago(1400), filesSeen: 1234567, itemsInserted: 123456, itemsUpdated: 654321 },
+      { id: 'sj1', source: 'source-a', status: 'done', startedAt: ago(90), finishedAt: ago(80), errorMessage: null, filesSeen: 12345, itemsInserted: 1234, itemsUpdated: 567 },
+      { id: 'sj2', source: '/folder-one/batch-two/a-long-folder-name-for-the-width', status: 'failed', startedAt: ago(300), finishedAt: ago(290), errorMessage: 'reading /library/shows: permission denied', filesSeen: 98765, itemsInserted: 0, itemsUpdated: 0 },
+      { id: 'sj3', source: 'source-a', status: 'running', startedAt: ago(5), finishedAt: null, errorMessage: null, filesSeen: 3, itemsInserted: 1, itemsUpdated: 0 },
+      { id: 'sj4', source: 'source-a', status: 'failed', startedAt: ago(700), finishedAt: ago(690), errorMessage: null, filesSeen: 0, itemsInserted: 0, itemsUpdated: 0 },
+      { id: 'sj5', source: 'source-a', status: 'done', startedAt: ago(1500), finishedAt: ago(1400), errorMessage: null, filesSeen: 1234567, itemsInserted: 123456, itemsUpdated: 654321 },
     ];
+  }
+  if (/\bscans\s*\(/.test(query)) {
+    if (scenario === 'old') {
+      return {
+        errors: [
+          { message: 'Unknown type "ScanStarter".', locations: [{ line: 1, column: 27 }] },
+          { message: 'Unknown type "ScanState".', locations: [{ line: 1, column: 46 }] },
+          { message: 'Cannot query field "scans" on type "Query".', locations: [{ line: 2, column: 3 }] },
+        ],
+      };
+    }
+    const { refused, ...page } = scansPage(vars, scenario);
+    if (refused) return { errors: [{ path: ['scans'], ...refused }] };
+    data.scans = page;
+    if (vars.filtered) data.all = { total: scansPage({}, scenario).total };
+  }
+  // what starts a scan; old has neither of the libraries' two
+  if (/\bscanLibrar(y|ies)\s*[({]/.test(query)) {
+    if (scenario === 'old') return { errors: [{ message: 'Cannot query field "scanLibraries" on type "Mutation".', locations: [{ line: 1, column: 24 }] }] };
+    if (mode === 'notdone') return { errors: [{ message: 'the library has no folder to scan' }] };
+    if (/\bscanLibraries\b/.test(query) && !/\$id/.test(query)) data.scanLibraries = librariesOf(scenario).map((l) => scanOf(l.id));
+    else data.scanLibrary = scanOf(vars.id);
+  }
+  if (/\btriggerScan\s*\(/.test(query)) {
+    for (const l of librariesOf(scenario)) scanOf(l.id);
+    data.triggerScan = { id: 'sj6', status: 'running' };
   }
   if (/\bactivity\b/.test(query)) data.activity = scenario === 'empty' ? [] : ACTIVITY;
   return { data };
@@ -1288,7 +1378,7 @@ createServer((req, res) => {
         res.writeHead(400).end('bad json');
         return;
       }
-      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|settings|items|titles)\b/.test(q.query ?? ''))) {
+      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|scans|settings|items|titles)\b/.test(q.query ?? ''))) {
         res.writeHead(502).end('bad gateway');
         return;
       }

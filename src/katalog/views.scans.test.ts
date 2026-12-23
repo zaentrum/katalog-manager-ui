@@ -1,0 +1,253 @@
+import assert from 'node:assert/strict';
+import { after, before, mock, test } from 'node:test';
+import { openConsole, standIn, type Answered, type Asked, type Console } from '../../test/dom.ts';
+
+// K.C21: the view scans, driven against the harness's stand-in.
+
+let server: Awaited<ReturnType<typeof standIn>>;
+let older: Awaited<ReturnType<typeof standIn>>;
+let empty: Awaited<ReturnType<typeof standIn>>;
+before(async () => {
+  [server, older, empty] = await Promise.all([standIn(), standIn('old'), standIn('empty')]);
+});
+after(() => {
+  server.stop();
+  older.stop();
+  empty.stop();
+});
+
+const PATH = '/katalog-manage/scans';
+const SCANS = /query Scans\b/;
+const JOBS = /query ScanJobs\b/;
+const rows = (c: Console) => c.all('table[aria-label="scans"] tbody tr[data-nc-item]');
+const cells = (c: Console, row: number) => Array.from(rows(c)[row].children).map((td) => c.text(td as Element));
+const columns = (c: Console) => c.all('table[aria-label="scans"] thead th').map((th) => c.text(th));
+const count = (c: Console) => c.text(c.find('.nc-filterbar__count'));
+const footer = (c: Console) => c.text(c.find('.kat__more span'));
+const facets = (c: Console) => c.all('.nc-filterbar__facet-label').map((l) => c.text(l));
+const facet = (c: Console, name: string) =>
+  c.all('.nc-filterbar__facet').find((f) => c.text(f.querySelector('.nc-filterbar__facet-label')) === name)?.querySelector('select') as unknown as HTMLInputElement;
+const header = (c: Console, name: string) => c.all('table[aria-label="scans"] thead button').find((b) => c.text(b) === name);
+const address = () => window.location.search;
+const last = (c: Console) => c.requests(SCANS).at(-1)!.variables;
+const total = async () => ((await server.answer({ query: 'query Scans { scans(first: 1) { total } }', variables: {} })).data as { scans: { total: number } }).scans.total;
+
+async function open(path = PATH, answer: (a: Asked) => Answered | Promise<Answered> = server.answer, at?: { box?: number }) {
+  const c = await openConsole(path, answer, at);
+  await c.until(() => rows(c).length, 'the rows');
+  return c;
+}
+
+test('K.C21: every scan, 50 rows and the count of all that match, then show 50 more after the cursor', async () => {
+  const all = await total();
+  assert.ok(all > 100, 'the stand-in holds more than two pages');
+  const c = await open();
+  assert.equal(rows(c).length, 50);
+  await c.until(() => count(c) === String(all), 'the count of all');
+  assert.equal(footer(c), `50 of ${all}`);
+  await c.click(c.button('show 50 more'));
+  await c.until(() => rows(c).length === 100, 'the next page');
+  assert.equal(footer(c), `100 of ${all}`);
+  assert.equal(typeof last(c).after, 'string');
+  assert.equal(address(), '');
+  assert.equal(c.requests(JOBS).length, 0, 'the old list is not read');
+  await c.close();
+});
+
+test('K.C21: the columns when, library, started by, state, added, changed, gone, passed over and took', async () => {
+  const c = await open();
+  await c.until(() => facets(c).includes('library'), 'the libraries');
+  assert.equal(c.text(c.find('h2')), 'scans');
+  assert.deepEqual(columns(c), ['when', 'library', 'started by', 'state', 'added', 'changed', 'gone', 'passed over', 'took']);
+  assert.ok(rows(c)[0].querySelector('time'), 'when is the date cell');
+  assert.deepEqual(cells(c, 0).slice(1), ['Movies', 'the schedule', 'running', '3', '0', '0', '12', '—']);
+  assert.deepEqual(cells(c, 2).slice(1), ['Movies', 'the catalog, after it started', 'done', '123,456', '654,321', '98,765', '1,234,567', '1234 min']);
+  // a failed scan says why in a line under its state, the others nothing
+  assert.deepEqual(cells(c, 1).slice(1, 4), ['Shows', 'demo admin', 'error: failedreading /library/shows: permission denied']);
+  assert.equal(c.text(rows(c)[1].querySelector('.kat__line')), 'reading /library/shows: permission denied');
+  assert.equal(rows(c)[0].querySelector('.kat__line'), null);
+  await c.close();
+});
+
+test('K.C21: the filters library, started by, state and changes are in the address, replaced, and clear all keeps the sort', async () => {
+  const c = await open();
+  await c.until(() => facet(c, 'library'), 'the library filter');
+  assert.deepEqual(facets(c), ['library', 'started by', 'state', 'changes']);
+  const entries = window.history.length;
+  await c.click(header(c, 'took'));
+  await c.until(() => address() === '?sort=took', 'sorted by took');
+  await c.type(facet(c, 'library'), 'shows');
+  await c.type(facet(c, 'started by'), 'admin');
+  await c.type(facet(c, 'state'), 'failed');
+  await c.type(facet(c, 'changes'), '');
+  await c.until(() => last(c).state === 'FAILED' && rows(c).length === 1, 'the failed scan of the shows');
+  assert.deepEqual([last(c).library, last(c).by, last(c).changes, last(c).after], ['shows', 'ADMIN', null, null]);
+  assert.equal(address(), '?library=shows&by=admin&state=failed&sort=took');
+  const all = await total();
+  await c.until(() => count(c) === `1 of ${all}`, 'how many of all');
+  await c.click(c.button('clear all'));
+  await c.until(() => last(c).state === null && rows(c).length === 50, 'every scan again');
+  assert.equal(address(), '?sort=took');
+  assert.equal(window.history.length, entries);
+  await c.close();
+});
+
+test('K.C21: with changes keeps the scans that added, changed, lost or passed over a file', async () => {
+  const c = await open(`${PATH}?changes=1`);
+  assert.equal(last(c).changes, true);
+  assert.equal(facet(c, 'changes').value, '1');
+  for (const row of rows(c)) {
+    const counts = Array.from(row.children).slice(4, 8).map((td) => c.text(td as Element));
+    assert.ok(counts.some((n) => n !== '0'), counts.join());
+  }
+  await c.close();
+});
+
+test('K.C21: a shared link with filters and a sort asks for exactly that list, at once', async () => {
+  const c = await open(`${PATH}?library=movies&by=schedule&state=done&sort=passed&dir=asc`);
+  assert.equal(c.requests(SCANS).length, 1, 'no read without them first');
+  const v = last(c);
+  assert.deepEqual([v.library, v.by, v.state, v.changes, v.sort, v.descending], ['movies', 'SCHEDULE', 'DONE', null, 'PASSED', false]);
+  await c.until(() => facet(c, 'library')?.value === 'movies', 'the filter');
+  assert.equal(c.find('table[aria-label="scans"] th[aria-sort]')?.getAttribute('aria-sort'), 'ascending');
+  await c.close();
+});
+
+test('K.C21: an unknown value in the address is ignored: every scan, no error', async () => {
+  const c = await open(`${PATH}?library=nowhere&by=x&state=x&changes=x&sort=x&dir=x`);
+  const v = last(c);
+  assert.deepEqual([v.library, v.by, v.state, v.changes, v.sort, v.descending], [null, null, null, null, 'WHEN', true]);
+  assert.equal((c.button('clear all') as HTMLButtonElement).disabled, true);
+  await c.close();
+});
+
+test('K.C21: a header sorts on the server, the most first, and reads from the top', async () => {
+  const c = await open();
+  await c.click(c.button('show 50 more'));
+  await c.until(() => rows(c).length === 100);
+  for (const [name, sort] of [['added', 'ADDED'], ['changed', 'CHANGED'], ['gone', 'GONE'], ['passed over', 'PASSED'], ['took', 'TOOK']]) {
+    await c.click(header(c, name));
+    await c.until(() => last(c).sort === sort && rows(c).length === 50, name);
+    assert.deepEqual([last(c).descending, last(c).after], [true, null], name);
+  }
+  assert.equal(header(c, 'library'), undefined);
+  assert.equal(header(c, 'state'), undefined);
+  await c.click(header(c, 'when'));
+  await c.until(() => last(c).sort === 'WHEN' && address() === '', 'the newest first again');
+  await c.click(header(c, 'when'));
+  await c.until(() => address() === '?dir=asc', 'the oldest first');
+  await c.close();
+});
+
+test('K.C21: while columns are folded, the sort is picked beside the toolbar', async () => {
+  const wide = await open(PATH, server.answer, { box: 900 });
+  assert.equal(wide.find('.kat__sort'), null);
+  await wide.close();
+  const c = await open(PATH, server.answer, { box: 390 });
+  const pick = c.find('.kat__sort select') as unknown as HTMLInputElement;
+  assert.ok(pick, 'the sort select');
+  assert.deepEqual(
+    Array.from(pick.querySelectorAll('option')).map((o) => c.text(o)),
+    ['when', 'added', 'changed', 'gone', 'passed over', 'took'],
+  );
+  await c.type(pick, 'gone');
+  await c.until(() => last(c).sort === 'GONE', 'sorted by gone');
+  assert.equal(address(), '?sort=gone');
+  await c.close();
+});
+
+test('K.C21: a box too narrow for three columns folds library and state under the date', async () => {
+  const c = await open(PATH, server.answer, { box: 280 });
+  assert.deepEqual(columns(c), ['when']);
+  assert.match(c.text(rows(c)[0]), /Movies.*running/);
+  await c.close();
+  const wider = await open(PATH, server.answer, { box: 390 });
+  assert.deepEqual(columns(wider), ['when', 'library', 'state']);
+  await wider.close();
+});
+
+test('K.C21: scans that match no filter offer to clear them', async () => {
+  const c = await openConsole(`${PATH}?library=movies&state=failed`, server.answer);
+  await c.until(() => c.text().includes('no matches'), 'the empty result');
+  await c.click(c.button('clear filters'));
+  await c.until(() => rows(c).length === 50, 'every scan');
+  assert.equal(address(), '');
+  await c.close();
+});
+
+test('K.C21: no scans yet, with scan now', async () => {
+  const c = await openConsole(PATH, empty.answer);
+  await c.until(() => c.text().includes('no scans yet'), 'the empty state');
+  assert.ok(c.button('scan now', c.find('.nc-empty')!), 'scan now in the empty state');
+  await c.close();
+});
+
+test('K.C21: a list that can’t be read says so, and try again reads it', async () => {
+  let down = true;
+  const c = await openConsole(PATH, (a) => (down && SCANS.test(a.query) ? { status: 502 } : server.answer(a)));
+  await c.until(() => c.text().includes('couldn’t load the scans'), 'the failure');
+  assert.equal(c.requests(JOBS).length, 0, 'a failure is not an older server');
+  down = false;
+  await c.click(c.button('try again'));
+  await c.until(() => rows(c).length === 50, 'the rows');
+  await c.close();
+});
+
+test('K.C21: against a katalog-manager without scans, the newest scan jobs with their counts, without filters or a sort', async () => {
+  const c = await open(PATH, older.answer);
+  assert.deepEqual(columns(c), ['when', 'state', 'files', 'inserted', 'updated']);
+  assert.equal(c.find('.nc-filterbar'), null);
+  assert.equal(c.find('table[aria-label="scans"] th[aria-sort]'), null);
+  assert.equal(c.all('table[aria-label="scans"] thead button').length, 0);
+  assert.equal(footer(c), '5 of 5');
+  assert.deepEqual(cells(c, 1).slice(1), ['error: failedreading /library/shows: permission denied', '98,765', '0', '0']);
+  await c.close();
+  // no sort select either, where the columns fold
+  const narrow = await open(`${PATH}?sort=took&state=done`, older.answer, { box: 390 });
+  assert.equal(narrow.find('.kat__sort'), null);
+  assert.equal(rows(narrow).length, 5, 'the address filters nothing there');
+  await narrow.close();
+});
+
+test('K.C21: a katalog-manager that is updated meanwhile is listed by its scans at the next read', async () => {
+  let at = older;
+  const c = await open(PATH, (a) => at.answer(a));
+  at = server;
+  await c.note({ type: 'item' });
+  await c.until(() => columns(c).includes('library') && rows(c).length === 50, 'the list of scans');
+  await c.close();
+});
+
+test('K.C21: while a scan runs, the list is read again every 10 seconds, and no longer once none does', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  try {
+    let running = true;
+    const c = await open(PATH, async (a) => {
+      const answer = await server.answer(a);
+      if (SCANS.test(a.query) && !running) {
+        for (const r of (answer.data as { scans: { rows: { status: string }[] } }).scans.rows) r.status = 'done';
+      }
+      return answer;
+    });
+    const reads = () => c.requests(SCANS).length;
+    const first = reads();
+    mock.timers.tick(9_999);
+    assert.equal(reads(), first);
+    running = false;
+    mock.timers.tick(1);
+    await c.until(() => reads() === first + 1 && !c.text(rows(c)[0]).includes('running'), 'read again');
+    mock.timers.tick(60_000);
+    assert.equal(reads(), first + 1);
+    await c.close();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('K.C21: the list is read again when the window comes back to the front', async () => {
+  const c = await open();
+  const reads = c.requests(SCANS).length;
+  document.dispatchEvent(new window.Event('visibilitychange'));
+  await c.until(() => c.requests(SCANS).length === reads + 1, 'read again');
+  await c.close();
+});

@@ -215,8 +215,14 @@ test('a re-encode that started only some titles is the banner with its counts; t
 });
 
 test('a read that failed names what it could not read, in every view', () => {
+  // (a list's footer passes on what its view names, so each footer is held to
+  // a name too)
   for (const f of views) {
-    for (const tag of read(f).match(/<ReadFailed\b[^>]*>/g) ?? []) assert.match(tag, /\bwhat="[^"]+"/, `${f}: ${tag}`);
+    for (const tag of read(f).match(/<ReadFailed\b[^>]*>/g) ?? []) {
+      if (f === 'ListParts.tsx' && tag.includes('what={what}')) continue;
+      assert.match(tag, /\bwhat="[^"]+"/, `${f}: ${tag}`);
+    }
+    for (const tag of read(f).match(/<ListFooter\b[^>]*>/g) ?? []) assert.match(tag, /\bwhat="[^"]+"/, `${f}: ${tag}`);
   }
 });
 

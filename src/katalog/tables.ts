@@ -13,14 +13,19 @@ export interface Popin {
   readonly medium: number;
 }
 
-/** scans: source, status, started, files, inserted, updated need 478 px with
- *  the widest rows the mock holds (a long source, every status, 1,234,567
- *  files, 123,456 inserted, 654,321 updated); without inserted and updated
- *  (which then stand under the source), 343 px. Measured on a table with
- *  rows: an empty one needs only its header. The counts take the cell's own
- *  type since the design system's 0.11.0, and a date stands on one line since
- *  started is its date cell. */
-export const SCANS_POPIN: Popin = { low: 479, medium: 344 };
+/** the view scans: when, library, started by, state, added, changed, gone,
+ *  passed over and took. The edges are the specification's: a column marked
+ *  first moves at 720 px or less, one marked second at 480 px or less. */
+export const SCANS_POPIN: Popin = { low: 720, medium: 480 };
+
+/** scans of an older katalog-manager: when, state, files, inserted, updated.
+ *  Measured with the widest rows of the view as it was, which had these and a
+ *  column more. */
+export const OLDER_SCANS_POPIN: Popin = { low: 479, medium: 344 };
+
+/** A box narrower than this many root font sizes can't hold when, library and
+ *  state beside each other: library and state move under the date too. */
+export const SCANS_NARROW_REM = 18;
 
 /** settings: key, value, type, description need 322 px; without the
  *  description, 229 px (without the type too, 154 px). */

@@ -103,6 +103,22 @@ katalog-manager is used at the next one. Against one without
 `hasOriginal`, `originalBytes`, `packageBytes` and `items(hasOriginal:)` it
 also shows neither those columns nor that filter.
 
+## Scans
+
+Catalog admin's **scans** view lists every scan, 50 at a time and the newest
+first: when, library, started by, state (with a failed scan's error under
+it), added, changed, gone, passed over and took. It is filtered by library,
+started by, state and changes, sorted by when or by a count or took, and both
+are in the address. The list is read again when the catalog's stream says
+something changed, when the window comes back to the front, and every 10
+seconds while a shown scan is running, as a scan that finds nothing new says
+nothing on the stream.
+
+Against a katalog-manager without `scans`, or a catalog whose database is
+older than that list, the view reads `scanJobs` instead: the newest 200, with
+when, state, files, inserted and updated, and no filter or sort. Every read
+asks `scans` first.
+
 ## Processing
 
 Catalog admin's **processing** view is what the pipeline holds: every step
@@ -359,7 +375,9 @@ complete). The stand-in keeps what is queued in memory; restart it for the
 seeded state. With `HARNESS_BASE=/katalog/`, http://localhost:8794/katalog/
 is the titles view, with `titles.csv`; `?mock=nolibraries` is a catalog
 without libraries, and `?mock=old` a katalog-manager without `titles`,
-libraries or what each item has on disk.
+libraries or what each item has on disk. http://localhost:8794/katalog-manage/scans
+is the scans view; a scan started there ends a while later, `?mock=empty` has
+none and `?mock=old` is a katalog-manager without `scans`.
 
 ## Container
 

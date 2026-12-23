@@ -8,6 +8,7 @@ import {
   RESULTS_POPIN,
   RESULTS_WIDE_QUERY,
   SCANS_POPIN,
+  OLDER_SCANS_POPIN,
   SETTINGS_POPIN,
   TITLES_POPIN,
   TRACKS_POPIN,
@@ -19,7 +20,7 @@ import {
 import { FAILED_POPIN, STEPS_POPIN } from './processing.ts';
 
 test('every table’s popin widths are widths: the low columns drop no later than the medium ones', () => {
-  const all = { SCANS_POPIN, SETTINGS_POPIN, TITLES_POPIN, ASSETS_POPIN, BY_RULE_POPIN, TRACKS_POPIN, CREDITS_POPIN, RESULTS_POPIN, FAILED_POPIN, STEPS_POPIN };
+  const all = { SCANS_POPIN, OLDER_SCANS_POPIN, SETTINGS_POPIN, TITLES_POPIN, ASSETS_POPIN, BY_RULE_POPIN, TRACKS_POPIN, CREDITS_POPIN, RESULTS_POPIN, FAILED_POPIN, STEPS_POPIN };
   for (const [name, p] of Object.entries(all)) {
     assert.ok(Number.isInteger(p.low) && Number.isInteger(p.medium), name);
     assert.ok(p.medium > 0 && p.low >= p.medium, name);
@@ -50,9 +51,11 @@ test('K.C4: a narrow box of the view titles loses the poster, and with larger te
 // at its number and is wider below it keeps these; a change of one needs a
 // new measurement, so it is a change of this test too. The view titles' medium
 // edge is the specification's 480 px instead, where its second columns move
-// though the table would still fit.
+// though the table would still fit, and so are both edges of the view scans.
+// Scans of an older katalog-manager keep the numbers of the view as it was.
 test('every table’s popin widths are the measured need plus one', () => {
-  assert.deepEqual(SCANS_POPIN, { low: 479, medium: 344 });
+  assert.deepEqual(SCANS_POPIN, { low: 720, medium: 480 });
+  assert.deepEqual(OLDER_SCANS_POPIN, { low: 479, medium: 344 });
   assert.deepEqual(SETTINGS_POPIN, { low: 323, medium: 230 });
   assert.deepEqual(TITLES_POPIN, { low: 871, medium: 480 });
   assert.deepEqual(ASSETS_POPIN, { low: 374, medium: 237 });

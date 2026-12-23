@@ -194,6 +194,38 @@ export const TITLES_WORDS = {
   openScans: 'open scans',
 } as const;
 
+// The view scans: its heading, its filters and their choices, its columns and
+// what stands in them, and what starts a scan, in the specification's words.
+// files, inserted and updated are the columns of an older katalog-manager.
+export const SCANS_WORDS = {
+  ...LIST_WORDS,
+  heading: 'scans',
+  library: 'library',
+  startedBy: 'started by',
+  anAdmin: 'an admin',
+  theSchedule: 'the schedule',
+  aFileChange: 'a file change',
+  state: 'state',
+  running: 'running',
+  done: 'done',
+  failed: 'failed',
+  changes: 'changes',
+  withChanges: 'with changes',
+  when: 'when',
+  added: 'added',
+  changed: 'changed',
+  gone: 'gone',
+  passedOver: 'passed over',
+  took: 'took',
+  files: 'files',
+  inserted: 'inserted',
+  updated: 'updated',
+  scanNow: 'scan now',
+  everyLibrary: 'every library',
+  scansStarted: (n: string) => `${n} scans started`,
+  noScans: 'no scans yet',
+} as const;
+
 // The banner of a list that could not be read again, with what it shows.
 export const STALE_LIST = 'couldn’t refresh the list';
 
