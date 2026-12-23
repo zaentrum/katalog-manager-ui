@@ -210,3 +210,155 @@ test('K.C4: a list that was left takes no answer, and reads again when it is sho
   await s.asked[1].give({ rows: rows(50), total: 50 });
   assert.equal(l.snapshot().rows.length, 50);
 });
+
+test('K.C4: a first page or a re-read of an earlier question, answered late, is dropped', async () => {
+  const s = held();
+  const l = list();
+  l.show('a', s.reader);
+  l.show('b', s.reader);
+  await s.asked[1].give({ rows: [row('b1')], total: 1 });
+  await s.asked[0].give({ rows: rows(50), total: 120, nextCursor: 'c50' });
+  assert.deepEqual(ids(l.snapshot().rows), ['b1']);
+  l.refresh();
+  l.show('c', s.reader);
+  await s.asked[3].give({ rows: [row('c1')], total: 1 });
+  await s.asked[2].give({ rows: [row('b1'), row('b2')], total: 2 });
+  assert.deepEqual(ids(l.snapshot().rows), ['c1']);
+  assert.equal(l.snapshot().of, 'c');
+  assert.equal(s.asked.length, 4);
+});
+
+/** A server over a list that changes, its cursor the last row of a page. */
+function catalog(size: number) {
+  let all = rows(size).map((r) => r.id);
+  const asked: Ask[] = [];
+  const reader = async (ask: Ask): Promise<Page<Row>> => {
+    asked.push(ask);
+    const from = ask.after ? all.indexOf(ask.after) + 1 : 0;
+    const page = all.slice(from, from + ask.first);
+    return { rows: page.map(row), total: all.length, nextCursor: from + page.length < all.length ? page.at(-1)! : null };
+  };
+  const tick = () => new Promise<void>((r) => setTimeout(r, 1));
+  const l = list();
+  return {
+    l,
+    asked,
+    /** the first page, and more of them until shown rows are there */
+    async open(shown: number) {
+      l.show('a', reader);
+      await tick();
+      while (l.snapshot().rows.length < shown) {
+        l.more();
+        await tick();
+      }
+      asked.length = 0;
+    },
+    async change(to: (ids: string[]) => string[]) {
+      all = to(all);
+      l.refresh();
+      await tick();
+    },
+    shown: () => ids(l.snapshot().rows),
+    /** how many rows the re-read asked for */
+    read: () => asked.reduce((n, a) => n + a.first, 0),
+  };
+}
+const added = (n: number) => Array.from({ length: n }, (_, i) => `n${i + 1}`);
+const without = (...gone: string[]) => (all: string[]) => all.filter((id) => !gone.includes(id));
+const t = (n: number) => `t${n}`;
+
+test('K.C4: with new titles at the top a re-read goes on until the last row shown is there', async () => {
+  const c = catalog(400);
+  await c.open(100);
+  await c.change((all) => [...added(3), ...all]);
+  assert.deepEqual(c.shown(), [...added(3), ...ids(rows(100))]);
+  assert.deepEqual(c.asked, [
+    { first: 100, after: null },
+    { first: 3, after: 't97' },
+  ]);
+  assert.equal(c.l.snapshot().total, 403);
+  assert.equal(c.l.snapshot().next, t(100));
+});
+
+test('K.C4: with the last row shown gone, the re-read goes by the one before it that is still there', async () => {
+  const one = catalog(400);
+  await one.open(100);
+  await one.change(without(t(100)));
+  assert.deepEqual(one.shown(), [...ids(rows(99)), t(101)]);
+  assert.equal(one.l.snapshot().next, t(101));
+  assert.ok(one.read() <= 200, `read ${one.read()} rows to see it is gone`);
+
+  const two = catalog(400);
+  await two.open(100);
+  await two.change((all) => [...added(60), ...without(t(99), t(100))(all)]);
+  assert.equal(two.shown()[0], 'n1');
+  assert.equal(two.shown()[60 + 97], t(98));
+  assert.ok(two.shown().length <= 162, `kept ${two.shown().length}`);
+});
+
+test('K.C4: a title that came between the last two rows leaves the last one shown', async () => {
+  const c = catalog(400);
+  await c.open(100);
+  await c.change((all) => [...all.slice(0, 99), 'x', ...all.slice(99)]);
+  assert.deepEqual(c.shown().slice(98), [t(99), 'x', t(100)]);
+});
+
+test('K.C4: a re-read goes at most 200 rows beyond what is shown; past that the rows stay and the count tells', async () => {
+  const at = catalog(400);
+  await at.open(100);
+  await at.change((all) => [...added(200), ...all]);
+  assert.equal(at.shown().length, 300);
+  assert.equal(at.shown().at(-1), t(100));
+
+  const past = catalog(400);
+  await past.open(100);
+  await past.change((all) => [...added(250), ...all]);
+  assert.deepEqual(past.shown(), ids(rows(100)));
+  assert.equal(past.l.snapshot().total, 650);
+  assert.equal(past.l.snapshot().next, t(100));
+  assert.equal(past.read(), 300);
+});
+
+test('K.C4: after a refused cursor the next rows come, however far the list moved', async () => {
+  const s = held();
+  const l = list();
+  l.show('a', s.reader);
+  await s.asked[0].give({ rows: rows(50), total: 500, nextCursor: 'c50' });
+  l.more();
+  await s.asked[1].fail('after is a cursor of another order', 'BAD_CURSOR');
+  await s.asked[2].give({ rows: rows(100, 901), total: 800, nextCursor: 'x' });
+  await s.asked[3].give({ rows: rows(50, 1001), total: 800, nextCursor: 'y' });
+  await s.asked[4].give({ rows: rows(100, 1051), total: 800, nextCursor: 'z' });
+  // none of the rows shown is there: the rows asked for, and on from them
+  assert.deepEqual(ids(l.snapshot().rows), ids(rows(100, 901)));
+  assert.equal(l.snapshot().next, 'x');
+});
+
+test('K.C4: a list with no count is replaced by what is read, however far its rows moved', async () => {
+  const s = held();
+  const l = list();
+  l.show('a', s.reader);
+  await s.asked[0].give({ rows: rows(200), total: null, nextCursor: null });
+  l.refresh();
+  await s.asked[1].give({ rows: rows(200, 901), total: 800, nextCursor: 'x' });
+  await s.asked[2].give({ rows: rows(200, 1101), total: 800, nextCursor: 'y' });
+  assert.equal(l.snapshot().rows[0].id, 't901');
+  assert.equal(l.snapshot().next, 'x');
+});
+
+test('K.C4: a burst of changes reads once, and once more after it', async () => {
+  let others = 0;
+  const l = new PagedList<Row>((r) => r.id, undefined, () => others++);
+  const s = held();
+  l.show('a', s.reader);
+  await s.asked[0].give({ rows: rows(50), total: 50 });
+  assert.equal(others, 0);
+  for (let i = 0; i < 5; i++) l.refresh();
+  assert.equal(s.asked.length, 2);
+  assert.equal(others, 1);
+  await s.asked[1].give({ rows: rows(50), total: 50 });
+  assert.equal(s.asked.length, 3);
+  assert.equal(others, 2);
+  await s.asked[2].give({ rows: rows(50), total: 50 });
+  assert.equal(s.asked.length, 3);
+});

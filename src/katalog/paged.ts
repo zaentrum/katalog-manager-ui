@@ -7,8 +7,10 @@
 //   are there.
 // - One read at a time. "show more" adds the next page; a row the list has
 //   already is not added a second time.
-// - A refresh reads as many rows again as are shown, from the top, and puts
-//   them in place at once: nobody is thrown back to the first page.
+// - A refresh reads the rows shown again from the top, on until the last of
+//   them is in the list, and puts them in place at once: nobody is thrown back
+//   to the first page or loses their place. One re-read runs and at most one
+//   waits.
 // - A page that fails leaves the rows, and can be asked for again.
 
 /** The rows of a page. */
@@ -80,11 +82,15 @@ export class PagedList<R> {
   private extra = 0;
   private readonly idOf: (row: R) => string;
   private readonly refused: (e: unknown) => boolean;
+  private readonly reread: () => void;
 
-  /** refused: the server won't take the cursor, so the list is read from the top. */
-  constructor(idOf: (row: R) => string, refused: (e: unknown) => boolean = () => false) {
+  /** refused: the server won't take the cursor, so the list is read from the
+   *  top. reread: called as each re-read starts, for what is read with it, so
+   *  a burst of events asks that no oftener than the rows. */
+  constructor(idOf: (row: R) => string, refused: (e: unknown) => boolean = () => false, reread: () => void = () => {}) {
     this.idOf = idOf;
     this.refused = refused;
+    this.reread = reread;
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -129,6 +135,7 @@ export class PagedList<R> {
 
   private start(how: 'more' | 'refresh'): void {
     this.set({ reading: how });
+    if (how === 'refresh') this.reread();
     void this.run(how, this.gen);
   }
 
@@ -144,24 +151,8 @@ export class PagedList<R> {
         const p = await reader({ first: PAGE_ROWS, after: this.state.next });
         if (gen !== this.gen) return;
         this.set({ rows: this.added(this.state.rows, p.rows), total: p.total, next: p.nextCursor, moreAsked: false });
-      } else {
-        const want = Math.max(PAGE_ROWS, this.state.rows.length + this.extra);
-        this.extra = 0;
-        let rows: readonly R[] = [];
-        let { total, all } = this.state;
-        let after: string | null = null;
-        for (;;) {
-          const p: Page<R> = await reader({ first: Math.min(PAGE_MOST, want - rows.length), after });
-          if (gen !== this.gen) return;
-          const got = this.added(rows, p.rows);
-          const grew = got.length > rows.length;
-          rows = got;
-          total = p.total;
-          if (p.all !== undefined) all = p.all;
-          after = p.nextCursor;
-          if (!after || !grew || rows.length >= want) break;
-        }
-        this.set({ of: key, rows, total, all, next: after, read: true, error: null, moreError: null });
+      } else if (!(await this.again(reader, key, gen))) {
+        return;
       }
     } catch (e) {
       if (gen !== this.gen) return;
@@ -180,6 +171,77 @@ export class PagedList<R> {
       }
     }
     this.done();
+  }
+
+  // Reads the rows shown again, from the top: as many as are shown, and on
+  // until the last of them is in the list again, so the place stays. At most
+  // a server's page beyond what was shown is read; further than that the
+  // rows stay as they are and only the count is new. false: the question
+  // changed meanwhile.
+  private async again(reader: ReadPage<R>, key: string | null, gen: number): Promise<boolean> {
+    const before = this.state.rows.map(this.idOf);
+    const shown = new Set(before);
+    const want = Math.max(PAGE_ROWS, before.length + this.extra);
+    const most = Math.max(want, before.length + PAGE_MOST);
+    // after a refused cursor the next rows have to come
+    const forced = this.extra > 0;
+    this.extra = 0;
+    let rows: readonly R[] = [];
+    let { total, all } = this.state;
+    let after: string | null = null;
+    // where each page read ends, and the cursor after it
+    const ends: { length: number; after: string | null }[] = [];
+    let beyond = 0;
+    let passed = false;
+    for (;;) {
+      let first = want - rows.length;
+      if (first <= 0) {
+        // first the rows still missing; once rows that weren't shown follow
+        // the last one found, a page
+        const missing = before.length - rows.filter((r) => shown.has(this.idOf(r))).length;
+        first = beyond++ > 0 && passed ? PAGE_ROWS : Math.max(1, missing);
+      }
+      const p: Page<R> = await reader({ first: Math.min(PAGE_MOST, first, most - rows.length), after });
+      if (gen !== this.gen) return false;
+      const got = this.added(rows, p.rows);
+      const grew = got.length > rows.length;
+      rows = got;
+      total = p.total;
+      if (p.all !== undefined) all = p.all;
+      after = p.nextCursor;
+      ends.push({ length: rows.length, after });
+      const over = !after || !grew;
+      if (!over && rows.length < want) continue;
+      const { at, others } = this.lastShown(before, rows);
+      passed = others > 0;
+      // the last row shown; or, once a page of other rows follows the one
+      // before it, or the list ends, that one: the last is gone
+      const found = before.length === 0 || (at >= 0 && (this.idOf(rows[at]) === before[before.length - 1] || others >= PAGE_ROWS));
+      if (!found && !over) {
+        if (rows.length < most) continue;
+        // a list without a count is an older server's, with no cursor to go
+        // on from: it isn't one to keep
+        if (!forced && this.state.total !== null) {
+          this.set({ total, all, error: null, moreError: null });
+          return true;
+        }
+      }
+      const length = Math.max(want, at + 1);
+      const end = ends.find((e) => e.length >= length) ?? ends[ends.length - 1];
+      this.set({ of: key, rows: rows.slice(0, end.length), total, all, next: end.after, read: true, error: null, moreError: null });
+      return true;
+    }
+  }
+
+  // the row furthest down the rows shown before that is in rows: where it is
+  // now, and how many rows that weren't shown follow it
+  private lastShown(before: readonly string[], rows: readonly R[]): { at: number; others: number } {
+    const places = new Map(rows.map((r, i) => [this.idOf(r), i]));
+    let at = -1;
+    for (let i = before.length - 1; i >= 0 && at < 0; i--) at = places.get(before[i]) ?? -1;
+    if (at < 0) return { at, others: 0 };
+    const shown = new Set(before);
+    return { at, others: rows.slice(at + 1).filter((r) => !shown.has(this.idOf(r))).length };
   }
 
   // what waited for the read that just ended: "show more" first
