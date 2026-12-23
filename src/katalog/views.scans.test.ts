@@ -195,6 +195,29 @@ test('K.C21: a list that can’t be read says so, and try again reads it', async
   await c.close();
 });
 
+test('K.C21: a link that names a library, while the libraries can’t be read, says so and asks no scans', async () => {
+  let down = true;
+  const c = await openConsole(`${PATH}?library=shows`, (a) => (down && /libraries \{ id name \}/.test(a.query) ? { status: 502 } : server.answer(a)));
+  await c.until(() => c.text().includes('couldn’t load the scans'), 'the failure');
+  assert.equal(c.requests(SCANS).length, 0);
+  down = false;
+  await c.click(c.button('try again'));
+  await c.until(() => rows(c).length, 'the rows');
+  assert.equal(last(c).library, 'shows');
+  await c.close();
+});
+
+test('K.C21: a next page the server refuses the cursor of reads the list from the top again', async () => {
+  const refused = { errors: [{ message: 'after is a cursor of another order', extensions: { code: 'BAD_CURSOR' } }] };
+  const c = await open(PATH, (a) => (SCANS.test(a.query) && a.variables.after ? refused : server.answer(a)));
+  const reads = c.requests(SCANS).length;
+  await c.click(c.button('show 50 more'));
+  await c.until(() => c.requests(SCANS).slice(reads).some((a) => !a.variables.after), 'read from the top');
+  await c.until(() => rows(c).length === 50, 'the first page');
+  assert.ok(!c.text().includes('couldn’t'));
+  await c.close();
+});
+
 test('K.C21: against a katalog-manager without scans, the newest scan jobs with their counts, without filters or a sort', async () => {
   const c = await open(PATH, older.answer);
   assert.deepEqual(columns(c), ['when', 'state', 'files', 'inserted', 'updated']);
@@ -414,5 +437,15 @@ test('K.C21: the list is read again when the window comes back to the front', as
   const reads = c.requests(SCANS).length;
   document.dispatchEvent(new window.Event('visibilitychange'));
   await c.until(() => c.requests(SCANS).length === reads + 1, 'read again');
+  await c.close();
+});
+
+test('K.C21: a change on the catalog’s stream reads the libraries’ next scans and watching again', async () => {
+  const c = await open(`${PATH}?library=shows`);
+  await c.until(() => libraryFacts(c, 'Shows'), 'its facts');
+  const asked = (what: RegExp) => c.requests(what).length;
+  const [schedules, watches] = [asked(/query LibraryScans\b/), asked(/query LibraryWatching\b/)];
+  await c.note({ type: 'item' });
+  await c.until(() => asked(/query LibraryScans\b/) > schedules && asked(/query LibraryWatching\b/) > watches, 'asked again');
   await c.close();
 });
