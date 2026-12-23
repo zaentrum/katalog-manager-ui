@@ -151,10 +151,23 @@ export const REMOVAL_WORDS = {
   changedSince: 'what goes: changed',
 } as const;
 
+// The words every list of the console has: the choice that filters nothing,
+// the line under the table, the sort of a narrow box and the list that the
+// filters leave empty.
+export const LIST_WORDS = {
+  all: 'all',
+  showMore: (n: string) => `show ${n} more`,
+  newest: (n: string) => `newest ${n}`,
+  sort: 'sort',
+  noMatches: 'no matches',
+  clearFilters: 'clear filters',
+} as const;
+
 // The view titles: its heading, its filters and their choices, its columns
 // and what stands in them, the footer and the toolbar, in the specification's
 // words.
 export const TITLES_WORDS = {
+  ...LIST_WORDS,
   heading: 'titles',
   searchPlaceholder: 'search titles',
   search: 'search',
@@ -165,7 +178,6 @@ export const TITLES_WORDS = {
   match: 'match',
   hasOriginal: 'has original',
   file: 'file',
-  all: 'all',
   matched: 'matched',
   notMatched: 'not matched',
   byHand: 'by hand',
@@ -177,13 +189,8 @@ export const TITLES_WORDS = {
   ready: 'ready',
   status: 'status',
   added: 'added',
-  showMore: (n: string) => `show ${n} more`,
-  newest: (n: string) => `newest ${n}`,
-  sort: 'sort',
   download: 'download',
   noTitles: 'no titles yet',
-  noMatches: 'no matches',
-  clearFilters: 'clear filters',
   openScans: 'open scans',
 } as const;
 

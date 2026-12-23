@@ -3,7 +3,6 @@
 // runs it under node as it is.
 import type { TitleSortKey, TitlesFilter, TitlesSort } from '../lib/apps.ts';
 import { hasOriginalVar } from './catalog.ts';
-import { fmtCount } from './numbers.ts';
 import { TITLES_WORDS as W, UNKNOWN_STATUS } from './words.ts';
 
 /** A row of the list. An older katalog-manager says no library, match or
@@ -35,10 +34,6 @@ export const TITLES_Q = `query Titles($search: String, $type: String, $genre: St
 }`;
 
 export const LIBRARIES_Q = `{ libraries { id name } }`;
-
-/** The most an older katalog-manager's items answers: with this many, there
- *  may be more, and how many is not known. */
-export const ITEMS_MOST = 200;
 
 /** True when katalog-manager has no titles (an older one): graph-gophers'
  *  validation errors, of which the console keeps the first few. */
@@ -103,22 +98,4 @@ export function matchText(match: string | null | undefined): string {
   if (match === 'MATCHED') return W.matched;
   if (match === 'NOT_MATCHED') return W.notMatched;
   return match === 'BY_HAND' ? W.byHand : UNKNOWN_STATUS;
-}
-
-/** The filter bar's count, of everything that matches: "2,644" while nothing
- *  filters, "312 of 2,644" while something does; none where it isn't known. */
-export function titlesCount(total: number | null, all: number | null, filtering: boolean): string | undefined {
-  if (total === null) return undefined;
-  return filtering && all !== null ? `${fmtCount(total)} of ${fmtCount(all)}` : fmtCount(total);
-}
-
-/** What stands under the table: the rows shown of all that match, and how
- *  many the next page adds (none: every row is shown). */
-export function shownOf(shown: number, total: number, hasNext: boolean, page: number): { shown: string; more: string | null } {
-  const of = Math.max(total, shown);
-  const left = of - shown;
-  return {
-    shown: `${fmtCount(shown)} of ${fmtCount(of)}`,
-    more: hasNext ? W.showMore(fmtCount(left > 0 ? Math.min(page, left) : page)) : null,
-  };
 }

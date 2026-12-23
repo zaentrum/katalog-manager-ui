@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_SORT, NO_TITLES_FILTER, titlesFilterOf, titlesParamsOf, titlesSortOf } from '../lib/apps.ts';
-import { TITLES_Q, effectiveFilter, matchText, noLibraries, noTitles, shownOf, titlesCount, titlesCsvUrl, titlesVariables } from './titles.ts';
+import { TITLES_Q, effectiveFilter, matchText, noLibraries, noTitles, titlesCsvUrl, titlesVariables } from './titles.ts';
 
 const at = (query: string) => new URLSearchParams(query);
 
@@ -74,22 +74,6 @@ test('K.C4: an older katalog-manager says it has no titles or no libraries, and 
   }
   assert.equal(noLibraries('Cannot query field "libraries" on type "Query".'), true);
   assert.equal(noLibraries('katalog-manager 502'), false);
-});
-
-test('K.C4: the count is of all that match, “2,644”, and “312 of 2,644” while something filters', () => {
-  assert.equal(titlesCount(2644, null, false), '2,644');
-  assert.equal(titlesCount(312, 2644, true), '312 of 2,644');
-  assert.equal(titlesCount(0, 2644, true), '0 of 2,644');
-  assert.equal(titlesCount(0, null, false), '0');
-  assert.equal(titlesCount(null, null, false), undefined);
-});
-
-test('K.C4: under the table the rows shown of all that match, and show 50 more, what is left near the end', () => {
-  assert.deepEqual(shownOf(50, 312, true, 50), { shown: '50 of 312', more: 'show 50 more' });
-  assert.deepEqual(shownOf(300, 312, true, 50), { shown: '300 of 312', more: 'show 12 more' });
-  assert.deepEqual(shownOf(312, 312, false, 50), { shown: '312 of 312', more: null });
-  // a total behind the rows already shown never reads “51 of 50”
-  assert.deepEqual(shownOf(51, 50, true, 50), { shown: '51 of 51', more: 'show 50 more' });
 });
 
 test('K.C4: a match reads matched, not matched or by hand, and a dash where a title has none', () => {
