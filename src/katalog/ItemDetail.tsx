@@ -376,7 +376,7 @@ function ItemPage({ id }: { id: string }) {
       },
       afterDelete(startedOn, () => window.location.pathname, {
         close: () => setDelOpen(false),
-        toList: (state) => nav('/', { replace: true, state }),
+        toList: (state) => nav(backToList(loc.state), { replace: true, state }),
         listChanged: () => titleDeleted.fire(),
         show: (notice, result) => setPartly({ notice, result, asked }),
       }),
@@ -389,7 +389,7 @@ function ItemPage({ id }: { id: string }) {
     setDelOpen(false);
     if (!partly) return;
     setPartly(null);
-    nav('/', { replace: true, state: { deleted: partly.notice } });
+    nav(backToList(loc.state), { replace: true, state: { deleted: partly.notice } });
   }
 
   // Encode the title again (a series' episodes) with the instance's current
