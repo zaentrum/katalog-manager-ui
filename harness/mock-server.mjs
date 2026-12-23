@@ -482,11 +482,22 @@ const SCANS = [
   }),
 ];
 const tookText = (s) => (s == null ? null : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`);
-const SCAN_ORDER = { WHEN: (s) => Date.parse(s.startedAt), ADDED: (s) => s.added, CHANGED: (s) => s.changed, GONE: (s) => s.gone, PASSED: (s) => s.passedOver, TOOK: (s) => s.seconds };
+// what a scan is sorted by, when by default; a switch, so that no function is
+// looked up by a name a request gives
+function scanSortValue(sort, s) {
+  switch (sort) {
+    case 'ADDED': return s.added;
+    case 'CHANGED': return s.changed;
+    case 'GONE': return s.gone;
+    case 'PASSED': return s.passedOver;
+    case 'TOOK': return s.seconds;
+    default: return Date.parse(s.startedAt);
+  }
+}
 const scanOut = ({ library, trigger, seconds, ...s }) => ({ ...s, library: { id: library, name: libraryName(library) }, took: tookText(seconds) });
 
 function scansPage(vars, scenario) {
-  const value = SCAN_ORDER[vars.sort ?? 'WHEN'];
+  const value = (s) => scanSortValue(vars.sort, s);
   const dir = (vars.descending ?? true) ? -1 : 1;
   const rows = (scenario === 'empty' || scenario === 'nolibraries' ? [] : SCANS)
     .filter((s) => !vars.library || s.library === vars.library)
