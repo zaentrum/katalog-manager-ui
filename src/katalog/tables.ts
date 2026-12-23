@@ -15,7 +15,10 @@ export interface Popin {
 
 /** the view scans: when, library, started by, state, added, changed, gone,
  *  passed over and took. The edges are the specification's: a column marked
- *  first moves at 720 px or less, one marked second at 480 px or less. */
+ *  first moves at 720 px or less, one marked second at 480 px or less. With
+ *  the widest rows the mock holds the table needs 718 px with every column,
+ *  429 px without the first ones to move and 261 px with when, library and
+ *  state alone. */
 export const SCANS_POPIN: Popin = { low: 720, medium: 480 };
 
 /** scans of an older katalog-manager: when, state, files, inserted, updated.
@@ -25,7 +28,7 @@ export const OLDER_SCANS_POPIN: Popin = { low: 479, medium: 344 };
 
 /** A box narrower than this many root font sizes can't hold when, library and
  *  state beside each other: library and state move under the date too. */
-export const SCANS_NARROW_REM = 18;
+export const SCANS_NARROW_REM = 17;
 
 /** settings: key, value, type, description need 322 px; without the
  *  description, 229 px (without the type too, 154 px). */

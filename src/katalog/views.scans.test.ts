@@ -141,7 +141,8 @@ test('K.C21: a header sorts on the server, the most first, and reads from the to
 
 test('K.C21: while columns are folded, the sort is picked beside the toolbar', async () => {
   const wide = await open(PATH, server.answer, { box: 900 });
-  assert.equal(wide.find('.kat__sort'), null);
+  // a boolean, not the element: a failure that prints an element takes minutes
+  assert.ok(!wide.find('.kat__sort'));
   await wide.close();
   const c = await open(PATH, server.answer, { box: 390 });
   const pick = c.find('.kat__sort select') as unknown as HTMLInputElement;
@@ -157,11 +158,12 @@ test('K.C21: while columns are folded, the sort is picked beside the toolbar', a
 });
 
 test('K.C21: a box too narrow for three columns folds library and state under the date', async () => {
-  const c = await open(PATH, server.answer, { box: 280 });
+  const c = await open(PATH, server.answer, { box: 260 });
   assert.deepEqual(columns(c), ['when']);
   assert.match(c.text(rows(c)[0]), /Movies.*running/);
   await c.close();
-  const wider = await open(PATH, server.answer, { box: 390 });
+  // a 320 px phone's box keeps the three
+  const wider = await open(PATH, server.answer, { box: 278 });
   assert.deepEqual(columns(wider), ['when', 'library', 'state']);
   await wider.close();
 });
@@ -196,15 +198,15 @@ test('K.C21: a list that can’t be read says so, and try again reads it', async
 test('K.C21: against a katalog-manager without scans, the newest scan jobs with their counts, without filters or a sort', async () => {
   const c = await open(PATH, older.answer);
   assert.deepEqual(columns(c), ['when', 'state', 'files', 'inserted', 'updated']);
-  assert.equal(c.find('.nc-filterbar'), null);
-  assert.equal(c.find('table[aria-label="scans"] th[aria-sort]'), null);
+  assert.ok(!c.find('.nc-filterbar'));
+  assert.ok(!c.find('table[aria-label="scans"] th[aria-sort]'));
   assert.equal(c.all('table[aria-label="scans"] thead button').length, 0);
   assert.equal(footer(c), '5 of 5');
   assert.deepEqual(cells(c, 1).slice(1), ['error: failedreading /library/shows: permission denied', '98,765', '0', '0']);
   await c.close();
   // no sort select either, where the columns fold
   const narrow = await open(`${PATH}?sort=took&state=done`, older.answer, { box: 390 });
-  assert.equal(narrow.find('.kat__sort'), null);
+  assert.ok(!narrow.find('.kat__sort'), 'no sort select');
   assert.equal(rows(narrow).length, 5, 'the address filters nothing there');
   await narrow.close();
 });
@@ -265,6 +267,8 @@ test('K.C21: with several libraries scan now is a menu of every library and each
   assert.equal(c.all('button', bar(c)).filter((b) => c.text(b).startsWith('scan now')).length, 1);
   await c.click(button);
   assert.deepEqual(menuItems(c), ['every library', 'Movies', 'Shows']);
+  // a library's name keeps its case where the menu lowercases its words
+  assert.deepEqual(c.all('[role="menu"] .nc-keep-case').map((e) => c.text(e)), ['Movies', 'Shows']);
   const reads = c.requests(SCANS).length;
   await c.click(c.button('Shows'));
   await c.until(() => c.text().includes('scan started'), 'the toast');
@@ -362,7 +366,7 @@ const factPairs = (c: Console, name: string) => {
 test('K.C21: the library the filter names says when it is scanned, when next, and that its folders can’t be watched', async () => {
   const c = await open();
   await c.until(() => facet(c, 'library'), 'the libraries');
-  assert.equal(c.find('.kat__facts-row'), null, 'none while every library is listed');
+  assert.ok(!c.find('.kat__facts-row'), 'none while every library is listed');
   await c.type(facet(c, 'library'), 'movies');
   await c.until(() => libraryFacts(c, 'Movies'), 'its facts');
   const movies = factPairs(c, 'Movies');
@@ -386,7 +390,7 @@ test('K.C21: a katalog-manager without the next scan or without watching says ne
   const older1 = await open(`${PATH}?library=shows`, refuse('nextScan'));
   await older1.until(() => facet(older1, 'library'), 'the libraries');
   await older1.until(() => older1.requests(/query LibraryScans\b/).length, 'asked');
-  assert.equal(older1.find('.kat__facts-row'), null);
+  assert.ok(!older1.find('.kat__facts-row'));
   assert.ok(rows(older1).length);
   assert.ok(!older1.text().includes('couldn’t'));
   await older1.close();

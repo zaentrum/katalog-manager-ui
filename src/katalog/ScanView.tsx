@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActionMenu, Button, DataTable, DateCell, EmptyState, FilterBar, Heading, NumberCell, Status, Toolbar } from '@nalet/design-system';
+import { ActionMenu, Button, DataTable, DateCell, EmptyState, FilterBar, Heading, KeepCase, NumberCell, Status, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn, DataTableSort, FilterDef } from '@nalet/design-system';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '../lib/useQuery';
@@ -226,7 +226,8 @@ export function ScanView() {
   const one = () => void scanNow(named.length === 1 ? named[0].id : null);
   const choices = [
     { id: 'every', label: W.everyLibrary, onSelect: () => void scanNow('every') },
-    ...named.map((l) => ({ id: `library-${l.id}`, label: l.name, onSelect: () => void scanNow(l.id) })),
+    // a library's name as it is written: a menu's words are lowercased
+    ...named.map((l) => ({ id: `library-${l.id}`, label: <KeepCase>{l.name}</KeepCase>, onSelect: () => void scanNow(l.id) })),
   ];
   const menu = (className?: string) => <ActionMenu label={W.scanNow} buttonLabel={W.scanNow} items={choices} loading={busy} className={className} />;
   const actions = named.length > 1 ? [] : [{ id: 'scan', label: W.scanNow, emphasized: true, loading: busy, disabled: notYet, onSelect: one }];
