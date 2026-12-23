@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, DataTable, DateCell, EmptyState, FilterBar, Heading, NumberCell, Status, Toolbar } from '@nalet/design-system';
+import { ActionMenu, Button, DataTable, DateCell, EmptyState, FilterBar, Heading, NumberCell, Status, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn, DataTableSort, FilterDef } from '@nalet/design-system';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '../lib/useQuery';
@@ -12,6 +12,8 @@ import {
   NO_SCANS_FILTER,
   SCANS_Q,
   SCAN_JOBS_Q,
+  SCAN_LIBRARIES,
+  SCAN_LIBRARY,
   TRIGGER_SCAN,
   effectiveScansFilter,
   noScans,
@@ -174,13 +176,26 @@ export function ScanView() {
 
   // ---- scan now
 
+  // With one library it scans that one, with several it opens a menu of every
+  // library and each by name; a library that is being scanned is not scanned
+  // twice, its running scan is the answer. Where the libraries or the list of
+  // scans can't be had, it is the scan of everything every katalog-manager has.
+  const named = older ? [] : (libraries ?? []);
+  const notYet = !older && libraries === null && !librariesData.error;
   const [busy, setBusy] = useState(false);
   const outcome = useOutcome();
-  async function scanNow() {
+  const tools = useRef<HTMLDivElement>(null);
+  const pressedScan = useRef(false);
+  async function scanNow(library: string | 'every' | null) {
     setBusy(true);
+    pressedScan.current = true;
     try {
       const ok = await outcome.attempt(couldnt('start', 'the scan'), async () => {
-        await gqlRef.current(TRIGGER_SCAN);
+        if (library === 'every') {
+          const d = await gqlRef.current<{ scanLibraries: { id: string }[] }>(SCAN_LIBRARIES);
+          return { done: true, text: scansStarted(d.scanLibraries.length) };
+        }
+        await gqlRef.current(library === null ? TRIGGER_SCAN : SCAN_LIBRARY, library === null ? undefined : { id: library });
         return { done: true, text: scansStarted(1) };
       });
       if (ok) list.refresh();
@@ -188,13 +203,31 @@ export function ScanView() {
       setBusy(false);
     }
   }
-  const actions = [{ id: 'scan', label: W.scanNow, emphasized: true, loading: busy, onSelect: () => void scanNow() }];
-  // the toolbar's is the view's one emphasized action
-  const scanButton = (
-    <Button size="sm" loading={busy} onClick={() => void scanNow()}>
-      {W.scanNow}
-    </Button>
-  );
+  // a button that waits loses the focus: back to it once it can be pressed
+  useEffect(() => {
+    if (busy || !pressedScan.current) return;
+    pressedScan.current = false;
+    const bar = tools.current?.querySelector('[role="toolbar"]');
+    const at = document.activeElement;
+    if (!at || at === document.body || at === bar) bar?.querySelector('button')?.focus();
+  }, [busy]);
+
+  const one = () => void scanNow(named.length === 1 ? named[0].id : null);
+  const choices = [
+    { id: 'every', label: W.everyLibrary, onSelect: () => void scanNow('every') },
+    ...named.map((l) => ({ id: `library-${l.id}`, label: l.name, onSelect: () => void scanNow(l.id) })),
+  ];
+  const menu = (className?: string) => <ActionMenu label={W.scanNow} buttonLabel={W.scanNow} items={choices} loading={busy} className={className} />;
+  const actions = named.length > 1 ? [] : [{ id: 'scan', label: W.scanNow, emphasized: true, loading: busy, disabled: notYet, onSelect: one }];
+  // in the empty state: the toolbar's is the view's one emphasized action
+  const emptyButton =
+    named.length > 1 ? (
+      menu()
+    ) : (
+      <Button size="sm" loading={busy} disabled={notYet} onClick={one}>
+        {W.scanNow}
+      </Button>
+    );
 
   // ---- what is drawn
 
@@ -283,9 +316,12 @@ export function ScanView() {
       {!older && <FilterBar filters={filters} onClearAll={clearFilters} resultCount={count} />}
       {/* where a column that sorts is folded under the date, the sort is
           picked beside the toolbar */}
-      <div className={folded && !older ? 'kat__tools' : undefined}>
+      <div ref={tools} className={folded && !older ? 'kat__tools' : undefined}>
         {folded && !older && <SortSelect value={sort.sort} options={SORT_OPTIONS} onPick={(key) => change(filter, { sort: key, dir: 'desc' })} />}
-        <Toolbar label={W.heading} actions={actions} />
+        <Toolbar label={W.heading} actions={actions}>
+          {/* the design system's menu button has no emphasized kind of its own */}
+          {named.length > 1 && menu('kat__scannow')}
+        </Toolbar>
       </div>
       {outcome.banner}
 
@@ -323,7 +359,7 @@ export function ScanView() {
                   }
                 />
               ) : (
-                <EmptyState illustration="empty" size="sm" headingLevel={3} title={W.noScans} actions={scanButton} />
+                <EmptyState illustration="empty" size="sm" headingLevel={3} title={W.noScans} actions={emptyButton} />
               )
             }
           />

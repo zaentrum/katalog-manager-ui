@@ -832,6 +832,23 @@
   border: 0;
   background: none;
 }
+/* scan now as a menu (several libraries): the toolbar's emphasized action, at
+   the end of the bar as the others are. The design system's menu button has
+   no emphasized kind, so it takes its colours here. */
+.kat__scannow {
+  order: 1;
+  margin-left: auto;
+}
+.kat__scannow.nc-btn.nc-btn--default,
+.kat__scannow.nc-btn--default:hover:not(:disabled),
+.kat__scannow.nc-btn--default:focus-visible {
+  background: var(--cloud-blue);
+  border-color: var(--cloud-blue);
+  color: var(--bg);
+}
+.kat__scannow.nc-btn--default:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
 /* the select as wide as its longest word, under its label where the two don't
    fit side by side (large text on a phone) */
 .kat__sort {

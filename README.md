@@ -114,6 +114,11 @@ something changed, when the window comes back to the front, and every 10
 seconds while a shown scan is running, as a scan that finds nothing new says
 nothing on the stream.
 
+**scan now** scans the one library there is; with several it is a menu of
+**every library** and each library by name. A library that is being scanned is
+not scanned twice: its running scan is the answer. Where the libraries can't
+be had it scans everything.
+
 Against a katalog-manager without `scans`, or a catalog whose database is
 older than that list, the view reads `scanJobs` instead: the newest 200, with
 when, state, files, inserted and updated, and no filter or sort. Every read

@@ -244,6 +244,112 @@ test('K.C21: while a scan runs, the list is read again every 10 seconds, and no 
   }
 });
 
+const bar = (c: Console) => c.find('[role="toolbar"]')!;
+const scanNow = (c: Console) => c.button(/^scan now/, bar(c)) as HTMLButtonElement;
+const menuItems = (c: Console) => c.all('[role="menu"] [role="menuitem"]').map((i) => c.text(i));
+const STARTS = /\b(scanLibrary|scanLibraries|triggerScan)\b/;
+const started = (c: Console) => c.requests(STARTS).map((a) => [STARTS.exec(a.query)![1], a.variables.id ?? null]);
+/** The stand-in with the libraries answered as given. */
+const withLibraries = (libraries: { id: string; name: string }[], at = () => server) => async (a: Asked) => {
+  const answer = await at().answer(a);
+  if (/\blibraries\s*\{/.test(a.query) && answer.data) (answer.data as { libraries: unknown }).libraries = libraries;
+  return answer;
+};
+
+test('K.C21: with several libraries scan now is a menu of every library and each by name, and scans the one picked', async () => {
+  const c = await open();
+  await c.until(() => facet(c, 'library'), 'the libraries');
+  const button = scanNow(c);
+  assert.equal(button.getAttribute('aria-haspopup'), 'menu');
+  assert.ok(button.classList.contains('kat__scannow'), 'the emphasized one');
+  assert.equal(c.all('button', bar(c)).filter((b) => c.text(b).startsWith('scan now')).length, 1);
+  await c.click(button);
+  assert.deepEqual(menuItems(c), ['every library', 'Movies', 'Shows']);
+  const reads = c.requests(SCANS).length;
+  await c.click(c.button('Shows'));
+  await c.until(() => c.text().includes('scan started'), 'the toast');
+  assert.deepEqual(started(c), [['scanLibrary', 'shows']]);
+  await c.until(() => c.requests(SCANS).length > reads, 'the list is read again');
+  await c.until(() => document.activeElement === scanNow(c), 'the focus is back on scan now');
+  await c.close();
+});
+
+test('K.C21: every library scans each, and the toast counts the scans answered', async () => {
+  const c = await open();
+  await c.until(() => facet(c, 'library'), 'the libraries');
+  await c.click(scanNow(c));
+  await c.click(c.button('every library'));
+  await c.until(() => c.text().includes('2 scans started'), 'the toast');
+  assert.deepEqual(started(c), [['scanLibraries', null]]);
+  await c.close();
+});
+
+test('K.C21: with one library scan now scans that library, without a menu', async () => {
+  const c = await open(PATH, withLibraries([{ id: 'movies', name: 'Movies' }]));
+  await c.until(() => facet(c, 'library'), 'the libraries');
+  assert.equal(scanNow(c).getAttribute('aria-haspopup'), null);
+  assert.ok(scanNow(c).classList.contains('nc-btn--primary'));
+  await c.click(scanNow(c));
+  await c.until(() => c.text().includes('scan started'), 'the toast');
+  assert.deepEqual(started(c), [['scanLibrary', 'movies']]);
+  await c.until(() => document.activeElement === scanNow(c), 'the focus is back on scan now');
+  await c.close();
+});
+
+test('K.C21: without libraries, without a list of scans, or with libraries that can’t be read, scan now is the scan of everything', async () => {
+  const none = await open(PATH, withLibraries([]));
+  const old = await open(PATH, older.answer);
+  await old.click(scanNow(old));
+  await old.until(() => old.text().includes('scan started'), 'the toast');
+  assert.deepEqual(started(old), [['triggerScan', null]]);
+  await old.close();
+  await none.close();
+  for (const answer of [withLibraries([]), (a: Asked) => (/\blibraries\s*\{/.test(a.query) ? { status: 502 } : server.answer(a))]) {
+    const c = await open(PATH, answer);
+    await c.until(() => !scanNow(c).disabled, 'can be pressed');
+    await c.click(scanNow(c));
+    await c.until(() => c.text().includes('scan started'), 'the toast');
+    assert.deepEqual(started(c), [['triggerScan', null]]);
+    await c.close();
+  }
+});
+
+test('K.C21: scan now waits for the libraries', async () => {
+  let release: () => void = () => {};
+  const c = await open(PATH, async (a) => {
+    if (/\blibraries\s*\{/.test(a.query)) await new Promise<void>((r) => (release = r));
+    return server.answer(a);
+  });
+  assert.equal(scanNow(c).disabled, true);
+  release();
+  await c.until(() => facet(c, 'library'), 'the libraries');
+  assert.equal(scanNow(c).disabled, false);
+  await c.close();
+});
+
+test('K.C21: a scan that couldn’t start is a banner with the server’s words under details, and the focus goes back', async () => {
+  const c = await open(PATH, (a) => (STARTS.test(a.query) ? { errors: [{ message: 'the library has no folder to scan' }] } : server.answer(a)));
+  await c.until(() => facet(c, 'library'), 'the libraries');
+  await c.click(scanNow(c));
+  await c.click(c.button('Movies'));
+  await c.until(() => c.text().includes('couldn’t start the scan'), 'the banner');
+  assert.ok(!c.text().includes('scan started'));
+  await c.until(() => document.activeElement === scanNow(c), 'the focus is back on scan now');
+  await c.close();
+});
+
+test('K.C21: the empty state of several libraries has the same menu', async () => {
+  const c = await openConsole(PATH, async (a) => {
+    const answer = await server.answer(a);
+    if (SCANS.test(a.query)) return { data: { scans: { total: 0, nextCursor: null, rows: [] } } };
+    return answer;
+  });
+  await c.until(() => c.text().includes('no scans yet'), 'the empty state');
+  await c.click(c.button(/^scan now/, c.find('.nc-empty')!));
+  assert.deepEqual(menuItems(c), ['every library', 'Movies', 'Shows']);
+  await c.close();
+});
+
 test('K.C21: the list is read again when the window comes back to the front', async () => {
   const c = await open();
   const reads = c.requests(SCANS).length;
