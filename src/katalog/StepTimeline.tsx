@@ -11,6 +11,8 @@ import { Loading, Nothing, ReadFailed } from './States';
 import { RETRIES_UNAVAILABLE, EMPTY, actionsFor, couldnt, retryAnswer } from './words';
 import { retryTerm } from './attention';
 import { canRetry, inPipelineOrder, stepFacts, stepLabel, stepStatusText, type StepRun } from './processing';
+import { useRereadWhileWaiting } from './useRereadWhileWaiting';
+import { waitFacts, waitOf, waitsOf } from './waits';
 
 // The item's steps with what katalog-manager keeps of their retries. Asked
 // apart from the item, so the rest of the item page still reads from a
@@ -19,7 +21,7 @@ import { canRetry, inPipelineOrder, stepFacts, stepLabel, stepStatusText, type S
 const STEPS_Q = `query ItemSteps($id: ID!) {
   item(id: $id) {
     processingSteps {
-      step status attempts error startedAt finishedAt updatedAt failures lastError nextRetryAt dispatchedAt
+      step status attempts error details startedAt finishedAt updatedAt failures lastError nextRetryAt dispatchedAt
     }
   }
   retryPolicy { available reason maxAttempts }
@@ -54,6 +56,8 @@ export function StepTimeline({ itemId }: { itemId: string }) {
     const t = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(t);
   }, []);
+
+  useRereadWhileWaiting(waitsOf(data?.item?.processingSteps ?? []).length > 0, refetch);
 
   async function retry(step: string) {
     setBusy(step);
@@ -91,7 +95,9 @@ export function StepTimeline({ itemId }: { itemId: string }) {
             const err = s.status === 'failed' ? s.lastError || s.error : null;
             const earlier = s.status !== 'failed' && s.lastError ? s.lastError : null;
             // the step's own facts, then where its retry stands (a failed step)
+            const wait = waitOf(s);
             const facts: Fact[] = [
+              ...(wait ? waitFacts([wait]) : []),
               ...stepFacts(s, max),
               ...(s.status === 'failed'
                 ? [

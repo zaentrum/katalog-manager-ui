@@ -344,6 +344,55 @@ export const CHECK_RUNNING = { name: 'check', value: 'running' } as const satisf
 // name; the value is their count.
 export const NOT_JUDGED = 'not judged';
 
+// What a title waits for: the facts' names and the two reasons.
+export const WAIT_WORDS = {
+  waiting: 'waiting',
+  waitsFor: 'waits for',
+  storage: 'storage',
+  permission: 'permission',
+  subtitleFile: 'subtitle file',
+  record: 'record',
+} as const;
+
+// The view leftovers and the question before removing: what removals left
+// behind.
+export const LEFTOVER_WORDS = {
+  heading: 'leftovers',
+  title: 'title',
+  removedOn: 'removed on',
+  kind: 'kind',
+  handoff: 'handoff',
+  package: 'package',
+  folder: 'folder',
+  size: 'size',
+  state: 'state',
+  details: 'details',
+  removable: 'removable',
+  link: 'link',
+  unreadable: 'unreadable',
+  unknown: 'unknown',
+  inUse: 'in use',
+  original: 'original',
+  restorable: 'can be taken in again',
+  kept: 'kept by the removal',
+  written: 'being written',
+  notRead: 'not read',
+  noLeftovers: 'no leftovers',
+  remove: 'remove',
+  dialog: 'remove leftovers',
+  whatGoes: 'what goes',
+  whatStays: 'what stays',
+  nothing: 'nothing to remove',
+  changed: 'folders changed',
+  cancel: 'cancel',
+  removed: 'removed',
+  partly: 'partly removed',
+  notRemoved: 'not removed',
+  removedFolders: 'folders removed',
+  keptFolder: 'kept',
+  loading: 'loading',
+} as const;
+
 // The tracks table's package status: a package reported the track, or none did
 // (only an admin's language names it).
 export const TRACK_REPORT = { reported: 'reported', notReported: 'not reported' } as const;

@@ -982,7 +982,7 @@ const ACTIVITY = [
 // 400, 403 and 404 answer that HTTP status; notdone answers what the server
 // says when it did not do it; partly answers some done, some not; slow502
 // waits three seconds, then answers 502 (the page can be left meanwhile).
-const MUTATIONS = ['retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
+const MUTATIONS = ['removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
 function mutationOf(query) {
   return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*[({]`).test(query)) ?? null;
 }
@@ -1048,8 +1048,79 @@ function writeFields(vars, mode) {
   return { data: { updateItemFields: { id: vars.id, ...held } } };
 }
 
+// ---- a title that waits (?mock=waits…): the details katalog-manager and the
+// transcoder put on a step; waitsodd is every text that is no wait
+const WAITS = {
+  waits: [['package', 'pending', 'waits_for=storage subtitle_file=The Glass Orchard (2011).de.srt']],
+  waitsrecord: [['package', 'pending', 'waits_for=permission record=item.json']],
+  waitstranscode: [['transcode', 'in_progress', 'waiting=storage why=source not there']],
+  waitsodd: [
+    ['package', 'pending', 'waits_for=moonlight subtitle_file=a.srt'],
+    ['transcode', 'in_progress', 'waiting=gpu why=busy'],
+    ['chapter', 'pending', 'no sibling episodes to fingerprint against'],
+    ['takein', 'failed', 'waits_for=storage record=source.json'],
+  ],
+};
+const waitingSteps = (scenario) => WAITS[scenario].map(([step, status, details]) => ({
+  step, status, details, attempts: 1, error: null, finishedAt: null, updatedAt: ago(3), failures: 0, lastError: null,
+  nextRetryAt: null, dispatchedAt: null, startedAt: null,
+}));
+
+// ---- leftovers: folders of titles the catalog has no more. ?mock=noleftovers
+// has none, unread has folders that can't be read, onlyunread nothing but
+// those, manyleftovers more than a page. mock-fail removeLeftovers: stands,
+// busy (refusals), partly (a folder stays, one could not be read)
+const leftover = (titleId, title, days, kind, path, sizeBytes, state, detail = null) => ({
+  titleId, title, removedAt: days === null ? null : ago(days * 1440), kind, path, sizeBytes, state, detail,
+});
+const LEFTOVERS = [
+  leftover('g1', 'The Glass Orchard', 3, 'HANDOFF', '/packages/_inbox/g1', 4_200_000_000, 'REMOVABLE'),
+  leftover('g1', 'The Glass Orchard', 3, 'PACKAGE', '/packages/movies/g1/g1', 2_100_000_000, 'REMOVABLE'),
+  leftover('g1', 'The Glass Orchard', 3, 'PACKAGE', '/library/movies/g1/g1', 12_000_000, 'KEPT', 'oldest: /library/movies/g1/g1/item.json, written at 2026-01-02T10:00:00Z'),
+  leftover('h2', 'Harbour of Nine', 9, 'PACKAGE', '/packages/shows/h2/h2', 900_000_000, 'RESTORABLE', 'record: /packages/shows/h2/h2/item.json'),
+  leftover('i3', 'Quiet Meridian', 12, 'HANDOFF', '/packages/_inbox/i3', null, 'UNREADABLE', 'not read: /packages/_inbox/i3/again'),
+  leftover('j4', 'The Lantern Survey', 20, 'PACKAGE', '/packages/movies/j4/j4', 0, 'WRITTEN'),
+  leftover('k5', 'Salt and Signal', 31, 'PACKAGE', '/packages/movies/k5/k5', 77_000_000, 'IN_USE', 'item: m001'),
+  leftover('l6', 'Vellmar Harvest', 40, 'PACKAGE', '/packages/movies/l6/l6', 5_000_000, 'ORIGINAL', 'file: /packages/movies/l6/l6/source.mkv'),
+  leftover('m7', 'Paper Comet', 44, 'HANDOFF', '/packages/_inbox/m7', null, 'LINK', 'link: /packages/_inbox/m7'),
+  leftover('9f1c2a7e-0000-4000-8000-000000000001', null, null, 'PACKAGE', '/packages/other/9f/9f1c2a7e-0000-4000-8000-000000000001', 1_000_000, 'UNKNOWN'),
+];
+const MANY = Array.from({ length: 120 }, (_, i) =>
+  leftover(`n${i}`, `Made-up Title ${String(i + 1).padStart(3, '0')}`, i + 1, 'PACKAGE', `/packages/movies/n${i}/n${String(i).padStart(3, '0')}`, 1_000_000 * (i + 1), 'REMOVABLE'));
+const UNREAD = ['/packages/music', '/packages/movies/q9'];
+const gone = new Set();
+function leftoversPage(vars, scenario) {
+  const all = scenario === 'noleftovers' || scenario === 'onlyunread' ? [] : scenario === 'manyleftovers' ? MANY : LEFTOVERS;
+  const rows = all.filter((r) => !gone.has(r.path) && (!vars.id || r.titleId === vars.id));
+  const from = vars.offset ?? 0;
+  return { rows: rows.slice(from, from + (vars.first ?? 200)), total: rows.length, unread: scenario === 'unread' || scenario === 'onlyunread' ? UNREAD : [] };
+}
+function removeLeftovers(vars, scenario, mode) {
+  const refusal = (code, message) => ({ errors: [{ message, path: ['removeLeftovers'], extensions: { code } }] });
+  if (mode === 'stands') return refusal('TITLE_STANDS', `nothing was removed: ${vars.id} is in the catalog`);
+  if (mode === 'busy') return refusal('ITEM_BUSY', `nothing was removed: ${vars.id} is being removed already`);
+  const mine = leftoversPage(vars, scenario).rows;
+  const going = mine.filter((r) => r.state === 'REMOVABLE');
+  const stays = mode === 'partly' ? going.slice(-1) : [];
+  const went = going.filter((r) => !stays.includes(r));
+  for (const r of went) gone.add(r.path);
+  return {
+    data: {
+      removeLeftovers: {
+        removed: went.length,
+        bytes: went.reduce((n, r) => n + r.sizeBytes, 0),
+        kept: [...stays.map((r) => ({ path: r.path, state: 'WRITTEN', detail: `made again: ${r.path}` })), ...mine.filter((r) => r.state !== 'REMOVABLE').map(({ path, state, detail }) => ({ path, state, detail }))],
+        unread: mode === 'partly' ? ['/packages/music'] : [],
+      },
+    },
+  };
+}
+
 function answer(query, vars, scenario, mode = null) {
   const data = {};
+  const oldField = (field, type) => ({ errors: [{ message: `Cannot query field "${field}" on type "${type}".`, locations: [{ line: 2, column: 3 }] }] });
+  if (/\bremoveLeftovers\s*\(/.test(query)) return scenario === 'old' ? oldField('removeLeftovers', 'Mutation') : removeLeftovers(vars, scenario, mode);
+  if (/\bleftovers\s*\(/.test(query)) return scenario === 'old' ? oldField('leftovers', 'Query') : { data: { leftovers: leftoversPage(vars, scenario) } };
   if (/\bretryFailed\s*\(/.test(query)) {
     const failed = failedSteps(scenario).length;
     data.retryFailed = mode === 'partly'
@@ -1243,6 +1314,8 @@ function answer(query, vars, scenario, mode = null) {
       // a title with files of its own counts its tracks, and no episodes
       episodeCount: null, trackCount: 4,
     };
+    // a title that waits
+    if (data.item && WAITS[scenario]) Object.assign(data.item, { processingSteps: waitingSteps(scenario), isPackaged: false, overallStatus: { overallStatus: 'pending', doneCount: 4, totalSteps: 5 } });
     // the fields and their sources, where the catalog has them
     if (data.item && scenario !== 'old') Object.assign(data.item, fieldsOf(r));
   }

@@ -68,6 +68,7 @@ export interface StepRun {
   updatedAt: string | null;
   nextRetryAt: string | null;
   dispatchedAt: string | null;
+  details?: string | null;
 }
 
 /** True when the console offers a Retry: the step failed. (katalog-manager

@@ -34,6 +34,7 @@ import { fromItem, hasEpisodeCounts } from './people';
 import { episodeStateText } from './processing';
 import { SeriesStructure } from './SeriesStructure';
 import { StepTimeline } from './StepTimeline';
+import { TitleWaits } from './TitleWaits';
 import { confirmsTitle, deletesFromDisk, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion';
 import { CHANGED_SINCE, changedSince, chosen, deleteLabel, deleteMutation, notSent } from './removal';
 import { RemovalBody, RemovalResult, useRemovalPreview } from './RemovalDialog';
@@ -510,6 +511,7 @@ function ItemPage({ id }: { id: string }) {
               <Status state={statusState(item.overallStatus.overallStatus)} text={episodeStateText(item.overallStatus.overallStatus)} />
             )}
           </div>
+          <TitleWaits itemId={item.id} shown={tab !== 'steps'} />
           {item.tagline && <Text variant="muted">{item.tagline}</Text>}
           <div className="kat__obj-actions">
             <Button
