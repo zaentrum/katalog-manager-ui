@@ -1185,27 +1185,28 @@ function answer(query, vars, scenario, mode = null) {
     if (scenario === 'old') return { errors: [{ message: 'Cannot query field "libraries" on type "Query".', locations: [{ line: 1, column: 3 }] }] };
     data.libraries = librariesOf(scenario);
   }
+  // old: a katalog-manager without the fields' sources, nor the counts below:
+  // every unknown field is refused at once, as a query is checked whole
+  if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\b(originalTitle|fieldSources)\b/.test(query)) {
+    return {
+      errors: [
+        { message: 'Cannot query field "originalTitle" on type "Item".', locations: [{ line: 3, column: 40 }] },
+        { message: 'Cannot query field "fieldSources" on type "Item".', locations: [{ line: 3, column: 120 }] },
+        ...(/\b(episodeCount trackCount)\b/.test(query)
+          ? [
+              { message: 'Cannot query field "episodeCount" on type "Item".', locations: [{ line: 9, column: 5 }] },
+              { message: 'Cannot query field "trackCount" on type "Item".', locations: [{ line: 9, column: 18 }] },
+            ]
+          : []),
+      ],
+    };
+  }
   // old: a katalog-manager without the counts of a title's tabs
   if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\b(episodeCount trackCount)\b/.test(query)) {
     return {
       errors: [
         { message: 'Cannot query field "episodeCount" on type "Item".', locations: [{ line: 3, column: 5 }] },
         { message: 'Cannot query field "trackCount" on type "Item".', locations: [{ line: 3, column: 18 }] },
-      ],
-    };
-  }
-  // old: a katalog-manager without the fields' sources
-  if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\b(originalTitle|fieldSources)\b/.test(query)) {
-    return {
-      errors: [
-        { message: 'Cannot query field "originalTitle" on type "Item".', locations: [{ line: 3, column: 40 }] },
-        { message: 'Cannot query field "fieldSources" on type "Item".', locations: [{ line: 3, column: 120 }] },
-        ...(/\bepisodeCount\b/.test(query)
-          ? [
-              { message: 'Cannot query field "episodeCount" on type "Item".', locations: [{ line: 9, column: 5 }] },
-              { message: 'Cannot query field "trackCount" on type "Item".', locations: [{ line: 9, column: 18 }] },
-            ]
-          : []),
       ],
     };
   }
