@@ -982,7 +982,7 @@ const ACTIVITY = [
 // 400, 403 and 404 answer that HTTP status; notdone answers what the server
 // says when it did not do it; partly answers some done, some not; slow502
 // waits three seconds, then answers 502 (the page can be left meanwhile).
-const MUTATIONS = ['retryStep', 'retryFailed', 'updateItem', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
+const MUTATIONS = ['retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
 function mutationOf(query) {
   return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*[({]`).test(query)) ?? null;
 }
@@ -993,6 +993,59 @@ function failMode(req, op) {
     if (name === op && mode) return mode;
   }
   return null;
+}
+
+// The fields of the titles read so far, as updateItemFields left them: made-up
+// values, one of each source.
+const heldFields = new Map();
+function fieldsOf(r) {
+  if (!heldFields.has(r.itemId)) {
+    heldFields.set(r.itemId, {
+      title: r.title, sortTitle: r.title.toLowerCase(), originalTitle: 'Die Laterne am Fluss', year: r.year,
+      tagline: 'Every light has a keeper.', description: 'A made-up title of the harness.',
+      genres: [{ name: 'drama' }, { name: 'mystery' }], tags: ['restored', 'festival cut'],
+      ageRating: { minAge: 12, minAgeOverride: null }, metadataLocked: false,
+      fieldSources: { title: 'ENRICHMENT', sortTitle: 'FILE_NAME', originalTitle: 'MANUAL', year: 'FILES', tagline: 'ENRICHMENT',
+        description: 'MANUAL', genres: 'ENRICHMENT', tags: 'MANUAL', minAge: 'ENRICHMENT' },
+    });
+  }
+  return heldFields.get(r.itemId);
+}
+
+// what the next source says of a field given back, and which source that is
+const NEXT = {
+  TITLE: ['title', 'The Lantern at the River', 'ENRICHMENT'],
+  SORT_TITLE: ['sortTitle', 'lantern at the river', 'ENRICHMENT'],
+  ORIGINAL_TITLE: ['originalTitle', 'La lanterne sur le fleuve', 'ENRICHMENT'],
+  YEAR: ['year', 2014, 'FILE_NAME'],
+  TAGLINE: ['tagline', 'The river keeps count.', 'ENRICHMENT'],
+  DESCRIPTION: ['description', 'A keeper of lights on a river that floods every spring.', 'ENRICHMENT'],
+  GENRES: ['genres', ['adventure'], 'FILES'],
+  TAGS: ['tags', [], null],
+  MIN_AGE: ['minAge', null, 'ENRICHMENT'],
+};
+
+// updateItemFields: the set fields by hand, the given ones from the next
+// source. mock-fail: enrichment, field, busy and failed are the refusals.
+function writeFields(vars, mode) {
+  const refuse = (message, extensions) => ({ errors: [{ message, path: ['updateItemFields'], extensions }] });
+  if (mode === 'enrichment') return refuse('Enrichment gives no answer. Nothing was changed. Try again later.', { code: 'ENRICHMENT_UNAVAILABLE' });
+  if (mode === 'field') return refuse('Use a year from 1888 to 2100.', { code: 'ITEM_FIELD', field: 'YEAR' });
+  if (mode === 'busy') return refuse('The catalog is busy.', { code: 'CATALOG_BUSY' });
+  if (mode === 'failed') return refuse('The catalog could not do this. Look at the title before you try again.', { code: 'CATALOG_FAILED' });
+  const r = library.find((x) => x.itemId === vars.id);
+  const held = r ? fieldsOf(r) : null;
+  if (!held) return refuse(`there is no item ${vars.id}`, { code: 'NOT_FOUND' });
+  const put = (key, value, source) => {
+    if (key === 'minAge') held.ageRating = { ...held.ageRating, minAgeOverride: source === 'MANUAL' ? value : null };
+    else if (key === 'genres') held.genres = (value ?? []).map((name) => ({ name }));
+    else if (key === 'tags') held.tags = value ?? [];
+    else held[key] = value;
+    held.fieldSources = { ...held.fieldSources, [key]: source };
+  };
+  for (const [key, value] of Object.entries(vars.set ?? {})) put(key, value, 'MANUAL');
+  for (const named of vars.back ?? []) put(...NEXT[named]);
+  return { data: { updateItemFields: { id: vars.id, ...held } } };
 }
 
 function answer(query, vars, scenario, mode = null) {
@@ -1006,7 +1059,14 @@ function answer(query, vars, scenario, mode = null) {
         : { retried: failed, items: failed, notSent: 0, message: 'The steps are tried again.' };
     return { data };
   }
-  if (/\bupdateItem\s*\(/.test(query)) return { data: { updateItem: { id: vars.id } } };
+  if (/\bupdateItem\s*\(/.test(query)) {
+    if (vars.input?.metadataLocked === false && heldFields.has(vars.id)) heldFields.get(vars.id).metadataLocked = false;
+    return { data: { updateItem: { id: vars.id } } };
+  }
+  if (/\bupdateItemFields\s*\(/.test(query)) {
+    if (scenario === 'old') return { errors: [{ message: 'Cannot query field "updateItemFields" on type "Mutation".', locations: [{ line: 1, column: 60 }] }] };
+    return writeFields(vars, mode);
+  }
   if (/\benrichOne\s*\(/.test(query)) {
     return { data: { enrichOne: mode === 'notdone' ? { status: 'not_found', message: 'No title matches that search.' } : { status: 'done', message: null } } };
   }
@@ -1134,6 +1194,21 @@ function answer(query, vars, scenario, mode = null) {
       ],
     };
   }
+  // old: a katalog-manager without the fields' sources
+  if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\b(originalTitle|fieldSources)\b/.test(query)) {
+    return {
+      errors: [
+        { message: 'Cannot query field "originalTitle" on type "Item".', locations: [{ line: 3, column: 40 }] },
+        { message: 'Cannot query field "fieldSources" on type "Item".', locations: [{ line: 3, column: 120 }] },
+        ...(/\bepisodeCount\b/.test(query)
+          ? [
+              { message: 'Cannot query field "episodeCount" on type "Item".', locations: [{ line: 9, column: 5 }] },
+              { message: 'Cannot query field "trackCount" on type "Item".', locations: [{ line: 9, column: 18 }] },
+            ]
+          : []),
+      ],
+    };
+  }
   if (/\bitem\s*\(id:/.test(query)) {
     // a title's page: one of the made-up titles, with a little of each tab
     const r = library.find((x) => x.itemId === vars.id);
@@ -1167,6 +1242,8 @@ function answer(query, vars, scenario, mode = null) {
       // a title with files of its own counts its tracks, and no episodes
       episodeCount: null, trackCount: 4,
     };
+    // the fields and their sources, where the catalog has them
+    if (data.item && scenario !== 'old') Object.assign(data.item, fieldsOf(r));
   }
   if (/\bitem\s*\(id:/.test(query) && !data.item && SERIES.some((x) => x.id === vars.id)) {
     const x = SERIES.find((y) => y.id === vars.id);
