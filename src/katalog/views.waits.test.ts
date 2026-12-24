@@ -57,7 +57,7 @@ test('a title that waits for nothing is not read on the timer, and text that is 
   mock.timers.tick(30_000);
   await c.note({ type: 'catalog.updated', itemId: 'another' });
   assert.equal(c.requests(/query ItemWaits\b/).length, n);
-  assert.equal(head(c), null);
+  assert.ok(!head(c));
   assert.doesNotMatch(c.text(), /waits for|moonlight|gpu/);
   await c.close();
 });
@@ -66,7 +66,9 @@ test('on the steps tab the step says it, once on the page', async () => {
   const c = await open(waits.answer, `${PATH}?tab=steps`);
   await c.until(() => c.find('ul[aria-label="steps"]'), 'the steps');
   await c.until(() => c.text(c.find('ul[aria-label="steps"]')).includes(FILE), 'the wait at its step');
-  assert.equal(head(c), null);
+  // not assert.equal: writing out the difference to an element of the page
+  // takes longer than any run waits
+  assert.ok(!head(c), 'the head says nothing on the steps tab');
   assert.equal(c.text().split(FILE).length - 1, 1);
   assert.equal(c.text().split('waits for').length - 1, 1);
   await c.close();

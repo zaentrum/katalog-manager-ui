@@ -73,7 +73,7 @@ test('the question shows every removable folder of the title with its size, and 
   assert.match(c.text(c.find('table[aria-label="what stays"]')), /\/library\/movies\/g1\/g1kept by the removal/);
   assert.equal(c.requests(SEND).length, 0);
   await c.click(c.button('cancel', c.dialog()!));
-  assert.equal(c.dialog(), null);
+  assert.ok(!c.dialog());
   assert.equal(c.requests(SEND).length, 0);
   await c.close();
 });
@@ -136,7 +136,7 @@ test('a removal that kept a folder and could not read one is not reported as don
   await c.until(() => !c.dialog() && /partly removed/.test(c.text()), 'the warning');
   await c.click(c.button(/details/i));
   assert.match(c.text(), /kept\/packages\/movies\/g1\/g1statebeing writtennot read\/packages\/music/);
-  assert.equal(c.find('.nc-toast'), null);
+  assert.ok(!c.find('.nc-toast'));
   await c.close();
 });
 
@@ -150,14 +150,14 @@ test('nothing listed and folders not read is not an empty list', async () => {
   const c = await openConsole(PATH, others.onlyunread.answer);
   await c.until(() => c.find('[aria-label="not read"]'), 'not read');
   assert.doesNotMatch(c.text(), /no leftovers/);
-  assert.equal(c.find('table[aria-label="leftovers"]'), null);
+  assert.ok(!c.find('table[aria-label="leftovers"]'));
   await c.close();
 });
 
 test('an empty list has its empty state', async () => {
   const c = await openConsole(PATH, others.noleftovers.answer);
   await c.until(() => /no leftovers/.test(c.text()), 'the empty state');
-  assert.equal(c.find('[aria-label="not read"]'), null);
+  assert.ok(!c.find('[aria-label="not read"]'));
   await c.close();
 });
 
