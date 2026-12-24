@@ -14,6 +14,7 @@ export const TOASTS = {
   unlocked: 'unlocked',
   packaging: 'packaging',
   alreadyPackaging: 'already packaging',
+  noChanges: 'no changes',
   validated: 'validated',
   reencoding: 're-encoding',
   retried: 'retried',
@@ -147,6 +148,7 @@ export const REMOVAL_WORDS = {
   unfinished: 'removal unfinished',
   // refusals said by themselves: nothing was changed
   catalogBusy: 'catalog busy',
+  catalogFailed: 'catalog failed',
   episodesChanged: 'episodes changed',
   changedSince: 'what goes: changed',
 } as const;
@@ -272,14 +274,50 @@ export const REENCODE_WORDS = {
 // header badge and in the edit dialog.
 export const LOCKED = 'locked';
 
-// The edit dialog's facts: what saving does (the title is locked; enrichment
-// leaves the four fields the edit sets as they are) and how to undo it (the
-// unlock button's own label).
-export const EDIT_FACTS = [
+// The edit dialog's fact: what saving does to the fields it changes.
+export const EDIT_FACTS = [{ name: 'changed fields', value: 'by hand' }] as const;
+
+// The same of a katalog-manager without the fields' sources, where saving
+// locks the title and enrichment leaves the four fields the edit sets.
+export const LOCKING_EDIT_FACTS = [
   { name: 'after saving', value: LOCKED },
   { name: 'kept from enrichment', value: 'title, year, tagline, description' },
   { name: 'to undo', value: 'unlock' },
 ] as const;
+
+// A title's fields, by name.
+export const FIELD_WORDS = {
+  title: 'title',
+  sortTitle: 'sort title',
+  originalTitle: 'original title',
+  year: 'year',
+  tagline: 'tagline',
+  description: 'description',
+  genres: 'genres',
+  tags: 'tags',
+  minAge: 'minimum age',
+} as const;
+
+// Where a field's value comes from, by the catalog's name of the source.
+export const SOURCE_WORDS = {
+  MANUAL: 'by hand',
+  FILES: 'files',
+  ENRICHMENT: 'enrichment',
+  FILE_NAME: 'file name',
+} as const;
+
+// The fields' table and dialog: the columns, the button that gives a field
+// back, and what stands at a field.
+export const FIELD_ACTIONS = {
+  field: 'field',
+  value: 'value',
+  source: 'source',
+  giveBack: 'use the catalog’s value',
+  giveBackOf: (field: string) => `use the catalog’s value for ${field}`,
+  byCommas: 'separated by commas',
+  notANumber: 'not a whole number',
+  noAnswer: 'enrichment: no answer',
+} as const;
 
 // The identify form's fact: which of its two fields decides when both are
 // filled.
@@ -331,6 +369,8 @@ export interface Answer {
   text: string;
   // the server's words, under details where not done
   details?: string | null;
+  // not done, and the view says why itself (at a field): no banner
+  quiet?: boolean;
   // done in part: the page's warning banner with its counts; the dialog closes.
   // An empty text where done is no toast (the view said it already).
   partly?: { text: string; facts: readonly { name: string; value: string }[] };

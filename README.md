@@ -103,6 +103,18 @@ katalog-manager is used at the next one. Against one without
 `hasOriginal`, `originalBytes`, `packageBytes` and `items(hasOriginal:)` it
 also shows neither those columns nor that filter.
 
+A title's page lists title, sort title, original title, year, tagline,
+description, genres, tags and minimum age, each with its value and where that
+comes from (`fieldSources`): by hand, files, enrichment, file name, or "—".
+**edit** changes them. **save** sends the changed fields alone
+(`updateItemFields`), one emptied as `null`, and locks nothing. **use the
+catalog's value**, at a field that is by hand, gives it back (`giveBack`) and
+shows what the answer says. Genres and tags are typed separated by commas, so
+a name with a comma cannot be typed. **unlock**, on a title locked before,
+is `updateItem` with `metadataLocked: false`. Against a katalog-manager
+without the sources the page has no such list, and **edit** is the dialog of
+title, year, tagline and description, whose save locks the title.
+
 ## Scans
 
 Catalog admin's **scans** view lists every scan, 50 at a time and the newest
@@ -367,11 +379,13 @@ the server says when it did not do it, `partly` answers some done and some not
 502, so a dialog can be left meanwhile. `deleteItem` has modes of its own:
 `busy` (the catalog is busy), `changed` (an episode was added meanwhile),
 `unfinished` (the removal stopped on its way) and `kept` (done, with errors).
+`updateItemFields` has `enrichment`, `field`, `busy` and `failed`, its four
+refusals; `?mock=old` is a katalog-manager without the fields' sources.
 A title's delete reads `removalPreview`: `?mock=previewdown` answers it 502,
 `?mock=old` is a katalog-manager without it. `item/m002` has its package as its
 only copy, `item/s1` and its season `item/s1s1` have some of those, `item/s2`
 none. The mutations are `retryStep`,
-`retryFailed`, `updateItem`, `identify`, `reencodeItem`, `deleteItem`,
+`retryFailed`, `updateItem`, `updateItemFields`, `identify`, `reencodeItem`, `deleteItem`,
 `packageItem`, `validateItem`, `setTrackLanguage` and `queueRework`. The
 stand-in also answers the launchpad, for the
 top bar's search (502 with `?mock=down`). http://localhost:8794/katalog-manage/rules

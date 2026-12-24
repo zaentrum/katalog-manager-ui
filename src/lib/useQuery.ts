@@ -7,6 +7,8 @@ export interface QueryState<T> {
   loading: boolean;
   error: string | null;
   refetch: () => void;
+  /** changes what was read by what a write answered; nothing where nothing was read */
+  amend: (change: (data: T) => T) => void;
 }
 
 /** useQuery runs a GraphQL query on mount + whenever `deps` change. Each read
@@ -37,5 +39,6 @@ export function useQuery<T>(query: string, variables?: Record<string, unknown>, 
   );
 
   const refetch = useCallback(() => setNonce((n) => n + 1), []);
-  return { data, loading, error, refetch };
+  const amend = useCallback((change: (d: T) => T) => setData((d) => (d === null ? d : change(d))), []);
+  return { data, loading, error, refetch, amend };
 }

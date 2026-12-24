@@ -38,7 +38,7 @@ const item = '/katalog/item/m001';
 const settings = '/katalog-manage/settings';
 const KINDS: Kind[] = [
   { dialog: 'identify', path: item, open: (c) => press(c, 'identify'), send: 'match', said: /couldn’t match the title/ },
-  { dialog: 'edit metadata', path: item, open: (c) => press(c, 'edit'), send: 'save', said: /couldn’t save the title/ },
+  { dialog: 'edit metadata', path: item, open: (c) => press(c, 'edit'), fill: (c) => c.type(c.field('title', c.dialog()!), 'A Changed Title'), send: 'save', said: /couldn’t save the title/ },
   // its button is off until what goes is read
   { dialog: 'delete a title', path: item, open: (c) => press(c, 'delete'), fill: async (c) => void (await c.until(() => c.button(/^delete/, c.dialog()!)?.matches(':not([disabled])'), 'what goes')), send: /^delete/, said: /couldn’t delete the title/ },
   { dialog: 're-encode', path: item, open: (c) => press(c, 're-encode'), send: /^re-encode/, said: /couldn’t re-encode the title/ },

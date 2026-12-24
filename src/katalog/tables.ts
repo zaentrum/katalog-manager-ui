@@ -66,6 +66,10 @@ export const ASSETS_POPIN: Popin = { low: 374, medium: 237 };
  *  after, 271 px (without now too, 196 px). */
 export const BY_RULE_POPIN: Popin = { low: 347, medium: 272 };
 
+/** a title's fields: field, value, source. The value wraps to what is left;
+ *  the source drops under the field in a phone's box. */
+export const FIELDS_POPIN: Popin = { low: 420, medium: 420 };
+
 /** a title's tracks: track, title tag, format, forced, package, source, set,
  *  plays as need 719 px, the header of title tag on two lines (wrapHeader; on
  *  one line, 747 px); without the first five low ones, 418 px (without set

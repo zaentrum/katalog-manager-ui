@@ -189,7 +189,13 @@ test('a dialog that sends closes only where it was done: through submit, never a
     assert.doesNotMatch(s, /setErr\(e instanceof Error/, `${f}: a dialog's raw error as its text`);
   }
   // each dialog shows its own failure inside itself
-  assert.equal((item.match(/\{(identify|edit|delete|reencode)Dialog\.banner\}/g) ?? []).length, 4);
+  // the edit dialog twice: the fields' dialog is handed it, and the one of a
+  // catalog without sources draws it
+  assert.equal((item.match(/\{(identify|edit|delete|reencode)Dialog\.banner\}/g) ?? []).length, 5);
+  const fields = read('FieldsDialog.tsx');
+  assert.match(fields, /\{banner\}/);
+  assert.equal((fields.match(/await send\(/g) ?? []).length, 2);
+  assert.doesNotMatch(fields, /onClose\(\)/);
   assert.match(read('ProcessingView.tsx'), /\{all\.banner\}/);
   assert.match(read('RulesView.tsx'), /banner=\{dialog\.banner\}/);
   assert.match(read('TrackLanguages.tsx'), /banner=\{dialog\.banner\}/);

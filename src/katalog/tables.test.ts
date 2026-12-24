@@ -5,6 +5,7 @@ import {
   ASSETS_POPIN,
   BY_RULE_POPIN,
   CREDITS_POPIN,
+  FIELDS_POPIN,
   RESULTS_POPIN,
   RESULTS_WIDE_QUERY,
   SCANS_POPIN,
@@ -20,7 +21,7 @@ import {
 import { FAILED_POPIN, STEPS_POPIN } from './processing.ts';
 
 test('every table’s popin widths are widths: the low columns drop no later than the medium ones', () => {
-  const all = { SCANS_POPIN, OLDER_SCANS_POPIN, SETTINGS_POPIN, TITLES_POPIN, ASSETS_POPIN, BY_RULE_POPIN, TRACKS_POPIN, CREDITS_POPIN, RESULTS_POPIN, FAILED_POPIN, STEPS_POPIN };
+  const all = { SCANS_POPIN, OLDER_SCANS_POPIN, SETTINGS_POPIN, TITLES_POPIN, ASSETS_POPIN, BY_RULE_POPIN, TRACKS_POPIN, CREDITS_POPIN, FIELDS_POPIN, RESULTS_POPIN, FAILED_POPIN, STEPS_POPIN };
   for (const [name, p] of Object.entries(all)) {
     assert.ok(Number.isInteger(p.low) && Number.isInteger(p.medium), name);
     assert.ok(p.medium > 0 && p.low >= p.medium, name);

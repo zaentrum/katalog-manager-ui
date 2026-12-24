@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EDIT_FACTS, FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, NOT_IN_CATALOG, RUNNING_STEPS, REASONS, RETRIES_UNAVAILABLE, ROW_WORDS, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
+import { EDIT_FACTS, LOCKING_EDIT_FACTS, FAILURE_FACTS, NOT_A_CODE, PARTLY_REENCODED, PARTLY_RETRIED, NOT_IN_CATALOG, RUNNING_STEPS, REASONS, RETRIES_UNAVAILABLE, ROW_WORDS, STALE_LIST, TOASTS, couldnt, enrichAnswer, packageAnswer, retryAnswer, validateAnswer } from './words.ts';
 
-test('the edit dialog names the four fields saving keeps from enrichment, not enrichment as off', () => {
-  assert.deepEqual(EDIT_FACTS.map((f) => [f.name, f.value]), [
+test('the edit dialog says no more that saving locks the title: what changed is by hand', () => {
+  assert.deepEqual(EDIT_FACTS.map((f) => [f.name, f.value]), [['changed fields', 'by hand']]);
+});
+
+test('of a catalog without sources it names the four fields saving keeps from enrichment, not enrichment as off', () => {
+  assert.deepEqual(LOCKING_EDIT_FACTS.map((f) => [f.name, f.value]), [
     ['after saving', 'locked'],
     ['kept from enrichment', 'title, year, tagline, description'],
     ['to undo', 'unlock'],

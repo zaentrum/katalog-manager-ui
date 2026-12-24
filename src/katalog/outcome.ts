@@ -62,7 +62,7 @@ export async function attempt(sink: Sink, asked: string, run: () => Promise<Answ
         if (sink.partly) sink.partly(a.partly.text, a.partly.facts);
         else sink.show(false, a.partly.text);
       } else if (a.text) sink.show(true, a.text);
-    } else sink.show(false, asked, a.details ?? null);
+    } else if (!a.quiet) sink.show(false, asked, a.details ?? null);
     return a.done;
   } catch (e) {
     sink.fail(e, asked);
@@ -563,6 +563,7 @@ function refusedAs(code: string | null, said: string, also: readonly Fact[]): Pr
   // the dialog's own, with nothing of a server's to show
   if (code === CHANGED_SINCE) return { text: REMOVAL_WORDS.changedSince, details: null, facts: also.length ? also : undefined };
   if (code === 'CATALOG_BUSY') return { text: REMOVAL_WORDS.catalogBusy, details: null, facts: [words, ...also] };
+  if (code === 'CATALOG_FAILED') return { text: REMOVAL_WORDS.catalogFailed, details: null, facts: [words, ...also] };
   if (code === 'EPISODES_CHANGED') return { text: REMOVAL_WORDS.episodesChanged, details: null, facts: [words, ...also] };
   if (code !== 'REMOVAL_UNFINISHED') return null;
   const removed = removedOf(said);

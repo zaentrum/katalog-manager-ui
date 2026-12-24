@@ -20,7 +20,7 @@ import {
   KeepCase,
 } from '@nalet/design-system';
 import type { DataTableColumn, Fact, TableColumn } from '@nalet/design-system';
-import { ASSETS_POPIN } from './tables';
+import { ASSETS_POPIN, FIELDS_POPIN } from './tables';
 import { ArrowLeft, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { backToList, tabOf, tabParamsOf } from '../lib/apps';
@@ -43,8 +43,10 @@ import { afterDelete, titleDeleted } from './outcome';
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
 import { CouldntLoad, Loading, Nothing } from './States';
-import { EDIT_FACTS, EMPTY, IDENTIFY_FACT, LOCKED, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { EMPTY, FIELD_ACTIONS, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
+import { FieldsDialog } from './FieldsDialog';
+import { FIELDS, FIELDS_SELECTION, fieldName, sourceWord, valueOf, withoutFields, type Sources } from './fields';
 import { TabLabel } from './TabLabel';
 import { countUnread, withoutCounts } from './tabs';
 
@@ -123,27 +125,35 @@ interface Item {
   // katalog-manager that counts them; null where the type has none
   episodeCount?: number | null;
   trackCount?: number | null;
+  // the fields' sources, from a katalog-manager that has them
+  sortTitle?: string | null;
+  originalTitle?: string | null;
+  ageRating?: { minAge: number | null; minAgeOverride: number | null } | null;
+  fieldSources?: Sources | null;
 }
 
 const ITEM_Q = `query Item($id: ID!) {
   item(id: $id) {
     id type title year tagline rating description posterUrl runtimeMin isPackaged metadataLocked
+    ${FIELDS_SELECTION}
     overallStatus { overallStatus doneCount totalSteps }
     processingSteps { step status attempts error finishedAt }
     assets { path kind codec resolution sizeMB audioCodec audioChannels }
     segments { kind startMs endMs source confidence }
     chapters { ordinal title startMs endMs }
     trailerLinks { site title url downloadedAt }
-    genres { name }
     people { id role job character order episodeCount person { id name } }
-    tags
     externalIds { source externalId }
     diagnostics { sourcePath sourceSize notes }
     episodeCount trackCount
   }
 }`;
-// as a katalog-manager older than the counts takes it
-const ITEM_Q_UNCOUNTED = ITEM_Q.replace('episodeCount trackCount', '');
+// the query as a katalog-manager takes it that is older than the counts, or
+// than the fields' sources
+function itemQuery(counted: boolean, sourced: boolean): string {
+  const q = counted ? ITEM_Q : ITEM_Q.replace('episodeCount trackCount', '');
+  return sourced ? q : q.replace(FIELDS_SELECTION, 'title year tagline description genres { name } tags');
+}
 
 const REENCODE = `mutation($id:ID!){ reencodeItem(id:$id){ itemId titles reencoded busy notSent message } }`;
 
@@ -174,14 +184,20 @@ function ItemPage({ id }: { id: string }) {
   // A katalog-manager older than the counts refuses a title that asks for
   // them: from then on it is read without them, and its two tabs have none.
   const [uncounted, setUncounted] = useState(false);
+  // as is one older than the fields' sources: the page then shows no sources
+  // and edits as it did before them
+  const [unsourced, setUnsourced] = useState(false);
   // A count that can't be read leaves its tab without one, not the page
   // without the title.
-  const { data, loading, error, refetch } = useQuery<{ item: Item | null }>(uncounted ? ITEM_Q_UNCOUNTED : ITEM_Q, { id }, [id], countUnread);
+  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced), { id }, [id], countUnread);
   // the refusal is no error to show
-  const refused = withoutCounts(error);
+  const uncountable = withoutCounts(error);
+  const unsourceable = withoutFields(error);
+  const refused = uncountable || unsourceable;
   useEffect(() => {
-    if (refused) setUncounted(true);
-  }, [refused]);
+    if (uncountable) setUncounted(true);
+    if (unsourceable) setUnsourced(true);
+  }, [uncountable, unsourceable]);
   const [busy, setBusy] = useState<string | null>(null);
   // the page's own outcome; each dialog has its own, so a failure shows inside it
   const outcome = useOutcome();
@@ -249,6 +265,8 @@ function ItemPage({ id }: { id: string }) {
   const [editing, setEditing] = useState<'save' | 'unlock' | null>(null);
 
   const item = data?.item;
+  // whether the catalog says where the title's fields come from
+  const sourced = !!item?.fieldSources;
   useThingTitle(item?.title);
   // The poster takes the bearer token like any API call (see useArtwork).
   const poster = useArtwork(item?.posterUrl ?? null);
@@ -286,8 +304,9 @@ function ItemPage({ id }: { id: string }) {
     if (ok) refetch();
   }
 
-  // Manual metadata edit. Saving locks the item so the enricher never overwrites
-  // the operator's own title/year/tagline/description; unlock lets it refresh again.
+  // The edit of a katalog-manager without the fields' sources. Saving locks the
+  // item so the enricher never overwrites the operator's own
+  // title/year/tagline/description; unlock lets it refresh again.
   async function submitEdit() {
     // the dialog closes only where it saved; else it stays as typed, with the failure in it
     const ok = await editDialog.send(couldnt('save', THE_TITLE), async () => {
@@ -533,7 +552,18 @@ function ItemPage({ id }: { id: string }) {
             >
               edit
             </Button>
-            {editOpen && (
+            {editOpen && sourced && (
+              <FieldsDialog
+                item={item}
+                busy={editDialog.busy}
+                banner={editDialog.banner}
+                send={editDialog.send}
+                onAnswer={(answered) => amend((d) => (d.item ? { item: { ...d.item, ...answered } } : d))}
+                onClose={() => setEditOpen(false)}
+                unlock={{ sending: editing === 'unlock', run: () => void unlockMetadata() }}
+              />
+            )}
+            {editOpen && !sourced && (
               <Modal
                 open
                 onClose={() => setEditOpen(false)}
@@ -563,7 +593,7 @@ function ItemPage({ id }: { id: string }) {
               >
                 <div className="kat__form">
                   {editDialog.banner}
-                  <Facts items={EDIT_FACTS} aria-label="saving" />
+                  <Facts items={LOCKING_EDIT_FACTS} aria-label="saving" />
                   <Field label="title">
                     <Input value={edTitle} disabled={editDialog.busy} onChange={(e) => setEdTitle(e.target.value)} onKeyDown={enterSends(editDialog.busy, submitEdit)} />
                   </Field>
@@ -787,11 +817,16 @@ function ItemPage({ id }: { id: string }) {
 function overviewFacts(item: Item): Fact[] {
   const steps = item.overallStatus?.overallStatus ? item.overallStatus : null;
   return [
-    { name: 'description', value: item.description || null },
+    // a title with sources has these in the table of its fields
+    ...(item.fieldSources ? [] : [{ name: 'description', value: item.description || null }]),
     { name: 'runtime', value: item.runtimeMin != null ? `${fmtCount(item.runtimeMin)} min` : null },
     ...(steps ? [{ name: 'steps done', value: `${fmtCount(steps.doneCount ?? 0)} of ${fmtCount(steps.totalSteps ?? 0)}` }] : []),
-    { name: 'genres', value: item.genres.length ? item.genres.map((g) => g.name).join(', ') : null },
-    { name: 'tags', value: item.tags.length ? item.tags.join(', ') : null },
+    ...(item.fieldSources
+      ? []
+      : [
+          { name: 'genres', value: item.genres.length ? item.genres.map((g) => g.name).join(', ') : null },
+          { name: 'tags', value: item.tags.length ? item.tags.join(', ') : null },
+        ]),
     {
       name: 'external ids',
       value: item.externalIds.length ? <span className="kat__mono">{item.externalIds.map((x) => `${x.source}:${x.externalId}`).join('  ')}</span> : null,
@@ -801,8 +836,22 @@ function overviewFacts(item: Item): Fact[] {
 
 function Overview({ item }: { item: Item }) {
   return (
-    <Facts items={overviewFacts(item)} aria-label="overview" />
+    <div className="kat__view">
+      {item.fieldSources && <FieldsTable item={item} />}
+      <Facts items={overviewFacts(item)} aria-label="overview" />
+    </div>
   );
+}
+
+// Each field of the title with its value and where that comes from; a dash
+// where there is none.
+function FieldsTable({ item }: { item: Item }) {
+  const cols: DataTableColumn<(typeof FIELDS)[number]>[] = [
+    { id: 'field', header: FIELD_ACTIONS.field, importance: 'high', cell: (f) => fieldName(f.key) },
+    { id: 'value', header: FIELD_ACTIONS.value, importance: 'high', cell: (f) => <span className="kat__break kat__lines">{valueOf(item, f.key) || '—'}</span> },
+    { id: 'source', header: FIELD_ACTIONS.source, importance: 'medium', cell: (f) => sourceWord(item.fieldSources?.[f.key]) ?? '—' },
+  ];
+  return <DataTable columns={cols} rows={[...FIELDS]} rowKey={(f) => f.key} aria-label="fields" popinBelow={FIELDS_POPIN} dense />;
 }
 
 function AssetsTab({ assets }: { assets: Asset[] }) {
