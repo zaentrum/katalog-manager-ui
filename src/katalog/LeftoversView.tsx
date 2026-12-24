@@ -105,7 +105,9 @@ export function LeftoversView() {
     { id: 'kind', header: W.kind, importance: 'low', cell: (r) => leftoverKind(r.kind) },
     { id: 'folder', header: W.folder, importance: 'medium', cell: (r) => <span className="kat__mono kat__break">{r.path}</span> },
     { id: 'size', header: W.size, importance: 'low', align: 'right', cell: (r) => <span className="kat__num">{fmtBytes(r.sizeBytes)}</span> },
-    { id: 'state', header: W.state, importance: 'high', cell: (r) => <Status {...leftoverState(r.state)} /> },
+    // moves under the title with the medium columns: beside it, the table is
+    // wider than a phone
+    { id: 'state', header: W.state, importance: 'medium', cell: (r) => <Status {...leftoverState(r.state)} /> },
     {
       id: 'action',
       header: '',
