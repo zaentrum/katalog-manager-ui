@@ -32,6 +32,7 @@ own, `skipLink={false}`):
 | catalog admin | activity | `activity` |
 | catalog admin | processing | `processing` |
 | catalog admin | rules | `rules` |
+| catalog admin | leftovers | `leftovers` |
 | catalog admin | libraries | `libraries` |
 | catalog admin | settings | `settings` |
 
@@ -309,6 +310,30 @@ finding and of each rule), its `compliance.csv`, `queueRework` and
 against an older one the view says that the catalog service on the server
 has no rules check, and the rest of the console works.
 
+## Titles that wait
+
+A title's head says what it waits for where a pending or running step says so
+in its `details`: **waits for** storage or permission, with the **subtitle
+file** or the **record** that can't be read. On the **steps** tab the step
+says it instead. The console reads two forms, katalog-manager's
+`waits_for=<reason> subtitle_file=<name>` (or `record=<name>`) and the
+transcoder's `waiting=storage why=…`; any other text shows nothing. While a
+title waits it is read again every 10 seconds, and on the catalog's events.
+
+## Leftovers
+
+Catalog admin's **leftovers** view lists the folders of titles the catalog no
+longer has (`leftovers`), 50 at a time: title, removed on, kind, folder, size
+and state, with what katalog-manager says of a folder under **details**, and
+the folders it could not read as **not read**. A removable folder has
+**remove** in its row's menu. It asks first, showing every removable folder of
+the title with its size, those that stay and those not read, and reads them
+again before it sends: where they changed, nothing is sent. A removal that
+kept a folder, removed fewer than shown or could not read one is said as
+partly done. The list is not read again on the catalog's events, as each read
+walks the disks. Against a katalog-manager without `leftovers` the view says
+it couldn't load them.
+
 ## Track languages
 
 The page of a movie or an episode has **Tracks**: the audio and subtitle
@@ -402,6 +427,11 @@ without libraries, and `?mock=old` a katalog-manager without `titles`,
 libraries or what each item has on disk. http://localhost:8794/katalog-manage/scans
 is the scans view; a scan started there ends a while later, `?mock=empty` has
 none and `?mock=old` is a katalog-manager without `scans`.
+http://localhost:8794/katalog-manage/leftovers is the leftovers view:
+`?mock=noleftovers`, `unread`, `onlyunread`, `manyleftovers` and `old` are its
+states, and `mock-fail=removeLeftovers=stands` (or `busy`, `partly`) its
+removal's. A title's page waits with `?mock=waits` (`waitsrecord`,
+`waitstranscode`, `waitsodd`).
 
 ## Container
 

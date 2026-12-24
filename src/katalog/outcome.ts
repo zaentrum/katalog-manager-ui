@@ -580,13 +580,13 @@ export function failedAs(asked: string | null, e: unknown, also: readonly Fact[]
   return { text: said.startsWith(NO_ANSWER) ? said.slice(NO_ANSWER.length) : said, details: null };
 }
 
-/** True when katalog-manager does not know the report: an older one answers
- *  that the query (or its types) is no field (graph-gophers' validation
- *  errors). */
+/** True when katalog-manager does not know the report, or the leftovers: an
+ *  older one answers that the query (or its types) is no field
+ *  (graph-gophers' validation errors). */
 export function notCheckedHere(error: string | null | undefined): boolean {
   if (!error) return false;
   return (
-    /Cannot query field "(libraryCompliance|pipelineRules|queueRework|queueReworkMatching|refreshCompliance)" on type "(Query|Mutation)"/.test(error) ||
+    /Cannot query field "(libraryCompliance|pipelineRules|queueRework|queueReworkMatching|refreshCompliance|leftovers|removeLeftovers)" on type "(Query|Mutation)"/.test(error) ||
     /Unknown type "Compliance(Kind|Rule)"/.test(error)
   );
 }

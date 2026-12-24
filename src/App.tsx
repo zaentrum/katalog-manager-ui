@@ -17,6 +17,7 @@ import { ActivityView } from './katalog/ActivityView';
 import { ProcessingView } from './katalog/ProcessingView';
 import { RulesView } from './katalog/RulesView';
 import { SettingsView } from './katalog/SettingsView';
+import { LeftoversView } from './katalog/LeftoversView';
 import { BASE, BASE_NOSLASH } from './lib/basepath';
 import { Splash } from './Splash';
 import './shell.css';
@@ -141,6 +142,7 @@ function Console() {
             <Route path="activity" element={<ActivityView />} />
             <Route path="processing" element={<ProcessingView />} />
             <Route path="rules" element={<RulesView />} />
+            <Route path="leftovers" element={<LeftoversView />} />
             <Route
               path="libraries"
               element={

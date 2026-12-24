@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppLayout, EmptyState, Heading, Icon, Spinner, Text } from '@nalet/design-system';
 import type { SideNavGroup } from '@nalet/design-system';
-import { Activity, Film, FolderSearch, Folders, Layers, ListChecks, Settings, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Film, FolderSearch, FolderX, Folders, Layers, ListChecks, Settings, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { APPS, attentionCount, attentionNav, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type View } from '../lib/apps';
 import { BASE_NOSLASH, stripBase } from '../lib/basepath';
@@ -20,6 +20,7 @@ const ICONS: Record<View['icon'], LucideIcon> = {
   activity: Activity,
   workflow: Workflow,
   'list-checks': ListChecks,
+  'folder-x': FolderX,
   folders: Folders,
   settings: Settings,
 };

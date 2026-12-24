@@ -21,6 +21,11 @@ export interface Popin {
  *  state alone. */
 export const SCANS_POPIN: Popin = { low: 720, medium: 480 };
 
+/** leftovers: title, removed on, kind, folder, size, state and the row's
+ *  menu. A folder's path wraps where it must, so the edges are where its
+ *  column gets too narrow to read, not where the table overflows. */
+export const LEFTOVERS_POPIN: Popin = { low: 720, medium: 480 };
+
 /** scans of an older katalog-manager: when, state, files, inserted, updated.
  *  Measured with the widest rows of the view as it was, which had these and a
  *  column more. */

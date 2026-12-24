@@ -15,6 +15,7 @@ export function usePagedList<R, V>({
   reader,
   wait,
   links,
+  live = true,
 }: {
   idOf: (row: R) => string;
   /** the server won't take the cursor, so the list is read from the top */
@@ -30,6 +31,8 @@ export function usePagedList<R, V>({
   wait?: (before: V) => number;
   /** what the focus goes to in the table, one a row */
   links: string;
+  /** false: a catalog event reads nothing, where a read is costly */
+  live?: boolean;
 }) {
   const key = JSON.stringify(vars);
   // the latest reread: the list keeps the functions it was made with
@@ -77,7 +80,9 @@ export function usePagedList<R, V>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [list],
   );
-  useCatalogStream(refresh);
+  useCatalogStream(() => {
+    if (live) refresh();
+  });
   useBackToFront(again);
 
   // A button that reads loses the focus: "show more" is disabled while its

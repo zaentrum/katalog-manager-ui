@@ -28,7 +28,7 @@ export function appKeyOf(base: string): AppKey {
   return base.toLowerCase().includes('manage') ? 'admin' : 'catalog';
 }
 
-export type ViewKey = 'titles' | 'collections' | 'attention' | 'scans' | 'activity' | 'processing' | 'rules' | 'libraries' | 'settings';
+export type ViewKey = 'titles' | 'collections' | 'attention' | 'scans' | 'activity' | 'processing' | 'rules' | 'leftovers' | 'libraries' | 'settings';
 
 export interface View {
   key: ViewKey;
@@ -37,7 +37,7 @@ export interface View {
   // window's title
   name: string;
   // icon: the name of its line icon in the design system's set
-  icon: 'film' | 'layers' | 'triangle-alert' | 'folder-search' | 'activity' | 'workflow' | 'list-checks' | 'folders' | 'settings';
+  icon: 'film' | 'layers' | 'triangle-alert' | 'folder-search' | 'activity' | 'workflow' | 'list-checks' | 'folder-x' | 'folders' | 'settings';
   // path: its address under the app's, '' for the app's own
   path: string;
   group: 'work' | 'setup';
@@ -52,6 +52,7 @@ export const VIEWS: readonly View[] = [
   { key: 'activity', app: 'admin', name: 'activity', icon: 'activity', path: 'activity', group: 'work' },
   { key: 'processing', app: 'admin', name: 'processing', icon: 'workflow', path: 'processing', group: 'work' },
   { key: 'rules', app: 'admin', name: 'rules', icon: 'list-checks', path: 'rules', group: 'work' },
+  { key: 'leftovers', app: 'admin', name: 'leftovers', icon: 'folder-x', path: 'leftovers', group: 'work' },
   { key: 'libraries', app: 'admin', name: 'libraries', icon: 'folders', path: 'libraries', group: 'setup' },
   { key: 'settings', app: 'admin', name: 'settings', icon: 'settings', path: 'settings', group: 'setup' },
 ];
