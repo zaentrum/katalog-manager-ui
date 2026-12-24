@@ -22,7 +22,8 @@ const PATH = '/katalog-manage/leftovers';
 const LIST = /query Leftovers\b/;
 const SEND = /mutation RemoveLeftovers\b/;
 const rows = (c: Console) => c.all('table[aria-label="leftovers"] tbody tr[data-nc-item]');
-const cells = (c: Console, row: number) => Array.from(rows(c)[row].children).map((td) => c.text(td as Element));
+// without the leading column, the design system's toggle of a row's details
+const cells = (c: Console, row: number) => Array.from(rows(c)[row].children).slice(1).map((td) => c.text(td as Element));
 const going = (c: Console) => c.all('table[aria-label="what goes"] tbody tr').map((tr) => Array.from(tr.children).map((td) => c.text(td as Element)));
 const menu = (c: Console, path: string) => c.button(`actions for ${path}`);
 const remove = (c: Console) => c.button('remove', c.dialog()!) as HTMLButtonElement;
@@ -47,10 +48,12 @@ const failing = (mode: string) => async (a: Asked) => {
 
 test('the list has title, removed on, kind, folder, size and state, every folder the API gives', async () => {
   const c = await open();
-  assert.deepEqual(c.all('table[aria-label="leftovers"] thead th').map((th) => c.text(th)).filter(Boolean), ['title', 'removed on', 'kind', 'folder', 'size', 'state']);
+  assert.deepEqual(c.all('table[aria-label="leftovers"] thead th').map((th) => c.text(th)).filter(Boolean), ['details', 'title', 'removed on', 'kind', 'folder', 'size', 'state']);
   const api = (await server.answer({ query: 'leftovers(first: 200)', variables: { first: 200 } })).data as { leftovers: { rows: { path: string }[] } };
   assert.deepEqual(rows(c).map((_, i) => cells(c, i)[3]), api.leftovers.rows.map((r) => r.path));
-  assert.deepEqual(rows(c).map((_, i) => cells(c, i)[5]), ['removable', 'removable', 'kept by the removal', 'can be taken in again', 'unreadable', 'being written', 'in use', 'original', 'link', 'unknown']);
+  assert.deepEqual(rows(c).map((_, i) => cells(c, i)[5]), 
+    // a warning's tone is read out before its word: the design system's Status
+    ['removable', 'removable', 'kept by the removal', 'can be taken in again', 'warning: unreadable', 'being written', 'in use', 'warning: original', 'warning: link', 'unknown']);
   assert.ok(rows(c)[0].querySelector('time'), 'removed on is the date cell');
   assert.deepEqual([cells(c, 0)[0], cells(c, 0)[2], cells(c, 4)[4], cells(c, 9)[0]], ['The Glass Orchard', 'handoff', '—', '—']);
   await c.close();

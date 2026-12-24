@@ -3,17 +3,29 @@ import { ActionMenu, DataTable, DateCell, EmptyState, Facts, Heading, KeepCase, 
 import type { DataTableColumn } from '@nalet/design-system';
 import { Trash2 } from 'lucide-react';
 import { useGql } from '../lib/gql';
+import { codeOf } from '../lib/errors';
 import { fmtBytes } from './compliance';
-import { LeftoversDialog } from './LeftoversDialog';
+import { LeftoversDialog, readTitle, type Question } from './LeftoversDialog';
 import { listNumbers } from './lists';
 import { ListFooter } from './ListParts';
 import type { ReadPage } from './paged';
 import { CouldntLoad, Loading, ReadFailed } from './States';
 import { LEFTOVERS_POPIN } from './tables';
-import { useOutcome } from './useOutcome';
+import { useDialog, useOutcome } from './useOutcome';
 import { usePagedList } from './usePagedList';
-import { LEFTOVERS_Q, REMOVABLE, leftoverKind, leftoverState, type Leftover, type LeftoverPage } from './leftovers';
-import { LEFTOVER_WORDS as W, actionsFor } from './words';
+import {
+  LEFTOVERS_Q,
+  REMOVABLE,
+  REMOVE_LEFTOVERS,
+  goingChanged,
+  leftoverKind,
+  leftoverState,
+  partlyRemoved,
+  type Leftover,
+  type LeftoverPage,
+  type LeftoverRemoval,
+} from './leftovers';
+import { LEFTOVER_WORDS as W, actionsFor, couldnt } from './words';
 
 const NO_QUESTION = {};
 
@@ -48,6 +60,40 @@ export function LeftoversView() {
     live: false,
   });
   const reread = useCallback(() => list.refresh(), [list]);
+  // the question's send is the view's, so a question left meanwhile still reports
+  const removeDialog = useDialog(!!asked, outcome.sink, `removeLeftovers/${asked?.titleId ?? ''}`, () => {
+    setAsked(null);
+    reread();
+  });
+
+  // remove what the question showed, where it is still what goes
+  function remove(id: string, shown: Leftover[], question: Question) {
+    void removeDialog.send(
+      couldnt('remove', 'the leftovers'),
+      async () => {
+        const now = await readTitle(gql, id);
+        if (goingChanged(shown, now.rows)) {
+          question.changed(now);
+          reread();
+          return { done: false, text: '', quiet: true };
+        }
+        let res: { removeLeftovers: LeftoverRemoval };
+        try {
+          res = await gql<{ removeLeftovers: LeftoverRemoval }>(REMOVE_LEFTOVERS, { id });
+        } catch (e) {
+          // the server's own refusal: its words, and what is there now
+          reread();
+          question.again();
+          if (!codeOf(e) || codeOf(e) === 'CATALOG_BUSY') throw e;
+          return { done: false, text: '', details: e instanceof Error ? e.message : String(e) };
+        }
+        reread();
+        const partly = partlyRemoved(now.rows, res.removeLeftovers);
+        return partly ? { done: true, text: '', partly } : { done: true, text: W.removed };
+      },
+      () => setAsked(null),
+    );
+  }
 
   const rows = paged.rows;
   const failed = paged.error;
@@ -77,6 +123,7 @@ export function LeftoversView() {
                 icon: <Trash2 size={13} />,
                 onSelect: () => {
                   outcome.clear();
+                  removeDialog.clear();
                   setAsked(r);
                 },
               },
@@ -119,7 +166,14 @@ export function LeftoversView() {
       )}
       {unreadFacts}
       <ListFooter footer={footer} what="the leftovers" loading={paged.moreAsked} error={paged.moreError} moreRef={more} retryRef={retryMore} onMore={showMore} />
-      {asked && <LeftoversDialog row={asked} page={outcome.sink} onClose={() => setAsked(null)} onChanged={reread} />}
+      {asked && (
+        <LeftoversDialog
+          row={asked}
+          dialog={removeDialog}
+          onRemove={(shown, question) => remove(asked.titleId, shown, question)}
+          onClose={() => setAsked(null)}
+        />
+      )}
     </div>
   );
 }

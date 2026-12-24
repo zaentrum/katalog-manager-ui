@@ -3,33 +3,28 @@ import { Banner, Button, DateCell, Facts, KeepCase, Modal, Spinner, Table, Text 
 import type { TableColumn } from '@nalet/design-system';
 import { Trash2 } from 'lucide-react';
 import { useGql } from '../lib/gql';
-import { codeOf } from '../lib/errors';
 import { fmtBytes } from './compliance';
 import { limited } from './outcome';
-import { useDialog } from './useOutcome';
-import type { Sink } from './outcome';
+import type { useDialog } from './useOutcome';
 import { CouldntLoad } from './States';
-import { LEFTOVER_WORDS as W, couldnt } from './words';
-import {
-  LEFTOVERS_OF_Q,
-  REMOVABLE,
-  REMOVE_LEFTOVERS,
-  goingChanged,
-  goingOf,
-  leftoverState,
-  partlyRemoved,
-  type Leftover,
-  type LeftoverPage,
-  type LeftoverRemoval,
-} from './leftovers';
+import { LEFTOVER_WORDS as W } from './words';
+import { LEFTOVERS_OF_Q, REMOVABLE, goingOf, leftoverState, type Leftover, type LeftoverPage } from './leftovers';
 
-interface Shown {
+export interface Shown {
   rows: Leftover[];
   unread: string[];
 }
 
+// what a send tells the question it was asked from
+export interface Question {
+  // what goes is no longer what was shown: these are the folders now
+  changed: (now: Shown) => void;
+  // the server refused: what is there now is read again
+  again: () => void;
+}
+
 // every folder of one title, however many pages they are
-async function readTitle(gql: ReturnType<typeof useGql>, id: string): Promise<Shown> {
+export async function readTitle(gql: ReturnType<typeof useGql>, id: string): Promise<Shown> {
   const rows: Leftover[] = [];
   for (;;) {
     const d = await gql<{ leftovers: LeftoverPage }>(LEFTOVERS_OF_Q, { id, offset: rows.length });
@@ -43,13 +38,22 @@ async function readTitle(gql: ReturnType<typeof useGql>, id: string): Promise<Sh
 // removal takes every removable folder of the title, so the title's are read
 // here, whatever page the list is on; and they are read again before the send,
 // which happens only where what goes is still what is shown.
-export function LeftoversDialog({ row, page, onClose, onChanged }: { row: Leftover; page: Sink; onClose: () => void; onChanged: () => void }) {
+export function LeftoversDialog({
+  row,
+  dialog,
+  onRemove,
+  onClose,
+}: {
+  row: Leftover;
+  dialog: ReturnType<typeof useDialog>;
+  onRemove: (shown: Leftover[], question: Question) => void;
+  onClose: () => void;
+}) {
   const gql = useGql();
   const [shown, setShown] = useState<Shown | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
   const [round, setRound] = useState(0);
-  const dialog = useDialog(true, page, `removeLeftovers/${row.titleId}`, onChanged);
 
   useEffect(() => {
     let live = true;
@@ -69,35 +73,16 @@ export function LeftoversDialog({ row, page, onClose, onChanged }: { row: Leftov
   const going = goingOf(shown?.rows ?? []);
   const staying = (shown?.rows ?? []).filter((r) => r.state !== REMOVABLE);
 
-  async function remove() {
+  function remove() {
     if (!shown) return;
     setChanged(false);
-    await dialog.send(
-      couldnt('remove', 'the leftovers'),
-      async () => {
-        const now = await readTitle(gql, row.titleId);
-        if (goingChanged(shown.rows, now.rows)) {
-          setShown(now);
-          setChanged(true);
-          onChanged();
-          return { done: false, text: '', quiet: true };
-        }
-        let res: { removeLeftovers: LeftoverRemoval };
-        try {
-          res = await gql<{ removeLeftovers: LeftoverRemoval }>(REMOVE_LEFTOVERS, { id: row.titleId });
-        } catch (e) {
-          // the server's own refusal: its words, and what is there now
-          onChanged();
-          retry();
-          if (!codeOf(e) || codeOf(e) === 'CATALOG_BUSY') throw e;
-          return { done: false, text: '', details: e instanceof Error ? e.message : String(e) };
-        }
-        onChanged();
-        const partly = partlyRemoved(now.rows, res.removeLeftovers);
-        return partly ? { done: true, text: '', partly } : { done: true, text: W.removed };
+    onRemove(shown.rows, {
+      changed: (now) => {
+        setShown(now);
+        setChanged(true);
       },
-      onClose,
-    );
+      again: retry,
+    });
   }
 
   const goingCols: TableColumn<Leftover>[] = [
@@ -120,7 +105,7 @@ export function LeftoversDialog({ row, page, onClose, onChanged }: { row: Leftov
           <Button variant="ghost" size="sm" onClick={onClose}>
             {W.cancel}
           </Button>
-          <Button size="sm" variant="danger" className="kat__btn-destroy" loading={dialog.busy} disabled={going.length === 0 || !!error} onClick={() => void remove()}>
+          <Button size="sm" variant="danger" className="kat__btn-destroy" loading={dialog.busy} disabled={going.length === 0 || !!error} onClick={remove}>
             <Trash2 size={13} /> {W.remove}
           </Button>
         </>
