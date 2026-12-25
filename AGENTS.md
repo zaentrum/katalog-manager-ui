@@ -32,12 +32,17 @@ The design system comes from the tarball in `vendor/`. Build-time variables:
 ```sh
 npm ci
 npm test        # node --test 'src/**/*.test.ts'
+npx playwright install chromium && npm run test:browser     # browser/*.spec.ts, the built console
 ```
 
-`.github/workflows/build.yml` runs `npm ci`, `npm run build`, `npm test` and a build of the
-image on every pull request and on main. `.github/workflows/image.yml` runs the tests again on
+`.github/workflows/build.yml` runs `npm ci`, `npm run build`, `npm test`, `npm run test:browser`
+and a build of the image on every pull request and on main. `.github/workflows/image.yml` runs the tests again on
 main and on a release tag, before it builds and publishes the image. The tests need nothing
 else and skip nothing.
+
+The two typefaces are the console's own: `src/fonts.css` declares them from the pinned
+`@fontsource-variable` packages, their licences are in `public/licenses/`, and
+`browser/fonts.spec.ts` fails where the page asks another host for anything (T.C5).
 
 ## Run it
 
