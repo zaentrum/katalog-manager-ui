@@ -25,6 +25,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npm test
+      # The browser tests run headless: the headless shell is all they use.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser
       - name: container build (sanity)
         run: docker build -t katalog-manager-ui:ci .
       - name: container check (headers, base path)
