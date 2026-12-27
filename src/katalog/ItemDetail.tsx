@@ -26,7 +26,7 @@ import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearch
 import { backToList, handOverOf, tabOf, tabParamsOf, viewOfTitle, type ListHandOver } from '../lib/apps';
 import { debounced, useCatalogStream } from '../lib/stream';
 import { usePageView, useThingTitle } from './KatalogLayout';
-import { useArtwork } from '../lib/artwork';
+import { hasCome, useArtwork } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { statusState } from './status';
@@ -323,7 +323,11 @@ function ItemPage({ id }: { id: string }) {
   // The poster takes the bearer token like any API call (see useArtwork); an
   // episode shows the picture of its row on the series' page, its frame or
   // still.
-  const poster = useArtwork((isEpisode ? item?.backdropUrl : item?.posterUrl) ?? null);
+  const pictureUrl = (isEpisode ? item?.backdropUrl : item?.posterUrl) ?? null;
+  const poster = useArtwork(pictureUrl);
+  // A picture that came before holds its room while it loads again, so a page
+  // come back to is as high as it was when it is scrolled there.
+  const framed = isEpisode || !!poster || hasCome(pictureUrl);
 
   // a series' and an episode's page read again as the catalog changes
   const again = useMemo(() => debounced(refetch, 1200), [refetch]);
@@ -633,7 +637,7 @@ function ItemPage({ id }: { id: string }) {
       )}
 
       <div className={isEpisode ? 'kat__obj-head kat__obj-head--episode' : 'kat__obj-head'}>
-        {(poster || isEpisode) && (
+        {framed && (
           <div className={isEpisode ? 'kat__obj-still' : 'kat__obj-poster'}>
             {poster && <img src={poster} alt="" onError={(e) => ((e.target as HTMLImageElement).style.visibility = 'hidden')} />}
           </div>

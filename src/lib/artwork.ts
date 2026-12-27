@@ -24,6 +24,15 @@ export function useSeen(ref: RefObject<Element | null>, margin = '200px'): boole
   return seen;
 }
 
+// the images that have come since the console opened: the server gives every
+// title an address for its poster, whether it has one or not, so only an image
+// that came says there is one
+const came = new Set<string>();
+
+/** Whether this image has come before, so that a page come back to can hold
+ *  its room while it loads again and stands where it stood. */
+export const hasCome = (url: string | null): boolean => url !== null && came.has(url);
+
 /**
  * useArtwork loads an image katalog-manager serves behind its auth
  * (/api/manage/artwork/…) and returns an object URL for an <img>: null while it
@@ -50,9 +59,13 @@ export function useArtwork(url: string | null): string | null {
       signal: abort.signal,
     })
       .then(async (res) => {
-        if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return;
+        if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) {
+          came.delete(url);
+          return;
+        }
         const blob = await res.blob();
         if (abort.signal.aborted) return;
+        came.add(url);
         objectUrl = URL.createObjectURL(blob);
         setSrc(objectUrl);
       })

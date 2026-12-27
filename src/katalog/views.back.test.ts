@@ -130,6 +130,38 @@ test('K.C35: back from an episode the series’ page is as it was left, by the b
   await c.close();
 });
 
+test('K.C35: a page come back to holds the poster’s room while the poster loads again', async () => {
+  // the artwork: a series' poster that is there, one that is not, or one that is late
+  let artwork: 'there' | 'none' | 'late' = 'there';
+  const posters = () => {
+    const rest = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).endsWith('/poster')) return rest(input, init);
+      if (artwork === 'late') return new Promise<Response>(() => {});
+      return artwork === 'none' ? new Response('', { status: 404 }) : new Response('x', { headers: { 'Content-Type': 'image/png' } });
+    }) as typeof fetch;
+  };
+  const answer: Answer = async (a) => {
+    const r = await server.answer(a);
+    const item = (r.data as { item?: { id: string; posterUrl?: string | null } } | undefined)?.item;
+    if (item && ITEM.test(a.query)) item.posterUrl = `/api/manage/artwork/${item.id}/poster`;
+    return r;
+  };
+  for (const has of [true, false]) {
+    artwork = has ? 'there' : 'none';
+    const c = await series('/katalog/item/s1', answer, { before: posters });
+    await sleep(30);
+    assert.equal(!!c.find('.kat__obj-poster img'), has);
+    await c.click(c.all('a.kat__episode')[0]);
+    await c.until(() => c.find('.kat__episode-nav'), 'the episode');
+    artwork = 'late';
+    window.history.back();
+    await c.until(() => headers(c).length, 'the series');
+    assert.equal(!!c.find('.kat__obj-poster'), has, has ? 'its room is held' : 'no empty box where there is none');
+    await c.close();
+  }
+});
+
 test('K.C35: ?season= brings its season into view and ?tab= the series’ tabs', async () => {
   const seasons: string[] = [];
   const a = await series('/katalog/item/s1?season=2', server.answer, { before: intoView(seasons) });
