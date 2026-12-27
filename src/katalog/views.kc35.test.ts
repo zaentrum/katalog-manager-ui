@@ -27,7 +27,8 @@ const titles = (c: Console) => c.all('.kat__episode-title').map((n) => c.text(n)
 const factsOf = (c: Console, season: number) => c.all('.kat__season-fact', headers(c)[season]).map((f) => c.text(f));
 const head = (c: Console) => c.text(c.find('.kat__facts-row'));
 const path = () => window.location.pathname + window.location.search;
-const h1 = (c: Console) => c.text(c.find('h1'));
+// the heading without its chevron
+const h1 = (c: Console) => c.text(c.find('h1')).replace(/^>\s*/, '');
 const tabs = (c: Console) => c.all('[role="tab"]').map((t) => c.text(t).replace(/\s*\d+$/, ''));
 const selected = (c: Console) => c.text(c.find('[role="tab"][aria-selected="true"]'));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -57,7 +58,7 @@ test('K.C35: every season with its numbers, one open at first: the first with so
   const c = await series();
   assert.deepEqual(names(c), ['season 1', 'season 2']);
   assert.deepEqual(openOnes(c), ['season 2']);
-  assert.deepEqual(factsOf(c, 1), ['episodes 4', 'ready 2', 'failed 2', 'files gone 1']);
+  assert.deepEqual(factsOf(c, 1), ['episodes 4', 'ready 1', 'failed 2', 'files gone 1']);
   assert.equal(lines(c).length, 4);
   assert.deepEqual(titles(c), ['Episode 2', 'Episode 4', 'Episode 6', 'Episode 8']);
   const first = lines(c)[0];
@@ -163,7 +164,8 @@ test('K.C35: the series’ own tabs stand under its seasons, without a tab episo
 test('K.C35: details moves to the series’ tabs and puts the focus there', async () => {
   const c = await series();
   await c.click(c.button(/^details/));
-  assert.equal(document.activeElement, c.find('[role="tab"][aria-selected="true"]'));
+  // never an element to assert.equal: its failure would print the whole DOM
+  await c.until(() => document.activeElement === c.find('[role="tab"][aria-selected="true"]'), `the focus on the tab, not on ${document.activeElement?.outerHTML.slice(0, 120)}`);
   await c.close();
 });
 

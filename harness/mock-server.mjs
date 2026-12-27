@@ -1310,6 +1310,11 @@ function answer(query, vars, scenario, mode = null) {
   }
   // old: a katalog-manager without the fields' sources, nor the counts below:
   // every unknown field is refused at once, as a query is checked whole
+  const noViews = /\bitem\s*\(id:/.test(query) && /\bcatalogStatus\b/.test(query)
+    ? ['catalogStatus', 'seasonCount', 'series', 'previousEpisode', 'nextEpisode'].map((field) => ({
+      message: `Cannot query field "${field}" on type "Item".`, locations: [{ line: 9, column: 5 }],
+    }))
+    : [];
   if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\b(originalTitle|fieldSources)\b/.test(query)) {
     return {
       errors: [
@@ -1321,6 +1326,7 @@ function answer(query, vars, scenario, mode = null) {
               { message: 'Cannot query field "trackCount" on type "Item".', locations: [{ line: 9, column: 18 }] },
             ]
           : []),
+        ...noViews,
       ],
     };
   }
@@ -1330,16 +1336,11 @@ function answer(query, vars, scenario, mode = null) {
       errors: [
         { message: 'Cannot query field "episodeCount" on type "Item".', locations: [{ line: 3, column: 5 }] },
         { message: 'Cannot query field "trackCount" on type "Item".', locations: [{ line: 3, column: 18 }] },
+        ...noViews,
       ],
     };
   }
-  if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\bcatalogStatus\b/.test(query)) {
-    return {
-      errors: ['catalogStatus', 'seasonCount', 'series', 'previousEpisode', 'nextEpisode'].map((field) => ({
-        message: `Cannot query field "${field}" on type "Item".`, locations: [{ line: 9, column: 5 }],
-      })),
-    };
-  }
+  if (scenario === 'old' && noViews.length) return { errors: noViews };
   if (/\bitem\s*\(id:/.test(query)) {
     // a title's page: one of the made-up titles, with a little of each tab
     const r = library.find((x) => x.itemId === vars.id);

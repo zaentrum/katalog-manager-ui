@@ -91,9 +91,7 @@ function useOtherCount(on: boolean): number {
     };
   }, [on, round]);
   const [again] = useState(() => debounced(() => setRound((n) => n + 1), 1200));
-  useCatalogStream(() => {
-    if (on) again();
-  });
+  useCatalogStream(again, on);
   return count;
 }
 

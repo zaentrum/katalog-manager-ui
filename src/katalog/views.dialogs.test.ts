@@ -74,7 +74,7 @@ test('a view left while its send is under way: the failure shows on the page the
   const c = await openConsole(item, (a) => (MUTATION.test(a.query) ? held : server.answer(a)));
   await press(c, 'identify');
   await c.click((await c.until(() => c.dialog(), 'the dialog')) && c.button('match', c.dialog()!));
-  await c.click(c.find('a[href="/katalog/"], a[href="/katalog"]'));
+  await c.click(c.find('a[href="/katalog/movies"]'));
   await c.until(() => !c.dialog() && !c.button('identify'), 'the title’s page left');
   assert.doesNotMatch(c.text(), /couldn’t match the title/);
   fail();

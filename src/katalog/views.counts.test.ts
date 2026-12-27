@@ -28,7 +28,7 @@ test('a title’s tracks tab and a series’ head carry the server’s counts, f
     assert.equal(tab(c, 'tracks'), tracks, `${path} tracks`);
     assert.equal(tab(c, 'episodes'), undefined, `${path}: no tab episodes`);
     if (episodes === null) assert.equal(head(c), '');
-    else assert.match(head(c), new RegExp(`episodes\\W*${episodes}\\b`), path);
+    else assert.ok(head(c).includes(`episodes${episodes}ready`), `${path}: ${head(c)}`);
     // the tracks' own data is not read before the tab is opened
     assert.equal(c.requests(/query Item(Tracks)?\b/).length, 1, path);
     await c.close();
@@ -54,6 +54,8 @@ test('a katalog-manager without the counts: the title’s page reads again witho
   assert.equal(tab(c, 'steps'), 'steps5');
   const asked = c.requests(/query Item\(/);
   assert.equal(asked.length, 2);
+  // and without the views' fields, which such a server has not either
+  assert.doesNotMatch(asked[1].query, /catalogStatus/);
   // the cast's own episodeCount stays
   assert.doesNotMatch(asked[1].query, /trackCount/);
   assert.equal(asked[1].query.match(/episodeCount/g)?.length, 1);

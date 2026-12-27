@@ -172,16 +172,21 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
   const asked: Asked[] = [];
   const bearers: string[] = [];
   const fetched: string[] = [];
-  let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
+  // every connection to the live stream that is open: katalog-manager sends an
+  // event to each
+  const streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
 
-  const fetchStub = async (input: unknown, init?: { body?: string; headers?: Record<string, string> }): Promise<Response> => {
+  const fetchStub = async (input: unknown, init?: { body?: string; headers?: Record<string, string>; signal?: AbortSignal }): Promise<Response> => {
     const url = String(input);
     // the live stream is silent until a test says what happened (note)
     if (url.endsWith('/stream')) {
       return new Response(
         new ReadableStream<Uint8Array>({
           start(c) {
-            stream = c;
+            streams.add(c);
+            init?.signal?.addEventListener('abort', () => {
+              if (streams.delete(c)) c.error(new Error('aborted'));
+            });
           },
         }),
         { status: 200 },
@@ -307,7 +312,7 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
     },
     async note(event) {
       await act(async () => {
-        stream?.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+        for (const stream of streams) stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
         await new Promise<void>((r) => setTimeout(r, 5));
       });
     },

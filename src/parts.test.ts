@@ -230,7 +230,7 @@ test('a read that failed names what it could not read, in every view', () => {
       if (f === 'ListParts.tsx' && tag.includes('what={what}')) continue;
       assert.match(tag, /\bwhat="[^"]+"/, `${f}: ${tag}`);
     }
-    for (const tag of read(f).match(/<ListFooter\b[^>]*>/g) ?? []) assert.match(tag, /\bwhat="[^"]+"/, `${f}: ${tag}`);
+    for (const tag of read(f).match(/<ListFooter\b[^>]*>/g) ?? []) assert.match(tag, /\bwhat=("[^"]+"|\{words\.what\})/, `${f}: ${tag}`);
   }
 });
 

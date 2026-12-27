@@ -82,7 +82,22 @@ test('K.C34: the old address leads to movies with its query, and to series with 
   await s.close();
 });
 
+// node has a localStorage of its own in place of the DOM's: the browser's is
+// this one
+function storage(kept: Record<string, string> = {}) {
+  const items = new Map(Object.entries(kept));
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) },
+  });
+}
+
 test('K.C34: table or posters, remembered for each view in the browser', async () => {
+  storage({ 'katalog.layout.series': 'posters' });
+  const seen = await openConsole('/katalog/series', server.answer);
+  await seen.until(() => cards(seen).length === 4, 'as chosen before');
+  await seen.close();
+  storage();
   const c = await open();
   assert.deepEqual(pressed(c), ['table true', 'posters false']);
   await c.click(c.button('posters'));
@@ -91,7 +106,8 @@ test('K.C34: table or posters, remembered for each view in the browser', async (
   assert.equal(globalThis.localStorage.getItem('katalog.layout.movies'), 'posters');
   assert.equal(path(), '/katalog/movies', 'the choice is not in the address');
   await navTo(c, 'series');
-  await c.until(() => heading(c) === 'series' && rows(c).length === 4, 'series as a table');
+  await c.until(() => heading(c) === 'series' && shown(c).length === 4, 'series');
+  assert.deepEqual(pressed(c), ['table true', 'posters false'], 'series has its own choice');
   await navTo(c, 'movies');
   await c.until(() => heading(c) === 'movies' && cards(c).length === 50, 'movies still as posters');
   await c.click(c.button('table'));

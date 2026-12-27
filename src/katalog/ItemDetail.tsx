@@ -224,7 +224,7 @@ function ItemPage({ id }: { id: string }) {
   const [unviewed, setUnviewed] = useState(false);
   // A count that can't be read leaves its tab without one, not the page
   // without the title.
-  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced, !unviewed), { id }, [id], countUnread);
+  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced, !unviewed && !uncounted && !unsourced), { id }, [id], countUnread);
   // the refusal is no error to show
   const uncountable = withoutCounts(error);
   const unsourceable = withoutFields(error);
@@ -332,7 +332,8 @@ function ItemPage({ id }: { id: string }) {
   const tabsBox = useRef<HTMLDivElement>(null);
   const toTabs = () => {
     tabsBox.current?.scrollIntoView?.({ block: 'start' });
-    tabsBox.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    // the tabs stand after their heading, which is what tabsBox holds
+    page.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
   };
   const loaded = !!item;
   // the tab the address named as the page opened

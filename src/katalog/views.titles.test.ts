@@ -120,10 +120,10 @@ test('K.C4: the search is asked once the typing stops, and is in the address at 
   const c = await open();
   const box = c.find('input[type="search"]') as HTMLInputElement;
   const reads = c.requests(TITLES).length;
-  await c.type(box, 'ha');
-  await c.type(box, 'halv');
-  assert.equal(address(), '?q=halv');
-  await c.until(() => last(c).search === 'halv', 'the search');
+  await c.type(box, 'un');
+  await c.type(box, 'unbroken');
+  assert.equal(address(), '?q=unbroken');
+  await c.until(() => last(c).search === 'unbroken', 'the search');
   assert.equal(c.requests(TITLES).length, reads + 1);
   await c.until(() => links(c).length === 1, 'its one title');
   await c.close();
@@ -155,14 +155,14 @@ test('K.C4: a next page that fails leaves the rows and offers try again', async 
   let down = true;
   const c = await open('/katalog/movies', (a) => (a.variables.after && down ? { status: 502 } : server.answer(a)));
   await c.click(c.button('show 50 more'));
-  await c.until(() => c.text().includes('couldn’t load the titles'), 'the banner');
+  await c.until(() => c.text().includes('couldn’t load the movies'), 'the banner');
   assert.equal(links(c).length, 50);
   // assert.ok, not equal: a failing equal would print the whole node
   assert.ok(!c.button('show 50 more'), 'no button beside the banner');
   down = false;
   await c.click(c.button('try again'));
   await c.until(() => links(c).length === 100, 'the page');
-  assert.ok(!c.text().includes('couldn’t load the titles'));
+  assert.ok(!c.text().includes('couldn’t load the movies'));
   assert.ok(c.button('show 50 more'));
   await c.close();
 });
@@ -188,7 +188,7 @@ test('K.C4: a catalog event reads the rows shown again and keeps them: nobody is
 test('K.C4: a list that can’t be read says so with try again', async () => {
   let down = true;
   const c = await openConsole('/katalog/movies', (a) => (TITLES.test(a.query) && down ? { status: 502 } : server.answer(a)));
-  await c.until(() => c.text().includes('couldn’t load the titles'), 'the empty state');
+  await c.until(() => c.text().includes('couldn’t load the movies'), 'the empty state');
   down = false;
   await c.click(c.button('try again'));
   await c.until(() => links(c).length === 50);
@@ -265,10 +265,10 @@ test('K.C4: try again on a list that couldn’t be read or read again gives the 
   down = true;
   dropFocus();
   await c.note({ type: 'catalog.updated' });
-  await c.until(() => c.text().includes('couldn’t refresh the titles'), 'the banner');
+  await c.until(() => c.text().includes('Couldn’t refresh the list'), 'the banner');
   down = false;
   await retry();
-  await c.until(() => !c.text().includes('couldn’t refresh') && document.activeElement === links(c)[0], 'the first row again');
+  await c.until(() => !c.text().includes('Couldn’t refresh') && document.activeElement === links(c)[0], 'the first row again');
   await c.close();
 });
 
@@ -368,7 +368,7 @@ test('K.C4: where the columns that sort are folded, a select beside download CSV
   const c = await openConsole('/katalog/movies?sort=year', server.answer, { box: 871 });
   await c.until(() => links(c).length);
   const sort = c.field('sort');
-  assert.deepEqual(c.all('option', sort).map((o) => c.text(o)), ['title', 'year', 'original', 'package', 'added']);
+  assert.deepEqual(c.all('option', sort).map((o) => c.text(o)), ['added', 'title', 'year', 'original', 'package']);
   assert.equal(sort.value, 'year');
   assert.ok(!c.find('.nc-filterbar')!.contains(sort), 'not in the filter bar');
   await c.type(sort, 'title');

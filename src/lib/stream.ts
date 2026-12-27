@@ -21,16 +21,17 @@ const STREAM_URL: string =
 /**
  * useCatalogStream invokes onNote (debounced by the caller) for every catalog
  * event, and once on each reconnect (note = {type:'reconnected'}) so consumers
- * refetch anything they may have missed while disconnected.
+ * refetch anything they may have missed while disconnected. on: false for a
+ * part that has nothing to listen for, which then opens no connection.
  */
-export function useCatalogStream(onNote: (n: CatalogNote) => void) {
+export function useCatalogStream(onNote: (n: CatalogNote) => void, on = true) {
   const auth = useAuth();
   const token = auth.user?.access_token;
   const cb = useRef(onNote);
   cb.current = onNote;
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !on) return;
     let stopped = false;
     let attempt = 0;
     let abort = new AbortController();
@@ -82,7 +83,7 @@ export function useCatalogStream(onNote: (n: CatalogNote) => void) {
       stopped = true;
       abort.abort();
     };
-  }, [token]);
+  }, [token, on]);
 }
 
 /** debounced wraps a callback so bursts of events collapse into one call. */
