@@ -15,7 +15,9 @@
 //   unreported  the transcoder never reported its rules: its caps are not checked
 //   unreported-packager  the packager never reported: surround and image subtitles are not checked
 //   unreported-both      neither worker reported
-//   old         a katalog-manager without the report, titles, libraries, nor the list's sizes: graph-gophers' validation errors
+//   old         a katalog-manager without the report, the views of titles, a title's status, nor libraries: graph-gophers' validation errors
+//   noother     a catalog that holds nothing but movies and series
+//   longseries  the series s1 has 450 episodes
 //   nolibraries a catalog that has no libraries yet
 //   down        katalog-manager answers 502
 //   delete      library.originals deletes an original once its new version is complete
@@ -281,6 +283,49 @@ const SERIES = [
   { id: 's4', title: 'Galdmere', seasons: 2, episodes: 9, uhd: false },
 ];
 
+// The series' episodes as the catalog holds them: in seasons, s3 with two
+// specials and one without a season, s4 with none.
+const STATES = ['DONE', 'FAILED', 'RUNNING', 'WAITING', 'DONE', 'PARTLY_FAILED', 'NOT_APPLICABLE', 'FILE_GONE', 'WAITING', 'DONE'];
+function episodesOf(x, scenario) {
+  if (x.id === 's4') return [];
+  const count = scenario === 'longseries' && x.id === 's1' ? 450 : x.episodes;
+  const row = (k, id, title, seasonNumber, episodeNumber, catalogStatus) => ({
+    id, title, seasonNumber, episodeNumber, runtimeMin: 40 + (k % 17), backdropUrl: `/api/manage/artwork/${id}/backdrop`,
+    catalogStatus, ready: k % 3 === 0 || catalogStatus === 'DONE', fileGone: catalogStatus === 'FILE_GONE',
+  });
+  const out = Array.from({ length: count }, (_, k) =>
+    row(k, `${x.id}e${k}`, `Episode ${k + 1}`, 1 + (k % x.seasons), 1 + Math.floor(k / x.seasons), STATES[k % STATES.length]));
+  if (x.id === 's3') {
+    out.push(row(0, 's3sp1', 'Before the Line', 0, 1, 'DONE'), row(3, 's3sp2', 'After the Line', 0, 2, 'DONE'), row(1, 's3x', 'Unplaced', null, null, 'DONE'));
+  }
+  return out;
+}
+// the order a series' episodes are listed in: by season and number, those
+// without a season after the numbered ones, the specials last
+function listed(rows) {
+  const rank = (e) => (e.seasonNumber === 0 ? 1e9 : e.seasonNumber ?? 1e8);
+  return [...rows].sort((a, b) => rank(a) - rank(b) || (a.episodeNumber ?? 1e9) - (b.episodeNumber ?? 1e9));
+}
+// a series' status follows its episodes, and its numbers are theirs
+const WORST_FIRST = ['FAILED', 'PARTLY_FAILED', 'FILE_GONE', 'RUNNING', 'WAITING', 'DONE', 'NOT_APPLICABLE'];
+function numbersOf(x, scenario) {
+  const all = episodesOf(x, scenario);
+  return {
+    catalogStatus: all.length ? WORST_FIRST.find((st) => all.some((e) => e.catalogStatus === st)) : 'WAITING',
+    seasonCount: new Set(all.map((e) => e.seasonNumber).filter((n) => n >= 1)).size,
+    episodeCount: all.length,
+    readyEpisodeCount: all.filter((e) => e.ready).length,
+    goneEpisodeCount: all.filter((e) => e.fileGone).length,
+    episodeBytes: all.length ? all.length * 1.5 * GiB : null,
+  };
+}
+// what is neither a movie nor a series, nor part of one
+const OTHERS = [
+  { id: 'o1', type: 'album', title: 'Harbour Songs', year: 2016 },
+  { id: 'o2', type: 'track', title: 'Low Water', year: 2016 },
+  { id: 'o3', type: 'episode', title: 'A Pilot of No Series', year: 2012 },
+];
+
 function episodes() {
   const rows = [];
   for (const s of SERIES) {
@@ -399,6 +444,8 @@ const catalog = [
     hasOriginal: holder.hasOriginal, originalBytes: null, packageBytes: null },
   ...episodeItems,
   ...library.filter((r) => r.kind === 'MOVIE').map(itemOf),
+  ...OTHERS.map((o) => ({ ...o, isPackaged: false, status: 'complete', hasOriginal: o.type === 'album' ? null : true,
+    originalBytes: o.type === 'album' ? null : 2 * GiB, packageBytes: null })),
 ];
 // what titles says of each besides: its genre, its library by its kind, its
 // match (an episode's is its series'), when the catalog first listed it, and
@@ -415,26 +462,21 @@ catalog.forEach((r, i) => {
   });
 });
 
-// items(type, genre, year, search, hasOriginal, limit): the fields the
-// query asks for what each has on disk, none where it doesn't
-function itemsOf(query, vars, scenario) {
-  // ?mock=empty: a catalog that holds no title yet
-  if (scenario === 'empty') return [];
-  const sized = /\boriginalBytes\b/.test(query);
-  return picked(vars)
-    .slice(0, 200)
-    .map(({ status, hasOriginal, originalBytes, packageBytes, genre: _g, match: _m, library: _l, missing: _f, createdAt: _c, ...r }) => ({
-      ...r,
-      posterUrl: null,
-      overallStatus: { overallStatus: status },
-      ...(sized ? { hasOriginal, originalBytes, packageBytes } : {}),
-    }));
-}
+// the status a title's own pipeline and file give it
+const catalogStatusOf = (r) =>
+  r.status === 'failed' ? 'FAILED' : r.missing ? 'FILE_GONE' : r.status === 'complete' ? 'DONE' : 'WAITING';
+// the items of a view: the movies, the series, or everything that is neither
+// and belongs to no series
+const inView = (r, view) =>
+  !view || (view === 'MOVIES' ? r.type === 'movie' : view === 'SERIES' ? r.type === 'series'
+    : r.type !== 'movie' && r.type !== 'series' && !SERIES.some((x) => r.id.startsWith(`${x.id}e`)));
 
-// the items the filters of items and titles pick
+// the items the filters of titles pick
 function picked(vars) {
   const search = (vars.search ?? '').trim().toLowerCase();
   return catalog
+    .filter((r) => inView(r, vars.view))
+    .filter((r) => vars.view !== 'OTHER' || vars.scenario !== 'noother')
     .filter((r) => !vars.type || r.type === vars.type)
     .filter((r) => !vars.genre || r.genre === vars.genre)
     .filter((r) => vars.year == null || r.year === vars.year)
@@ -535,6 +577,7 @@ function scanOf(library) {
 
 // what a row is ordered by: a switch, as the name comes from the request
 function orderValue(sort, r) {
+  const series = () => numbersOf(SERIES.find((x) => x.id === r.id) ?? { id: 's4' });
   switch (sort) {
     case 'TITLE':
       return r.title.toLowerCase();
@@ -544,6 +587,16 @@ function orderValue(sort, r) {
       return r.originalBytes;
     case 'PACKAGE_SIZE':
       return r.packageBytes;
+    case 'SEASONS':
+      return series().seasonCount;
+    case 'EPISODES':
+      return series().episodeCount;
+    case 'READY_EPISODES':
+      return series().readyEpisodeCount;
+    case 'GONE_EPISODES':
+      return series().goneEpisodeCount;
+    case 'EPISODES_SIZE':
+      return series().episodeBytes;
     default:
       return r.createdAt;
   }
@@ -561,11 +614,11 @@ function ordered(rows, sort, descending) {
 
 // the filters and the order a cursor belongs to
 const questionOf = (vars) =>
-  JSON.stringify([vars.search, vars.type, vars.genre, vars.year, vars.hasOriginal, vars.missing, vars.library, vars.match, vars.sort, vars.descending].map((v) => v ?? null));
+  JSON.stringify([vars.view, vars.search, vars.type, vars.genre, vars.year, vars.hasOriginal, vars.missing, vars.library, vars.match, vars.sort, vars.descending].map((v) => v ?? null));
 
 function titlesPage(vars, scenario) {
   if (vars.library && !librariesOf(scenario).length) return { refused: { message: 'the catalog has no libraries yet, so no title can be picked by one' } };
-  const rows = scenario === 'empty' ? [] : ordered(picked(vars), vars.sort, vars.descending);
+  const rows = scenario === 'empty' ? [] : ordered(picked({ ...vars, scenario }), vars.sort, vars.descending);
   let from = 0;
   if (vars.after) {
     const [of, id] = JSON.parse(Buffer.from(String(vars.after), 'base64url').toString());
@@ -577,22 +630,30 @@ function titlesPage(vars, scenario) {
   return {
     total: rows.length,
     nextCursor: from + first < rows.length ? Buffer.from(JSON.stringify([questionOf(vars), page.at(-1).id])).toString('base64url') : null,
-    rows: page.map(({ status, genre: _g, match, library, missing: _f, createdAt, ...r }) => ({
-      ...r,
-      posterUrl: null,
-      overallStatus: { overallStatus: status },
-      inLibrary: librariesOf(scenario).length ? { id: library, name: libraryName(library) } : null,
-      match,
-      createdAt: new Date(createdAt).toISOString(),
-    })),
+    rows: page.map((item) => {
+      const { status, genre: _g, match, library, missing: _f, createdAt, ...r } = item;
+      const x = SERIES.find((y) => y.id === r.id);
+      return {
+        ...r,
+        posterUrl: null,
+        overallStatus: { overallStatus: status },
+        inLibrary: librariesOf(scenario).length ? { id: library, name: libraryName(library) } : null,
+        // no match is had by an album, a track or an episode of no series
+        match: OTHERS.some((o) => o.id === r.id) ? null : match,
+        createdAt: new Date(createdAt).toISOString(),
+        ...(x
+          ? numbersOf(x, scenario)
+          : { catalogStatus: catalogStatusOf(item), seasonCount: null, episodeCount: null, readyEpisodeCount: null, goneEpisodeCount: null, episodeBytes: null }),
+      };
+    }),
   };
 }
 
 // titles.csv: every title the filters match, in the order asked
-const TITLE_PARAMETERS = ['search', 'type', 'genre', 'year', 'hasOriginal', 'missing', 'library', 'match', 'sort', 'descending'];
+const TITLE_PARAMETERS = ['view', 'search', 'type', 'genre', 'year', 'hasOriginal', 'missing', 'library', 'match', 'sort', 'descending'];
 function titlesCsv(q) {
   const flag = (name) => (q.get(name) ? q.get(name) === 'true' : null);
-  const vars = { search: q.get('search'), type: q.get('type'), genre: q.get('genre'), year: q.get('year') ? Number(q.get('year')) : null,
+  const vars = { view: q.get('view'), search: q.get('search'), type: q.get('type'), genre: q.get('genre'), year: q.get('year') ? Number(q.get('year')) : null,
     hasOriginal: flag('hasOriginal'), missing: flag('missing'), library: q.get('library'), match: q.get('match'), sort: q.get('sort') ?? 'ADDED',
     descending: flag('descending') };
   const lines = ordered(picked(vars), vars.sort, vars.descending).map((r) =>
@@ -1221,35 +1282,26 @@ function answer(query, vars, scenario, mode = null) {
     // titles, the summary's
     if (vars.everyRule) data.everyRule = compliance({ ...vars, rules: null, first: 0 }, scenario);
   }
-  if (/\bitems\s*\(/.test(query)) {
-    if (scenario === 'old' && /\b(hasOriginal|originalBytes|packageBytes)\b/.test(query)) {
-      return {
-        errors: [
-          { message: 'Unknown argument "hasOriginal" on field "Query.items".', locations: [{ line: 2, column: 62 }] },
-          { message: 'Cannot query field "hasOriginal" on type "Item".', locations: [{ line: 3, column: 75 }] },
-          { message: 'Cannot query field "originalBytes" on type "Item".', locations: [{ line: 3, column: 87 }] },
-          { message: 'Cannot query field "packageBytes" on type "Item". Did you mean "isPackaged"?', locations: [{ line: 3, column: 101 }] },
-        ],
-      };
-    }
-    data.items = itemsOf(query, vars, scenario);
-  }
   if (/\btitles\s*\(/.test(query)) {
-    // old: a katalog-manager without titles, its validation errors
+    // old: a katalog-manager without the three views, its validation errors
     if (scenario === 'old') {
       return {
         errors: [
-          { message: 'Unknown type "TitleMatch".', locations: [{ line: 1, column: 120 }] },
-          { message: 'Unknown type "TitleSort".', locations: [{ line: 1, column: 140 }] },
-          { message: 'Cannot query field "titles" on type "Query".', locations: [{ line: 2, column: 3 }] },
+          { message: 'Unknown type "TitleView".', locations: [{ line: 1, column: 20 }] },
+          { message: 'Unknown argument "view" on field "Query.titles".', locations: [{ line: 2, column: 10 }] },
         ],
       };
+    }
+    // how many the view other holds, asked by itself
+    if (/titles\(view: OTHER, first: 1\)/.test(query)) {
+      data.titles = { total: scenario === 'empty' ? 0 : picked({ view: 'OTHER', scenario }).length };
+      return { data };
     }
     const { refused, ...page } = titlesPage(vars, scenario);
     if (refused) return { errors: [{ path: ['titles'], ...refused }] };
     data.titles = page;
-    // while anything is filtered, how many there are in all
-    if (vars.filtered) data.all = { total: scenario === 'empty' ? 0 : catalog.length };
+    // while anything is filtered, how many the view holds in all
+    if (vars.filtered) data.all = { total: scenario === 'empty' ? 0 : picked({ view: vars.view, scenario }).length };
   }
   if (/\blibraries\s*\{/.test(query)) {
     // old: it has no libraries either
@@ -1279,6 +1331,13 @@ function answer(query, vars, scenario, mode = null) {
         { message: 'Cannot query field "episodeCount" on type "Item".', locations: [{ line: 3, column: 5 }] },
         { message: 'Cannot query field "trackCount" on type "Item".', locations: [{ line: 3, column: 18 }] },
       ],
+    };
+  }
+  if (scenario === 'old' && /\bitem\s*\(id:/.test(query) && /\bcatalogStatus\b/.test(query)) {
+    return {
+      errors: ['catalogStatus', 'seasonCount', 'series', 'previousEpisode', 'nextEpisode'].map((field) => ({
+        message: `Cannot query field "${field}" on type "Item".`, locations: [{ line: 9, column: 5 }],
+      })),
     };
   }
   if (/\bitem\s*\(id:/.test(query)) {
@@ -1318,6 +1377,42 @@ function answer(query, vars, scenario, mode = null) {
     if (data.item && WAITS[scenario]) Object.assign(data.item, { processingSteps: waitingSteps(scenario), isPackaged: false, overallStatus: { overallStatus: 'pending', doneCount: 4, totalSteps: 5 } });
     // the fields and their sources, where the catalog has them
     if (data.item && scenario !== 'old') Object.assign(data.item, fieldsOf(r));
+    // its status, and for an episode its series
+    if (data.item && scenario !== 'old') {
+      const listedItem = catalog.find((c) => c.id === r.itemId);
+      Object.assign(data.item, {
+        catalogStatus: listedItem ? catalogStatusOf(listedItem) : 'DONE',
+        backdropUrl: null, seasonNumber: r.season, episodeNumber: r.episode,
+        series: r.seriesId ? { id: r.seriesId, title: r.seriesTitle } : null, previousEpisode: null, nextEpisode: null,
+        seasonCount: null, readyEpisodeCount: null, goneEpisodeCount: null, episodeBytes: null,
+      });
+    }
+  }
+  // an episode of a series' page, with its neighbours
+  if (/\bitem\s*\(id:/.test(query) && !data.item) {
+    for (const x of SERIES) {
+      const all = listed(episodesOf(x, scenario));
+      const i = all.findIndex((e) => e.id === vars.id);
+      if (i < 0) continue;
+      const e = all[i];
+      const beside = (n) => (n ? { id: n.id, seasonNumber: n.seasonNumber, episodeNumber: n.episodeNumber } : null);
+      data.item = {
+        id: e.id, type: 'episode', title: e.title, year: 2017, tagline: null, rating: 7.9, description: 'A made-up episode of the harness.',
+        posterUrl: e.backdropUrl, backdropUrl: e.backdropUrl, runtimeMin: e.runtimeMin, isPackaged: e.ready, metadataLocked: false,
+        overallStatus: { overallStatus: 'complete', doneCount: 5, totalSteps: 5 }, processingSteps: [], tracks: [], assets: [], segments: [],
+        chapters: [], trailerLinks: [], genres: [{ name: 'Drama' }], people: [], tags: [], externalIds: [], diagnostics: null,
+        episodeCount: null, trackCount: 0, seasonNumber: e.seasonNumber, episodeNumber: e.episodeNumber,
+        ...(scenario === 'old' ? {} : { catalogStatus: e.catalogStatus, series: { id: x.id, title: x.title },
+          previousEpisode: beside(all[i - 1]), nextEpisode: beside(all[i + 1]) }),
+      };
+    }
+    const other = OTHERS.find((o) => o.id === vars.id);
+    if (other) {
+      data.item = { ...other, tagline: null, rating: null, description: 'A made-up title of the harness.', posterUrl: null, backdropUrl: null,
+        runtimeMin: null, isPackaged: false, metadataLocked: false, overallStatus: null, processingSteps: [], tracks: [], assets: [],
+        segments: [], chapters: [], trailerLinks: [], genres: [], people: [], tags: [], externalIds: [], diagnostics: null,
+        episodeCount: null, trackCount: null, catalogStatus: 'DONE', series: null, previousEpisode: null, nextEpisode: null };
+    }
   }
   if (/\bitem\s*\(id:/.test(query) && !data.item && SERIES.some((x) => x.id === vars.id)) {
     const x = SERIES.find((y) => y.id === vars.id);
@@ -1334,7 +1429,10 @@ function answer(query, vars, scenario, mode = null) {
       tags: [], externalIds: [],
       diagnostics: { sourcePath: `/library/${x.id}`, sourceSize: 0, notes: [] },
       // s4 has no episodes yet: a zero
-      episodeCount: x.id === 's4' ? 0 : x.episodes, trackCount: null };
+      episodeCount: null, trackCount: null };
+    Object.assign(data.item, numbersOf(x, scenario), { genres: [{ name: 'Drama' }, { name: 'Mystery' }], seasonNumber: null, episodeNumber: null,
+      backdropUrl: null, ageRating: { minAge: 12, minAgeOverride: null, effectiveMinAge: 12 }, series: null, previousEpisode: null, nextEpisode: null });
+    if (scenario === 'old') for (const f of ['catalogStatus', 'seasonCount', 'readyEpisodeCount', 'goneEpisodeCount', 'episodeBytes']) delete data.item[f];
   }
   // a season of a series: no files of its own
   const season = /\bitem\s*\(id:/.test(query) ? SEASONS.find((x) => x.id === vars.id) : null;
@@ -1349,14 +1447,10 @@ function answer(query, vars, scenario, mode = null) {
     delete data.item.trackCount;
   }
   if (/\bepisodes\s*\(seriesId:/.test(query)) {
+    if (scenario === 'old') return { errors: [{ message: 'Cannot query field "catalogStatus" on type "Item".' }] };
     const x = SERIES.find((y) => y.id === vars.id) ?? SERIES[0];
-    // a series with no episodes yet
-    if (vars.id === 's4') return { data: { episodes: [] } };
-    const states = ['complete', 'failed', 'processing', 'queued', 'complete', 'partial_failure', 'not_applicable', 'complete', 'pending', 'complete'];
-    data.episodes = Array.from({ length: x.episodes }, (_, k) => ({
-      id: `${x.id}e${k}`, title: `Episode ${k + 1}`, seasonNumber: 1 + (k % x.seasons), episodeNumber: 1 + Math.floor(k / x.seasons),
-      isPackaged: k % 3 === 0, overallStatus: { overallStatus: states[k % states.length], failedCount: 0 },
-    }));
+    const from = vars.offset ?? 0;
+    data.episodes = listed(episodesOf(x, scenario)).slice(from, from + 200);
   }
   // a person and their credits, made up: an episode of a series, and a movie
   // whose title is one word with no space
@@ -1542,7 +1636,7 @@ createServer((req, res) => {
         res.writeHead(400).end('bad json');
         return;
       }
-      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|scans|settings|items|titles)\b/.test(q.query ?? ''))) {
+      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|scans|settings|titles)\b/.test(q.query ?? ''))) {
         res.writeHead(502).end('bad gateway');
         return;
       }
