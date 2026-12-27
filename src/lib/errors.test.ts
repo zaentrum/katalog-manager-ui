@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SHOWN_ERRORS, errorText } from './errors.ts';
-import { withoutSizes } from '../katalog/catalog.ts';
+import { withoutFields } from '../katalog/fields.ts';
 import { notCheckedHere } from '../katalog/compliance.ts';
 
 test('a field that failed for every item of a page reads once', () => {
@@ -19,15 +19,15 @@ test('a request shows its first messages, each once, and how many more there are
 });
 
 test('what an older katalog-manager answers still reads as such in the first messages', () => {
-  // the list asking for the sizes: an argument and three fields it doesn't know
-  const list = errorText([
-    'Unknown argument "hasOriginal" on field "Query.items".',
-    'Cannot query field "hasOriginal" on type "Item".',
-    'Cannot query field "originalBytes" on type "Item".',
-    'Cannot query field "packageBytes" on type "Item". Did you mean "isPackaged"?',
+  // the title asking for its fields' sources: fields it doesn't know
+  const title = errorText([
+    'Cannot query field "sortTitle" on type "Item".',
+    'Cannot query field "originalTitle" on type "Item".',
+    'Cannot query field "fieldSources" on type "Item".',
+    'Cannot query field "minAge" on type "AgeRating".',
   ]);
-  assert.match(list, /; and 1 more$/);
-  assert.equal(withoutSizes(list), true);
+  assert.match(title, /; and 1 more$/);
+  assert.equal(withoutFields(title), true);
   // the rules tab asking for the report
   const rules = errorText([
     'Unknown type "ComplianceKind".',

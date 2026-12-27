@@ -390,29 +390,6 @@
   word-break: break-word;
 }
 
-/* a series' structure: seasons that open and close, their episodes */
-.kat__tree,
-.kat__tree-episodes {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.kat__tree-season {
-  border-bottom: 1px solid var(--border);
-}
-.kat__tree-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--s-5);
-}
-/* a season's facts take the room beside its name, so four of them stay on one
-   line; where that room is under 14rem (large text on a phone) they take the
-   line under it, so that no word breaks */
-.kat__tree-head .kat__facts-row {
-  flex: 1 1 14rem;
-  min-width: 0;
-}
 /* facts in one row: each name beside its value, the pairs side by side */
 .kat__facts-row .nc-facts__list {
   display: flex;
@@ -430,22 +407,6 @@
 .kat__facts-row .nc-facts__name {
   flex: none;
 }
-.kat__tree-episodes {
-  padding: 0 0 var(--s-3) var(--s-5);
-}
-.kat__tree-episode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-  padding: var(--s-1);
-  font-size: 0.8125rem;
-}
-.kat__tree-code {
-  min-width: 4rem;
-  font-size: 0.75rem;
-}
-
 /* the rules tab, a worklist: its header and the workers' rules, the summary
    by rule and the queue's counts, the selection toolbar that stays in view
    under the top bar, and the rows' findings, outcomes and statuses. The
@@ -836,8 +797,8 @@
   margin-top: var(--s-3);
   font-variant-numeric: tabular-nums;
 }
-/* the titles' bar with the sort select of a narrow box: one bar, the sort
-   first, then the toolbar, which gives its frame to the two */
+/* a list's bar: the sort select of a narrow box or of the posters first,
+   then the toolbar, which gives its frame to the two */
 .kat__tools {
   display: flex;
   flex-wrap: wrap;
@@ -848,6 +809,8 @@
   background: var(--surface);
 }
 .kat__tools .nc-toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
   padding: 0;
   border: 0;
@@ -927,4 +890,300 @@
   .kat__fit .nc-dt__cell {
     padding-inline: var(--s-1);
   }
+}
+
+/* the switch between table and posters: the one in use marked, as it is said
+   (aria-pressed) */
+.nc-btn.kat__switch--on,
+.nc-btn.kat__switch--on:hover:not(:disabled) {
+  border-color: var(--cloud-blue);
+  color: var(--cloud-blue);
+}
+.kat__download {
+  margin-left: auto;
+}
+
+/* posters: six across on a wide screen, fewer as the box narrows, three on a
+   phone */
+.kat__listbox {
+  container-type: inline-size;
+}
+.kat__posters {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--s-5) var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@container (max-width: 62rem) {
+  .kat__posters {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@container (max-width: 50rem) {
+  .kat__posters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 36rem) {
+  .kat__posters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s-4) var(--s-3);
+  }
+}
+/* a box of fewer than 16 text sizes, as with large text on a phone */
+@container (max-width: 16rem) {
+  .kat__posters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.kat__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  color: var(--fg);
+  text-decoration: none;
+}
+.kat__card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.kat__card-frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  background: var(--surface);
+}
+.kat__card-frame > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.kat__card-mark {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  max-width: 100%;
+  background: var(--bg);
+}
+.kat__card-title {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.kat__card:hover .kat__card-title {
+  text-decoration: underline;
+}
+.kat__card-year {
+  font-size: 0.8125rem;
+  color: var(--fg-dim);
+}
+
+/* a page or a list on its way: the loader in the middle */
+.kat__page-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  min-height: 12rem;
+}
+
+/* a picture in a title's head fills its frame */
+.kat__obj-poster > img,
+.kat__obj-still > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* an episode's picture, 16 : 9 */
+.kat__obj-still {
+  flex: none;
+  width: 20rem;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  align-self: flex-start;
+  background: var(--surface);
+}
+@media (max-width: 45rem) {
+  .kat__obj-head--episode {
+    flex-direction: column;
+  }
+  .kat__obj-still {
+    width: 100%;
+  }
+}
+
+/* an episode's way back, and the episodes before and after at the right; on a
+   phone under the way back */
+.kat__episode-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  margin-bottom: var(--s-3);
+}
+.kat__way-back,
+.kat__neighbours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+@media (max-width: 45rem) {
+  .kat__neighbours {
+    flex-basis: 100%;
+  }
+}
+
+/* a series' seasons: each header a button, its episodes under it */
+.kat__seasons-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-bottom: var(--s-2);
+}
+.kat__seasons {
+  border-top: 1px solid var(--border);
+  container-type: inline-size;
+}
+.kat__season {
+  border-bottom: 1px solid var(--border);
+}
+.kat__season-head {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.kat__season-button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-5);
+  width: 100%;
+  padding: var(--s-3);
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font-family: var(--ff-mono);
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+.kat__season-button:hover {
+  background: var(--surface);
+}
+.kat__season-button:focus-visible,
+.kat__episode:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.kat__season-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 6.5rem;
+  font-weight: 600;
+}
+.kat__season-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-5);
+  min-width: 0;
+}
+.kat__season-fact {
+  white-space: nowrap;
+}
+.kat__episodes {
+  margin: 0;
+  padding: 0 0 var(--s-2);
+  list-style: none;
+}
+.kat__episodes > li {
+  border-top: 1px solid var(--border);
+}
+.kat__episode {
+  display: grid;
+  grid-template-columns: 2.5rem 7rem minmax(0, 1fr) auto 8rem;
+  grid-template-areas: 'number picture title length status';
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  color: var(--fg);
+  text-decoration: none;
+}
+.kat__episode:hover {
+  background: var(--surface);
+}
+.kat__episode-number {
+  grid-area: number;
+  text-align: right;
+  font-family: var(--ff-mono);
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+.kat__episode-picture {
+  grid-area: picture;
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  background: var(--surface);
+}
+.kat__episode-picture > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.kat__episode-title {
+  grid-area: title;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.kat__episode-length {
+  grid-area: length;
+  font-family: var(--ff-mono);
+  font-size: 0.75rem;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+.kat__episode-status {
+  grid-area: status;
+  justify-self: start;
+}
+/* on a phone the length and the status stand under the title */
+@container (max-width: 36rem) {
+  .kat__episode {
+    grid-template-columns: 1.5rem 8rem minmax(0, 1fr);
+    grid-template-areas:
+      'number picture title'
+      'number picture length'
+      'number picture status';
+    padding-inline: var(--s-1);
+    row-gap: var(--s-1);
+  }
+}
+/* with large text on a phone the picture stands over the title */
+@container (max-width: 18rem) {
+  .kat__episode {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    grid-template-areas:
+      'number picture'
+      'number title'
+      'number length'
+      'number status';
+  }
+}
+
+/* the series' own tabs, under its seasons */
+.kat__series-own {
+  margin: var(--s-6) 0 var(--s-2);
 }

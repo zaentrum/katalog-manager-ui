@@ -10,14 +10,17 @@ import {
   attentionNav,
   backToList,
   filtered,
+  handOverOf,
   hrefOf,
   openingView,
   returnTo,
+  rootRedirect,
   tabOf,
   tabParamsOf,
   titlesFilterOf,
   titlesParamsOf,
   viewAt,
+  viewOfTitle,
   viewsOf,
   windowTitle,
 } from './apps.ts';
@@ -34,8 +37,10 @@ test('the two apps by the words of their tiles, each by its mount', () => {
 test('each view: its app, group, name, icon, address and window title, in the table’s order', () => {
   const table = VIEWS.map((v) => [v.app, v.group, v.name, v.icon, hrefOf(v), windowTitle(v.app, v.name)].join(' | '));
   assert.deepEqual(table, [
-    'catalog | work | titles | film | / | titles · catalog · zaentrum',
+    'catalog | work | movies | film | /movies | movies · catalog · zaentrum',
+    'catalog | work | series | tv | /series | series · catalog · zaentrum',
     'catalog | work | collections | layers | /collections | collections · catalog · zaentrum',
+    'catalog | work | other | shapes | /other | other · catalog · zaentrum',
     'admin | work | needs attention | triangle-alert | /attention | needs attention · catalog admin · zaentrum',
     'admin | work | scans | folder-search | /scans | scans · catalog admin · zaentrum',
     'admin | work | activity | activity | /activity | activity · catalog admin · zaentrum',
@@ -49,30 +54,50 @@ test('each view: its app, group, name, icon, address and window title, in the ta
     viewsOf('admin').map((g) => `${g.name}: ${g.views.map((v) => v.name).join(', ')}`),
     ['work: needs attention, scans, activity, processing, rules, leftovers', 'setup: libraries, settings'],
   );
-  assert.deepEqual(viewsOf('catalog').map((g) => `${g.name}: ${g.views.map((v) => v.name).join(', ')}`), ['work: titles, collections']);
+  assert.deepEqual(viewsOf('catalog').map((g) => `${g.name}: ${g.views.map((v) => v.name).join(', ')}`), ['work: movies, series, collections, other']);
   // a page about one thing names it in the view's place
   assert.equal(windowTitle('catalog', 'Big Buck Bunny'), 'Big Buck Bunny · catalog · zaentrum');
   assert.equal(windowTitle('admin'), 'catalog admin · zaentrum');
 });
 
-test('an address belongs to its view; a title and a person are inside titles', () => {
+test('K.C34: an address belongs to its view; a title’s and a person’s page is inside one the page names', () => {
   const at = (app: 'catalog' | 'admin', path: string) => {
     const v = viewAt(app, path);
-    return v ? `${v.view.key}${v.inside ? ' inside' : ''}` : 'none';
+    return v ? `${v.view?.key ?? '-'}${v.inside ? ' inside' : ''}` : 'none';
   };
-  assert.equal(at('catalog', '/'), 'titles');
+  assert.equal(at('catalog', '/movies'), 'movies');
+  assert.equal(at('catalog', '/series'), 'series');
+  assert.equal(at('catalog', '/other'), 'other');
   assert.equal(at('catalog', '/collections'), 'collections');
-  assert.equal(at('catalog', '/item/abc'), 'titles inside');
-  assert.equal(at('catalog', '/person/7'), 'titles inside');
+  assert.equal(at('catalog', '/item/abc'), '- inside');
+  assert.equal(at('catalog', '/person/7'), '- inside');
   assert.equal(at('admin', '/attention'), 'attention');
   assert.equal(at('admin', '/scans'), 'scans');
   assert.equal(at('admin', '/rules'), 'rules');
   assert.equal(at('admin', '/settings'), 'settings');
-  // catalog admin's own address opens a view of its choosing
+  // the apps' own addresses lead on
+  assert.equal(at('catalog', '/'), 'none');
   assert.equal(at('admin', '/'), 'none');
   // another app's view is none of this one's
   assert.equal(at('catalog', '/rules'), 'none');
   assert.equal(at('admin', '/collections'), 'none');
+});
+
+test('K.C34: the current view on a title’s page is the title’s', () => {
+  assert.equal(viewOfTitle('movie', false), 'movies');
+  assert.equal(viewOfTitle('series', false), 'series');
+  assert.equal(viewOfTitle('season', false), 'series');
+  assert.equal(viewOfTitle('episode', true), 'series');
+  assert.equal(viewOfTitle('episode', false), 'other');
+  for (const type of ['album', 'track', 'anything']) assert.equal(viewOfTitle(type, false), 'other', type);
+});
+
+test('K.C34: the old address leads to movies with its query, and with type=series to series', () => {
+  assert.equal(rootRedirect(''), '/movies');
+  assert.equal(rootRedirect('?q=bunny&sort=year'), '/movies?q=bunny&sort=year');
+  assert.equal(rootRedirect('?type=movie&genre=Drama'), '/movies?type=movie&genre=Drama');
+  assert.equal(rootRedirect('?type=series'), '/series');
+  assert.equal(rootRedirect('?q=a&type=series&year=2019'), '/series?q=a&year=2019');
 });
 
 test('scan leads to scans', () => {
@@ -120,14 +145,17 @@ test('signing in keeps the address: it goes as the sign-in’s state and comes b
   assert.equal(afterSignIn('/', '//elsewhere.example/x'), '/');
 });
 
-test('the filters of titles are in the address, by the section’s names', () => {
-  const f = titlesFilterOf(new URLSearchParams('q=bunny&type=movie&genre=Drama&year=2008&original=no'));
-  assert.deepEqual(f, { search: 'bunny', type: 'movie', genre: 'Drama', year: '2008', library: '', match: '', hasOriginal: 'no', file: '' });
-  assert.equal(titlesParamsOf(f).toString(), 'q=bunny&type=movie&genre=Drama&year=2008&original=no');
+test('K.C34: each view’s filters are in the address, by the section’s names, and one it doesn’t have is left aside', () => {
+  const query = 'q=bunny&type=album&genre=Drama&year=2008&match=matched&original=no';
+  const read = (view: 'movies' | 'series' | 'other') => titlesParamsOf(titlesFilterOf(new URLSearchParams(query), view)).toString();
+  assert.equal(read('movies'), 'q=bunny&genre=Drama&year=2008&match=matched&original=no');
+  assert.equal(read('series'), 'q=bunny&genre=Drama&year=2008&match=matched');
+  assert.equal(read('other'), 'q=bunny&type=album&genre=Drama&year=2008&original=no');
   // all is left out
-  assert.equal(titlesParamsOf(titlesFilterOf(new URLSearchParams())).toString(), '');
+  assert.equal(read('movies').length > 0, true);
+  assert.equal(titlesParamsOf(titlesFilterOf(new URLSearchParams(), 'movies')).toString(), '');
   // a value that isn't one is all
-  assert.deepEqual(titlesFilterOf(new URLSearchParams('original=maybe&year=soon')), { search: '', type: '', genre: '', year: '', library: '', match: '', hasOriginal: '', file: '' });
+  assert.deepEqual(titlesFilterOf(new URLSearchParams('original=maybe&year=soon'), 'movies'), { search: '', type: '', genre: '', year: '', library: '', match: '', hasOriginal: '', file: '' });
 });
 
 test('a title’s tab is in the address, by the section’s names; the first is left out', () => {
@@ -144,19 +172,23 @@ test('a title’s tab is in the address, by the section’s names; the first is 
   assert.equal(tabParamsOf('overview').toString(), '');
 });
 
-test('a title opened from the list leads back to the list as it was filtered', () => {
-  assert.equal(backToList({ list: '?q=bunny&type=movie' }), '/?q=bunny&type=movie');
-  assert.equal(backToList({ list: '' }), '/');
-  assert.equal(backToList({ list: '?' }), '/');
-  assert.equal(backToList(null), '/');
-  assert.equal(backToList({ from: { id: 'x', title: 'y' } }), '/');
-  // nothing but a query is followed
-  assert.equal(backToList({ list: '//elsewhere.example' }), '/');
-  assert.equal(backToList({ list: '?q=a#x' }), '/');
+test('K.C34: a title’s page leads back to its view, as the list was filtered where it was opened from that view', () => {
+  const from = { view: 'movies', list: '?q=bunny&genre=Drama' };
+  assert.equal(backToList(from, 'movies'), '/movies?q=bunny&genre=Drama');
+  assert.equal(backToList(from, 'series'), '/series');
+  assert.equal(backToList({ view: 'movies', list: '' }, 'movies'), '/movies');
+  assert.equal(backToList({ view: 'movies', list: '?' }, 'movies'), '/movies');
+  assert.equal(backToList(null, 'other'), '/other');
+  assert.equal(backToList({ from: { id: 'x', title: 'y' } }, 'movies'), '/movies');
+  // nothing but a query of a view is followed
+  assert.equal(backToList({ view: 'movies', list: '//elsewhere.example' }, 'movies'), '/movies');
+  assert.equal(backToList({ view: 'movies', list: '?q=a#x' }, 'movies'), '/movies');
+  assert.equal(handOverOf({ view: 'rules', list: '?q=a' }), null);
+  assert.deepEqual(handOverOf({ view: 'series', list: '?q=a' }), { view: 'series', list: '?q=a' });
 });
 
-test('an empty list with a filter set is no match, without one a catalog without titles', () => {
-  assert.equal(filtered(titlesFilterOf(new URLSearchParams(''))), false);
-  assert.equal(filtered(titlesFilterOf(new URLSearchParams('type=movie'))), true);
-  assert.equal(filtered(titlesFilterOf(new URLSearchParams('q=a'))), true);
+test('an empty list with a filter set is no match, without one a view that holds nothing', () => {
+  assert.equal(filtered(titlesFilterOf(new URLSearchParams(''), 'movies')), false);
+  assert.equal(filtered(titlesFilterOf(new URLSearchParams('type=album'), 'other')), true);
+  assert.equal(filtered(titlesFilterOf(new URLSearchParams('q=a'), 'series')), true);
 });

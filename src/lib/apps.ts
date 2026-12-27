@@ -28,7 +28,10 @@ export function appKeyOf(base: string): AppKey {
   return base.toLowerCase().includes('manage') ? 'admin' : 'catalog';
 }
 
-export type ViewKey = 'titles' | 'collections' | 'attention' | 'scans' | 'activity' | 'processing' | 'rules' | 'leftovers' | 'libraries' | 'settings';
+export type ViewKey = 'movies' | 'series' | 'collections' | 'other' | 'attention' | 'scans' | 'activity' | 'processing' | 'rules' | 'leftovers' | 'libraries' | 'settings';
+
+// The catalog's three lists of titles (section Movies, series and other).
+export type ListView = 'movies' | 'series' | 'other';
 
 export interface View {
   key: ViewKey;
@@ -37,7 +40,7 @@ export interface View {
   // window's title
   name: string;
   // icon: the name of its line icon in the design system's set
-  icon: 'film' | 'layers' | 'triangle-alert' | 'folder-search' | 'activity' | 'workflow' | 'list-checks' | 'folder-x' | 'folders' | 'settings';
+  icon: 'film' | 'tv' | 'shapes' | 'layers' | 'triangle-alert' | 'folder-search' | 'activity' | 'workflow' | 'list-checks' | 'folder-x' | 'folders' | 'settings';
   // path: its address under the app's, '' for the app's own
   path: string;
   group: 'work' | 'setup';
@@ -45,8 +48,10 @@ export interface View {
 
 // Every view, in the order of the section The two apps and their views.
 export const VIEWS: readonly View[] = [
-  { key: 'titles', app: 'catalog', name: 'titles', icon: 'film', path: '', group: 'work' },
+  { key: 'movies', app: 'catalog', name: 'movies', icon: 'film', path: 'movies', group: 'work' },
+  { key: 'series', app: 'catalog', name: 'series', icon: 'tv', path: 'series', group: 'work' },
   { key: 'collections', app: 'catalog', name: 'collections', icon: 'layers', path: 'collections', group: 'work' },
+  { key: 'other', app: 'catalog', name: 'other', icon: 'shapes', path: 'other', group: 'work' },
   { key: 'attention', app: 'admin', name: 'needs attention', icon: 'triangle-alert', path: 'attention', group: 'work' },
   { key: 'scans', app: 'admin', name: 'scans', icon: 'folder-search', path: 'scans', group: 'work' },
   { key: 'activity', app: 'admin', name: 'activity', icon: 'activity', path: 'activity', group: 'work' },
@@ -72,24 +77,40 @@ export function hrefOf(view: Pick<View, 'path'>): string {
   return `/${view.path}`;
 }
 
-// The pages about one thing, under their view's address: a title and a person
-// under titles.
-const INSIDE: Readonly<Record<string, ViewKey>> = { item: 'titles', person: 'titles' };
+// The pages about one thing: a title and a person. Their view is the title's,
+// which the page says once it knows it (viewOfTitle).
+const PAGES: readonly string[] = ['item', 'person'];
 
 // viewAt is the view an address of the app belongs to (pathname: the route,
-// without the app's mount), and whether it is a page inside that view; none
-// for the app's own address of catalog admin, which opens on a view of its
-// choosing (openingView), nor for one that is no view's.
-export function viewAt(app: AppKey, pathname: string): { view: View; inside: boolean } | undefined {
-  const first = pathname.split('/').filter(Boolean)[0] ?? '';
-  const inside = INSIDE[first];
-  if (inside) {
-    const view = VIEWS.find((v) => v.app === app && v.key === inside);
-    return view && { view, inside: true };
-  }
+// without the app's mount), and whether it is a page inside a view; a page
+// about one title or person names no view by its address alone. None for the
+// app's own address of catalog admin, which opens on a view of its choosing
+// (openingView), nor for one that is no view's.
+export function viewAt(app: AppKey, pathname: string): { view?: View; inside: boolean } | undefined {
+  const parts = pathname.split('/').filter(Boolean);
+  const first = parts[0] ?? '';
+  if (app === 'catalog' && PAGES.includes(first)) return { inside: true };
   const view = VIEWS.find((v) => v.app === app && v.path === first);
-  if (!view) return undefined;
-  return { view, inside: pathname.split('/').filter(Boolean).length > 1 };
+  return view && { view, inside: parts.length > 1 };
+}
+
+// viewOfTitle is the view a title's page belongs to: movies for a movie,
+// series for a series, a season and an episode of a series, other for
+// anything else.
+export function viewOfTitle(type: string, ofSeries: boolean): ListView {
+  if (type === 'movie') return 'movies';
+  if (type === 'series' || type === 'season' || (type === 'episode' && ofSeries)) return 'series';
+  return 'other';
+}
+
+// rootRedirect is where the catalog's own address leads, which was the list of
+// titles: to movies with its query, and with type=series to series.
+export function rootRedirect(search: string): string {
+  const p = new URLSearchParams(search);
+  const to = p.get('type') === 'series' ? 'series' : 'movies';
+  if (to === 'series') p.delete('type');
+  const q = p.toString();
+  return q ? `/${to}?${q}` : `/${to}`;
 }
 
 // windowTitle is the window's title: the view, or the thing a page is about,
@@ -177,7 +198,7 @@ const TITLES_PARAMS: readonly [keyof TitlesFilter, string][] = [
 ];
 
 // The values of the filters that have a fixed list; '' is all of them.
-export const TITLE_TYPES = ['movie', 'series', 'episode', 'album'] as const;
+export const TITLE_TYPES = ['episode', 'album', 'track'] as const;
 export const TITLE_MATCHES = ['matched', 'not-matched', 'by-hand'] as const;
 const FIXED: Partial<Record<keyof TitlesFilter, readonly string[]>> = {
   type: TITLE_TYPES,
@@ -186,12 +207,21 @@ const FIXED: Partial<Record<keyof TitlesFilter, readonly string[]>> = {
   file: ['gone'],
 };
 
-// titlesFilterOf reads the filters from the address's query; a filter it
-// doesn't name, or names with a value the filter doesn't have, is all. The
-// genres and the libraries there are, the server says (effectiveFilter).
-export function titlesFilterOf(params: URLSearchParams): TitlesFilter {
+// The filters each view has; a parameter a view doesn't have is left aside.
+export const VIEW_FILTERS: Record<ListView, readonly (keyof TitlesFilter)[]> = {
+  movies: ['search', 'genre', 'year', 'library', 'match', 'hasOriginal', 'file'],
+  series: ['search', 'genre', 'year', 'library', 'match', 'file'],
+  other: ['search', 'type', 'genre', 'year', 'library', 'hasOriginal', 'file'],
+};
+
+// titlesFilterOf reads a view's filters from the address's query; a filter it
+// doesn't name, one the view doesn't have, or one named with a value the
+// filter doesn't have, is all. The genres and the libraries there are, the
+// server says (effectiveFilter).
+export function titlesFilterOf(params: URLSearchParams, view: ListView): TitlesFilter {
   const f: TitlesFilter = { ...NO_TITLES_FILTER };
   for (const [key, name] of TITLES_PARAMS) {
+    if (!VIEW_FILTERS[view].includes(key)) continue;
     const v = params.get(name) ?? '';
     const values = FIXED[key];
     f[key] = values && !values.includes(v) ? '' : v;
@@ -202,15 +232,20 @@ export function titlesFilterOf(params: URLSearchParams): TitlesFilter {
   return f;
 }
 
-// filtered says whether any filter of titles is set: an empty list is then
-// no match, not a catalog without titles. A search of spaces alone is none.
+// filtered says whether any filter is set: an empty list is then no match, not
+// a view that holds nothing. A search of spaces alone is none.
 export function filtered(f: TitlesFilter): boolean {
   return Object.values({ ...f, search: f.search.trim() }).some((v) => v !== '');
 }
 
-// The sort of titles: the five columns that sort, and the direction.
-export const TITLE_SORTS = ['added', 'title', 'year', 'original', 'package'] as const;
-export type TitleSortKey = (typeof TITLE_SORTS)[number];
+// The sorts of each view: the columns that sort, in the columns' order after
+// added, the one the views open in.
+export type TitleSortKey = 'added' | 'title' | 'year' | 'original' | 'package' | 'seasons' | 'episodes' | 'ready' | 'gone' | 'size';
+export const VIEW_SORTS: Record<ListView, readonly TitleSortKey[]> = {
+  movies: ['added', 'title', 'year', 'original', 'package'],
+  series: ['added', 'title', 'year', 'seasons', 'episodes', 'ready', 'gone', 'size'],
+  other: ['added', 'title', 'year', 'original', 'package'],
+};
 export type SortDir = 'asc' | 'desc';
 export interface TitlesSort {
   sort: TitleSortKey;
@@ -218,18 +253,19 @@ export interface TitlesSort {
 }
 
 // firstDir is the direction a column sorts in first: A first by title, else
-// the newest and the largest.
+// the newest, the most and the largest.
 export function firstDir(sort: TitleSortKey): SortDir {
   return sort === 'title' ? 'asc' : 'desc';
 }
 
-// The view opens on the newest added.
+// A view opens on the newest added.
 export const DEFAULT_SORT: Readonly<TitlesSort> = { sort: 'added', dir: 'desc' };
 
-// titlesSortOf reads the sort from the address's query: added where it names
-// none that sorts, the column's first direction where it names none.
-export function titlesSortOf(params: URLSearchParams): TitlesSort {
-  const sort = TITLE_SORTS.find((s) => s === params.get('sort')) ?? DEFAULT_SORT.sort;
+// titlesSortOf reads a view's sort from the address's query: added where it
+// names none the view sorts by, the column's first direction where it names
+// none.
+export function titlesSortOf(params: URLSearchParams, view: ListView): TitlesSort {
+  const sort = VIEW_SORTS[view].find((s) => s === params.get('sort')) ?? DEFAULT_SORT.sort;
   const dir = params.get('dir');
   return { sort, dir: dir === 'asc' || dir === 'desc' ? dir : firstDir(sort) };
 }
@@ -277,15 +313,25 @@ export function tabParamsOf(tab: string): URLSearchParams {
   return p;
 }
 
-// The titles list hands its query to the page of a title opened from it, so
-// that page's back button returns to the list as it was filtered.
+// A list hands its view and its query to the page of a title opened from it,
+// so that page's back button returns to the list as it was filtered.
 export interface ListHandOver {
+  view: ListView;
   list: string;
 }
 
-// backToList is the address of the titles list a page was opened from, with
-// its filters; the list's own address where none was handed.
-export function backToList(state: unknown): string {
-  const list = (state as Partial<ListHandOver> | null)?.list;
-  return typeof list === 'string' && /^\?[^#]*$/.test(list) && list.length > 1 ? `/${list}` : '/';
+// The hand-over in a page's router state, nothing but a query followed; null
+// where there is none.
+export function handOverOf(state: unknown): ListHandOver | null {
+  const s = state as Partial<ListHandOver> | null;
+  if (!s || (s.view !== 'movies' && s.view !== 'series' && s.view !== 'other')) return null;
+  const list = typeof s.list === 'string' && /^\?[^#]+$/.test(s.list) ? s.list : '';
+  return { view: s.view, list };
+}
+
+// backToList is the address of a title's view, with the filters the list had
+// where the page was opened from that view.
+export function backToList(state: unknown, view: ListView): string {
+  const from = handOverOf(state);
+  return `/${view}${from?.view === view ? from.list : ''}`;
 }

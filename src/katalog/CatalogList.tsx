@@ -1,19 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { DataTable, Badge, Banner, Button, DateCell, EmptyState, FilterBar, Heading, KeepCase, Status, TextLink, Toolbar } from '@nalet/design-system';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { DataTable, Badge, Banner, Button, DateCell, EmptyState, FilterBar, Heading, KeepCase, Spinner, Status, TextLink, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn, DataTableSort, FilterDef } from '@nalet/design-system';
-import { Download } from 'lucide-react';
+import { Download, LayoutGrid, Rows3 } from 'lucide-react';
 import { TITLES_NARROW_REM, TITLES_POPIN, TITLES_POSTER_REM } from './tables';
 import { useNarrow } from '../lib/useNarrow';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import {
   NO_TITLES_FILTER,
   TITLE_TYPES,
+  VIEW_FILTERS,
+  VIEW_SORTS,
   filtered,
   firstDir,
   titlesFilterOf,
   titlesParamsOf,
   titlesSortOf,
   type ListHandOver,
+  type ListView,
   type TitleSortKey,
   type TitlesFilter,
   type TitlesSort,
@@ -23,47 +26,95 @@ import { useQuery } from '../lib/useQuery';
 import { KATALOG_BASE, useGql } from '../lib/gql';
 import { codeOf } from '../lib/errors';
 import { useDownload } from '../lib/download';
-import { HAS_ORIGINAL_OPTIONS, LIST_Q, LIST_Q_UNSIZED, listVariables, withoutSizes, yearOptions } from './catalog';
-import { LIBRARIES_Q, TITLES_Q, effectiveFilter, matchText, noLibraries, noTitles, titlesCsvUrl, titlesVariables, type TitleRow } from './titles';
+import { HAS_ORIGINAL_OPTIONS, yearOptions } from './catalog';
+import { LIBRARIES_Q, TITLES_Q, effectiveFilter, matchText, noLibraries, titlesCsvUrl, titlesVariables, type TitleRow } from './titles';
 import type { ReadPage } from './paged';
-import { ONE_ANSWER_MOST, listNumbers } from './lists';
+import { listNumbers } from './lists';
 import { usePagedList } from './usePagedList';
 import { ListFooter, SortSelect } from './ListParts';
 import { sizeText } from './compliance';
+import { fmtCount } from './numbers';
 import { noticeFrom, type DeletionNotice } from './deletion';
 import { titleDeleted } from './outcome';
-import { statusState } from './status';
-import { adminViewHref, episodeStateText } from './processing';
+import { statusShown } from './catalogStatus';
+import { adminViewHref } from './processing';
 import { BASE_NOSLASH } from '../lib/basepath';
-import { CouldntLoad, Loading, ReadFailed } from './States';
+import { CouldNot, Stale, useAfter } from './ViewStates';
 import { useOutcome } from './useOutcome';
-import { TITLES_WORDS as W, couldnt } from './words';
+import { Posters } from './Posters';
+import { comesBack, keepLayout, keepPlace, layoutOf, placeOf, type Layout } from './listPlace';
+import { TITLES_WORDS as W, VIEW_WORDS, couldnt } from './words';
 
 const GENRES_Q = `{ genres { name } }`;
 
-const TYPE_OPTIONS = [{ label: W.all, value: '' }, ...TITLE_TYPES.map((t) => ({ label: t as string, value: t as string }))];
-const MATCH_OPTIONS = [
-  { label: W.all, value: '' },
-  { label: W.matched, value: 'matched' },
-  { label: W.notMatched, value: 'not-matched' },
-  { label: W.byHand, value: 'by-hand' },
-];
-const FILE_OPTIONS = [
-  { label: W.all, value: '' },
-  { label: W.gone, value: 'gone' },
+const all = { label: W.all, value: '' };
+const TYPE_OPTIONS = [all, ...TITLE_TYPES.map((t) => ({ label: t as string, value: t as string }))];
+const MATCH_OPTIONS = [all, { label: W.matched, value: 'matched' }, { label: W.notMatched, value: 'not-matched' }, { label: W.byHand, value: 'by-hand' }];
+const FILE_OPTIONS = [all, { label: W.gone, value: 'gone' }];
+
+// the columns that sort on the server, by the name each has in the address,
+// and the word the select of a narrow box and of the posters has for it
+const SORT_COLUMNS: Record<TitleSortKey, string> = {
+  added: 'added',
+  title: 'title',
+  year: 'year',
+  original: 'originalBytes',
+  package: 'packageBytes',
+  seasons: 'seasons',
+  episodes: 'episodes',
+  ready: 'ready',
+  gone: 'gone',
+  size: 'size',
+};
+const SORT_WORDS: Record<TitleSortKey, string> = {
+  added: W.added,
+  title: W.title,
+  year: W.year,
+  original: W.original,
+  package: W.package,
+  seasons: W.seasons,
+  episodes: W.episodes,
+  ready: W.ready,
+  gone: W.filesGone,
+  size: W.size,
+};
+
+// a number of a series, and '—' where katalog-manager says none
+const numberColumn = (id: string, header: string, of: (r: TitleRow) => number | null): DataTableColumn<TitleRow> => ({
+  id,
+  header,
+  align: 'right',
+  importance: 'low',
+  firstSortDirection: 'descending',
+  cell: (r) => {
+    const n = of(r);
+    return <span className="kat__num">{n == null ? '—' : fmtCount(n)}</span>;
+  },
+});
+
+const sizeColumn = (id: string, header: string, of: (r: TitleRow) => number | null): DataTableColumn<TitleRow> => ({
+  id,
+  header,
+  align: 'right',
+  importance: 'low',
+  firstSortDirection: 'descending',
+  cell: (r) => <span className="kat__num">{sizeText(of(r))}</span>,
+});
+
+// What a series has: its numbers, and what its episodes take on disk.
+const seriesColumns: DataTableColumn<TitleRow>[] = [
+  numberColumn('seasons', W.seasons, (r) => r.seasonCount),
+  numberColumn('episodes', W.episodes, (r) => r.episodeCount),
+  numberColumn('ready', W.ready, (r) => r.readyEpisodeCount),
+  numberColumn('gone', W.filesGone, (r) => r.goneEpisodeCount),
+  sizeColumn('size', W.size, (r) => r.episodeBytes),
 ];
 
-// the columns that sort on the server, by the name each has in the address
-const SORT_COLUMNS: Record<TitleSortKey, string> = { title: 'title', year: 'year', original: 'originalBytes', package: 'packageBytes', added: 'added' };
-// the same five, by the columns' names, for the select of a narrow box
-const SORT_OPTIONS = (Object.keys(SORT_COLUMNS) as TitleSortKey[]).map((key) => ({ value: key, label: W[key] }));
-
-// What each item has on disk: whether it has an original, badged as the
-// packaged column badges its state, a word either way, '—' only where
-// katalog-manager says nothing (a series, a season, an album), and the sizes
-// of its originals and of its package as the rules view writes sizes, numbers
-// to the right in figures of one width, '—' for none.
-const sizeColumns: DataTableColumn<TitleRow>[] = [
+// What a movie and anything else has on disk: whether it has an original, a
+// word either way, '—' only where katalog-manager says nothing (a season, an
+// album), the sizes of its originals and of its package, and whether it is
+// packaged.
+const diskColumns: DataTableColumn<TitleRow>[] = [
   {
     id: 'hasOriginal',
     header: W.hasOriginal,
@@ -81,62 +132,71 @@ const sizeColumns: DataTableColumn<TitleRow>[] = [
         <Badge tone="neutral">no</Badge>
       ),
   },
+  sizeColumn('originalBytes', W.original, (r) => r.originalBytes),
+  sizeColumn('packageBytes', W.package, (r) => r.packageBytes),
   {
-    id: 'originalBytes',
-    header: W.original,
-    align: 'right',
+    id: 'isPackaged',
+    header: W.packaged,
     importance: 'low',
-    firstSortDirection: 'descending',
-    cell: (r) => <span className="kat__num">{sizeText(r.originalBytes)}</span>,
-  },
-  {
-    id: 'packageBytes',
-    header: W.package,
-    align: 'right',
-    importance: 'low',
-    firstSortDirection: 'descending',
-    cell: (r) => <span className="kat__num">{sizeText(r.packageBytes)}</span>,
+    sortable: false,
+    cell: (r) =>
+      r.isPackaged ? (
+        <Badge tone="green" dot>
+          {W.ready}
+        </Badge>
+      ) : (
+        <Badge tone="neutral">—</Badge>
+      ),
   },
 ];
 
-export function CatalogList() {
+// the genres and libraries as last read, so that a list come back to asks its
+// question at once
+const known: { genres: string[] | null; libraries: { id: string; name: string }[] | null } = { genres: null, libraries: null };
+
+/** The view movies, series or other: the search, the filters and the sort in
+ *  the address, the list 50 at a time as a table or, for movies and series, as
+ *  posters. */
+export function CatalogList({ view }: { view: ListView }) {
+  const words = VIEW_WORDS[view];
   const nav = useNavigate();
-  // What the item page just deleted, if it did (see ItemDetail's delete).
+  const navigation = useNavigationType();
+  // What a title's page just deleted, if it did (see ItemDetail's delete).
   const loc = useLocation();
   const deleted = noticeFrom(loc.state);
   const gql = useGql();
   // the latest fetcher: a silent renew of the token does not read the list again
   const gqlRef = useRef(gql);
   gqlRef.current = gql;
+  // where the admin was, where this is a list come back to
+  const [back] = useState(() => (comesBack(navigation, loc.state) ? placeOf<TitleRow>(view) : null));
 
   // the search, the filters and the sort are in the address, so a list can be
   // linked to and comes back with a reload and the back button; a change
   // replaces the address, it adds no step to the history
   const [params, setParams] = useSearchParams();
-  const asked = titlesFilterOf(params);
-  const sort = titlesSortOf(params);
+  const asked = titlesFilterOf(params, view);
+  const sort = titlesSortOf(params, view);
 
-  // A katalog-manager older than titles refuses it: the list is then the one
-  // it has, items, the newest, without a sort, a next page, library, match,
-  // added or a CSV. Every read asks titles first, so an updated one is used
-  // at once. One older than the sizes is read without them too.
-  const [older, setOlder] = useState(false);
-  const [sized, setSized] = useState(true);
-  const sizedRef = useRef(sized);
+  const [layout, setLayout] = useState<Layout>(() => (view === 'other' ? 'table' : layoutOf(view)));
+  const posters = layout === 'posters';
+  const show = (next: Layout) => {
+    keepLayout(view, next);
+    setLayout(next);
+  };
 
   const genresData = useQuery<{ genres: { name: string }[] }>(GENRES_Q);
   const librariesData = useQuery<{ libraries: { id: string; name: string }[] }>(LIBRARIES_Q);
-  const genres = genresData.data ? genresData.data.genres.map((g) => g.name) : null;
-  const libraries = librariesData.data?.libraries ?? (noLibraries(librariesData.error) ? [] : null);
+  if (genresData.data) known.genres = genresData.data.genres.map((g) => g.name);
+  if (librariesData.data) known.libraries = librariesData.data.libraries;
+  else if (noLibraries(librariesData.error)) known.libraries = [];
+  const { genres, libraries } = known;
 
   // what the address asks for that the catalog has
-  const filter = effectiveFilter(asked, { genres, libraries, older });
+  const filter = effectiveFilter(asked, { genres, libraries });
   // the column and the filter library, and the filter file, show once the
   // catalog has libraries
-  const withLibraries = !older && !!libraries?.length;
-  // what is asked of titles; an older katalog-manager takes what it knows of
-  // it, so the list's question stays the same while that changes
-  const question = effectiveFilter(asked, { genres, libraries, older: false });
+  const withLibraries = !!libraries?.length;
   // a library or a file in the address is asked only once the libraries say
   // whether it is one, and a genre once the genres do
   const needsLibraries = !!(asked.library || asked.file) && libraries === null;
@@ -148,73 +208,85 @@ export function CatalogList() {
   // empty state's clear filters do; the sort stays
   const clearFilters = () => change(NO_TITLES_FILTER, sort);
   const sortBy = (next: DataTableSort) => {
-    const key = (Object.keys(SORT_COLUMNS) as TitleSortKey[]).find((k) => SORT_COLUMNS[k] === next.columnId);
+    const key = VIEW_SORTS[view].find((k) => SORT_COLUMNS[k] === next.columnId);
     if (key) change(filter, { sort: key, dir: next.direction === 'ascending' ? 'asc' : 'desc' });
   };
 
   // ---- the rows
 
-  const vars = titlesVariables(question, sort);
+  const vars = titlesVariables(view, filter, sort);
   const filtering = filtered(filter);
   const refetchLibraries = librariesData.refetch;
 
-  const readTitles: ReadPage<TitleRow> = async ({ first, after }) => {
+  const reader: ReadPage<TitleRow> = async ({ first, after }) => {
     const d = await gqlRef.current<{ titles: { total: number; nextCursor: string | null; rows: TitleRow[] }; all?: { total: number } }>(TITLES_Q, {
       ...vars,
       first,
       after,
-      filtered: filtered(question) && !after,
+      filtered: filtering && !after,
     });
     return { rows: d.titles.rows, total: d.titles.total, nextCursor: d.titles.nextCursor, all: after ? undefined : (d.all?.total ?? null) };
   };
-  // one answer holds all an older katalog-manager gives
-  const readItems: ReadPage<TitleRow> = async () => {
-    const read = async () => {
-      if (sizedRef.current) {
-        try {
-          return await gqlRef.current<{ items: TitleRow[] }>(LIST_Q, listVariables(question, true));
-        } catch (e) {
-          if (!withoutSizes(e instanceof Error ? e.message : String(e))) throw e;
-          sizedRef.current = false;
-          setSized(false);
-        }
-      }
-      return gqlRef.current<{ items: TitleRow[] }>(LIST_Q_UNSIZED, listVariables(question, false));
-    };
-    const { items } = await read();
-    return { rows: items, total: items.length < ONE_ANSWER_MOST ? items.length : null, nextCursor: null };
-  };
-  // titles, else the list an older katalog-manager has
-  const reader: ReadPage<TitleRow> = async (ask) => {
-    try {
-      const page = await readTitles(ask);
-      setOlder(false);
-      sizedRef.current = true;
-      setSized(true);
-      return page;
-    } catch (e) {
-      if (ask.after || !noTitles(e instanceof Error ? e.message : String(e))) throw e;
-      const page = await readItems(ask);
-      setOlder(true);
-      return page;
-    }
-  };
 
+  const linkSelector = posters ? '.kat__card' : 'tbody a';
   const { list, paged, current, key, more, retryMore, retryRead, table, showMore, readAgain } = usePagedList<TitleRow, typeof vars>({
     idOf: (r) => r.id,
-    // a cursor refused, or a next page asked of one without titles: from the
-    // top
-    refused: (e) => codeOf(e) === 'BAD_CURSOR' || noTitles(e instanceof Error ? e.message : String(e)),
+    // a cursor refused: from the top
+    refused: (e) => codeOf(e) === 'BAD_CURSOR',
     reread: refetchLibraries,
     vars,
     ready,
     reader,
     // the search once the typing stops
     wait: (before) => (before.search !== vars.search && JSON.stringify({ ...before, search: null }) === JSON.stringify({ ...vars, search: null }) ? 300 : 0),
-    links: 'tbody a',
+    links: linkSelector,
+    kept: back,
   });
   // a title deleted from its page while the admin was already here
   useEffect(() => titleDeleted.subscribe(() => list.refresh()), [list]);
+
+  // ---- the place in the list, kept for the way back from a title
+
+  const root = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(back?.scroll ?? 0);
+  const opened = useRef<string | null>(null);
+  const open = (id: string) => {
+    opened.current = id;
+  };
+  useLayoutEffect(() => {
+    // the app's content scrolls by itself, not the page
+    const content = root.current?.closest<HTMLElement>('.nc-applayout__content');
+    if (!content) return;
+    const note = () => {
+      scrolled.current = content.scrollTop;
+    };
+    content.addEventListener('scroll', note, { passive: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (back) {
+      // after the layout's own scroll to the top, where its view changed
+      timer = setTimeout(() => {
+        content.scrollTop = back.scroll;
+        const link = back.opened ? root.current?.querySelector<HTMLElement>(`a[data-title="${CSS.escape(back.opened)}"]`) : null;
+        link?.focus({ preventScroll: true });
+      }, 0);
+    }
+    return () => {
+      clearTimeout(timer);
+      content.removeEventListener('scroll', note);
+      const s = list.snapshot();
+      if (s.read && s.of !== null) {
+        keepPlace<TitleRow>(view, { key: s.of, rows: s.rows, total: s.total, all: s.all, next: s.next, scroll: scrolled.current, opened: opened.current });
+      }
+    };
+    // the view's own, for as long as it is open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // when the rows on the screen were last read
+  const loadedAt = useRef(Date.now());
+  useEffect(() => {
+    if (paged.read && !paged.reading && !paged.error) loadedAt.current = Date.now();
+  }, [paged.read, paged.reading, paged.error, paged.rows]);
 
   // a box too narrow, at this text size, for the poster beside a title, and
   // one too narrow for three columns
@@ -230,7 +302,7 @@ export function CatalogList() {
       columnBox(el);
       sortBox(el);
     },
-    [posterBox, columnBox, sortBox],
+    [table, posterBox, columnBox, sortBox],
   );
 
   // ---- download CSV
@@ -242,7 +314,7 @@ export function CatalogList() {
     setSaving(true);
     try {
       await outcome.attempt(couldnt('download', 'the CSV'), async () => {
-        await download(titlesCsvUrl(KATALOG_BASE, vars), 'titles.csv');
+        await download(titlesCsvUrl(KATALOG_BASE, vars), `${view}.csv`);
         return { done: true, text: '' };
       });
     } finally {
@@ -254,62 +326,49 @@ export function CatalogList() {
 
   const rows = paged.rows;
   const failed = paged.error;
-  const { count, footer } = listNumbers(paged, { current, older, filtering });
+  const { count, footer } = listNumbers(paged, { current, older: false, filtering });
+  const from: ListHandOver = { view, list: loc.search };
 
   // the columns that fold first, then second, drop under the title as the
   // table narrows (TITLES_POPIN); title, type and status stay, unless the box
-  // is too narrow for the three at this text size (TITLES_NARROW_REM)
+  // is too narrow for them at this text size (TITLES_NARROW_REM)
   const stays = narrow ? ('medium' as const) : ('high' as const);
   const columns: DataTableColumn<TitleRow>[] = [
     {
       id: 'title',
       header: W.title,
       importance: 'high',
-      sortable: !older,
       // the poster and the title in one cell, so what drops under the row
       // drops under the title; the title a real link: reachable by keyboard,
       // and it opens in a new tab
       cell: (r) => (
         <span className="kat__titlewithposter">
           {!posterless && <Thumb url={r.posterUrl} />}
-          <Link className="kat__break" to={`/item/${r.id}`} state={{ list: loc.search } satisfies ListHandOver}>
+          <Link className="kat__break" to={`/item/${r.id}`} state={from} data-title={r.id} onClick={() => open(r.id)}>
             {r.title}
           </Link>
         </span>
       ),
     },
-    { id: 'type', header: W.type, importance: stays, sortable: false, cell: (r) => <Badge>{r.type}</Badge> },
-    { id: 'year', header: W.year, align: 'right', importance: 'medium', sortable: !older, firstSortDirection: 'descending', cell: (r) => r.year ?? '—' },
-    ...(withLibraries
+    ...(view === 'other' ? [{ id: 'type', header: W.type, importance: stays, sortable: false, cell: (r: TitleRow) => <Badge>{r.type}</Badge> }] : []),
+    { id: 'year', header: W.year, align: 'right', importance: 'medium', firstSortDirection: 'descending', cell: (r) => r.year ?? '—' },
+    ...(withLibraries && view !== 'series'
       ? [{ id: 'library', header: W.library, importance: 'medium' as const, sortable: false, cell: (r: TitleRow) => <span className="kat__break">{r.inLibrary?.name ?? '—'}</span> }]
       : []),
-    ...(older ? [] : [{ id: 'match', header: W.match, importance: 'medium' as const, sortable: false, cell: (r: TitleRow) => <span className="kat__nowrap">{matchText(r.match)}</span> }]),
-    ...(sized ? sizeColumns.map((c) => (older ? { ...c, sortable: false } : c)) : []),
-    {
-      id: 'isPackaged',
-      header: W.packaged,
-      importance: 'low',
-      sortable: false,
-      cell: (r) =>
-        r.isPackaged ? (
-          <Badge tone="green" dot>
-            {W.ready}
-          </Badge>
-        ) : (
-          <Badge tone="neutral">—</Badge>
-        ),
-    },
+    ...(view === 'series' ? seriesColumns : []),
+    ...(view === 'other' ? [] : [{ id: 'match', header: W.match, importance: 'medium' as const, sortable: false, cell: (r: TitleRow) => <span className="kat__nowrap">{matchText(r.match)}</span> }]),
+    ...(view === 'series' ? [] : diskColumns),
     {
       id: 'status',
       header: W.status,
       importance: stays,
       sortable: false,
       cell: (r) => {
-        const s = r.overallStatus?.overallStatus ?? 'unknown';
-        return <Status state={statusState(s)} text={episodeStateText(s)} />;
+        const s = statusShown(r.catalogStatus, r.type);
+        return <Status state={s.state} text={s.text} />;
       },
     },
-    ...(older ? [] : [{ id: 'added', header: W.added, importance: 'low' as const, firstSortDirection: 'descending' as const, cell: (r: TitleRow) => <DateCell value={r.createdAt} /> }]),
+    { id: 'added', header: W.added, importance: 'low', firstSortDirection: 'descending', cell: (r) => <DateCell value={r.createdAt} /> },
   ];
 
   const select = (id: keyof TitlesFilter, label: string, options: { label: string; value: string }[], param: string = id): FilterDef => ({
@@ -320,111 +379,150 @@ export function CatalogList() {
     onChange: set(id),
     options,
   });
+  const has = (id: keyof TitlesFilter) => VIEW_FILTERS[view].includes(id);
   const filters: FilterDef[] = [
-    select('type', W.type, TYPE_OPTIONS),
-    select('genre', W.genre, [{ label: W.all, value: '' }, ...(genres ?? []).map((g) => ({ label: g, value: g }))]),
+    ...(has('type') ? [select('type', W.type, TYPE_OPTIONS)] : []),
+    select('genre', W.genre, [all, ...(genres ?? []).map((g) => ({ label: g, value: g }))]),
     select('year', W.year, yearOptions(filter.year)),
-    ...(withLibraries ? [select('library', W.library, [{ label: W.all, value: '' }, ...libraries!.map((l) => ({ label: l.name, value: l.id }))])] : []),
-    ...(older ? [] : [select('match', W.match, MATCH_OPTIONS)]),
-    ...(sized ? [select('hasOriginal', W.hasOriginal, HAS_ORIGINAL_OPTIONS, 'original')] : []),
+    ...(withLibraries ? [select('library', W.library, [all, ...libraries!.map((l) => ({ label: l.name, value: l.id }))])] : []),
+    ...(has('match') ? [select('match', W.match, MATCH_OPTIONS)] : []),
+    ...(has('hasOriginal') ? [select('hasOriginal', W.hasOriginal, HAS_ORIGINAL_OPTIONS, 'original')] : []),
     ...(withLibraries ? [select('file', W.file, FILE_OPTIONS)] : []),
   ];
 
   // a shared link's library or file, while the libraries can't be read: the
   // list asked for can't be shown
   const unread = needsLibraries && librariesData.error ? librariesData.error : null;
-  const loading = !unread && !failed && paged.of === null;
+  const loading = !unread && !failed && (paged.of === null || (!paged.read && rows.length === 0));
+  const loadingShown = useAfter(loading);
+  const nothing = !loading && current && paged.read && rows.length === 0 && paged.reading === null;
+
+  const empty = filtering ? (
+    <EmptyState
+      illustration="search"
+      size="sm"
+      headingLevel={3}
+      title={W.noMatches}
+      actions={
+        <Button size="sm" onClick={clearFilters}>
+          {W.clearFilters}
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState
+      illustration="empty"
+      size="sm"
+      headingLevel={3}
+      title={words.none}
+      actions={
+        <TextLink className="kat__more-link" href={adminViewHref(BASE_NOSLASH, 'scans')}>
+          {W.openScans}
+        </TextLink>
+      }
+    />
+  );
+
+  const listTable = (of: readonly TitleRow[], busy: boolean) => (
+    <DataTable
+      columns={columns}
+      rows={[...of]}
+      rowKey={(r) => r.id}
+      aria-label={words.heading}
+      popinBelow={TITLES_POPIN}
+      dense
+      manualSort
+      sort={{ columnId: SORT_COLUMNS[sort.sort], direction: sort.dir === 'asc' ? 'ascending' : 'descending' }}
+      onSortChange={sortBy}
+      loading={busy}
+      empty={nothing ? empty : undefined}
+    />
+  );
+
+  const switchButton = (to: Layout, label: string, icon: typeof Rows3) => {
+    const Icon = icon;
+    const on = layout === to;
+    return (
+      <Button variant="ghost" size="sm" className={on ? 'kat__switch kat__switch--on' : 'kat__switch'} aria-pressed={on} leading={<Icon size={14} />} onClick={() => show(to)}>
+        {label}
+      </Button>
+    );
+  };
 
   return (
-    <div className="kat__view">
-      {deleted && (
-        <Deleted
-          notice={deleted}
-          onDismiss={() => nav({ pathname: loc.pathname, search: loc.search }, { replace: true, state: null })}
-        />
-      )}
-      <Heading level={2}>{W.heading}</Heading>
+    <div className="kat__view" ref={root}>
+      {deleted && <Deleted notice={deleted} onDismiss={() => nav({ pathname: loc.pathname, search: loc.search }, { replace: true, state: null })} />}
+      <Heading level={2}>{words.heading}</Heading>
       {/* the design system's filter bar: the search, the facets, clear all
           and the count of all that match; on a narrow screen the facets fold
-          behind "filters". The year is a select: the bar counts and clears
-          its facets only */}
+          behind "filters" */}
       <FilterBar
-        search={{ value: asked.search, onChange: set('search'), placeholder: W.searchPlaceholder, label: W.search }}
+        search={{ value: asked.search, onChange: set('search'), placeholder: words.search, label: W.search }}
         filters={filters}
         onClearAll={clearFilters}
         resultCount={count}
       />
-      {/* every title the filters match, in the table's order, as a CSV; an
-          older katalog-manager writes none. Where a column that sorts is
-          folded under the title, the sort is picked beside it, each column in
-          its first direction */}
-      {!older && (
-        <div className={folded ? 'kat__tools' : undefined}>
-          {/* drawn as part of the bar, but outside the toolbar: a toolbar has
-              one tab stop, and a select takes the arrow keys that would leave
-              it */}
-          {folded && <SortSelect value={sort.sort} options={SORT_OPTIONS} onPick={(key) => change(filter, { sort: key, dir: firstDir(key) })} />}
-          <Toolbar label={W.heading}>
-            <Button variant="ghost" size="sm" leading={<Download size={14} />} loading={saving} disabled={!ready || (current && paged.total === 0)} onClick={() => void saveCsv()}>
-              {W.download} <KeepCase>CSV</KeepCase>
-            </Button>
-          </Toolbar>
-        </div>
-      )}
+      {/* where a column that sorts is folded under the title, and always with
+          posters, the sort is picked beside the toolbar, each sort in its
+          first direction. It is outside the toolbar: a toolbar has one tab
+          stop, and a select takes the arrow keys that would leave it */}
+      <div className="kat__tools">
+        {(posters || folded) && (
+          <SortSelect value={sort.sort} options={VIEW_SORTS[view].map((value) => ({ value, label: SORT_WORDS[value] }))} onPick={(by) => change(filter, { sort: by, dir: firstDir(by) })} />
+        )}
+        <Toolbar label={words.heading}>
+          {view !== 'other' && switchButton('table', W.table, Rows3)}
+          {view !== 'other' && switchButton('posters', W.posters, LayoutGrid)}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="kat__download"
+            leading={<Download size={14} />}
+            loading={saving}
+            disabled={!ready || (current && paged.total === 0)}
+            onClick={() => void saveCsv()}
+          >
+            {W.download} <KeepCase>CSV</KeepCase>
+          </Button>
+        </Toolbar>
+      </div>
       {outcome.banner}
 
-      {failed && paged.read && <ReadFailed what="the titles" error={failed} retryRef={retryRead} onRetry={() => readAgain(() => list.refresh())} />}
+      {failed && paged.read && <Stale since={loadedAt.current} error={failed} retryRef={retryRead} onRetry={() => readAgain(() => list.refresh())} />}
       {unread ? (
-        <CouldntLoad what="the titles" error={unread} onRetry={librariesData.refetch} />
+        <CouldNot what={words.what} error={unread} onRetry={librariesData.refetch} />
       ) : failed && !paged.read ? (
-        <CouldntLoad what="the titles" error={failed} retryRef={retryRead} onRetry={() => readAgain(() => list.show(key, reader))} />
-      ) : loading || (!paged.read && rows.length === 0) ? (
-        <Loading what="Loading the titles" />
+        <CouldNot what={words.what} error={failed} retryRef={retryRead} onRetry={() => readAgain(() => list.show(key, reader))} />
+      ) : loading ? (
+        loadingShown && (
+          <div>
+            <span className="nc-sr-only" role="status">
+              {words.loading}
+            </span>
+            {posters ? (
+              <div className="kat__page-state">
+                <Spinner />
+              </div>
+            ) : (
+              listTable([], true)
+            )}
+          </div>
+        )
       ) : (
-        <div ref={tableRef}>
-          <DataTable
-            columns={columns}
-            rows={rows}
-            rowKey={(r) => r.id}
-            aria-label="titles"
-            popinBelow={TITLES_POPIN}
-            dense
-            manualSort={!older}
-            sort={older ? null : { columnId: SORT_COLUMNS[sort.sort], direction: sort.dir === 'asc' ? 'ascending' : 'descending' }}
-            onSortChange={sortBy}
-            loading={!current || paged.reading !== null}
-            empty={
-              !current ? undefined : filtering ? (
-                <EmptyState
-                  illustration="search"
-                  size="sm"
-                  headingLevel={3}
-                  title={W.noMatches}
-                  actions={
-                    <Button size="sm" onClick={clearFilters}>
-                      {W.clearFilters}
-                    </Button>
-                  }
-                />
-              ) : (
-                <EmptyState
-                  illustration="empty"
-                  size="sm"
-                  headingLevel={3}
-                  title={W.noTitles}
-                  actions={
-                    <TextLink className="kat__more-link" href={adminViewHref(BASE_NOSLASH, 'scans')}>
-                      {W.openScans}
-                    </TextLink>
-                  }
-                />
-              )
-            }
-          />
+        <div ref={tableRef} className="kat__listbox">
+          {posters ? (
+            nothing ? (
+              empty
+            ) : (
+              <Posters rows={rows} label={words.heading} from={from} busy={!current || paged.reading !== null} onOpen={open} />
+            )
+          ) : (
+            listTable(rows, !current || paged.reading !== null)
+          )}
         </div>
       )}
 
-      <ListFooter footer={footer} what="the titles" loading={paged.moreAsked} error={paged.moreError} moreRef={more} retryRef={retryMore} onMore={showMore} />
+      <ListFooter footer={footer} what={words.what} loading={paged.moreAsked} error={paged.moreError} moreRef={more} retryRef={retryMore} onMore={showMore} />
     </div>
   );
 }
@@ -449,7 +547,7 @@ function Thumb({ url }: { url: string | null }) {
 // Deleted says what the last delete removed, and the errors it met, in a
 // banner that stays until the admin dismisses it: a warning where the
 // delete met errors.
-function Deleted({ notice, onDismiss }: { notice: DeletionNotice; onDismiss: () => void }) {
+export function Deleted({ notice, onDismiss }: { notice: DeletionNotice; onDismiss: () => void }) {
   return (
     <Banner className="kat__notice" state={notice.errors.length ? 'warning' : 'success'} live="polite" onDismiss={onDismiss}>
       <span className="kat__line">deleted “{notice.title}”</span>

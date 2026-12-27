@@ -1,10 +1,10 @@
 // A view's list read a page at a time (PagedList) as React holds it: another
 // question reads from the top, a catalog event reads the rows shown again,
 // and the focus goes back where a button that read was.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { debounced, useCatalogStream } from '../lib/stream';
 import { hidden, useBackToFront } from '../lib/visible';
-import { PagedList, type ReadPage } from './paged';
+import { PagedList, type Paged, type ReadPage } from './paged';
 
 export function usePagedList<R, V>({
   idOf,
@@ -16,6 +16,7 @@ export function usePagedList<R, V>({
   wait,
   links,
   live = true,
+  kept,
 }: {
   idOf: (row: R) => string;
   /** the server won't take the cursor, so the list is read from the top */
@@ -33,6 +34,8 @@ export function usePagedList<R, V>({
   links: string;
   /** false: a catalog event reads nothing, where a read is costly */
   live?: boolean;
+  /** a list come back to: its question and the rows shown of it */
+  kept?: (Pick<Paged<R>, 'rows' | 'total' | 'all' | 'next'> & { key: string }) | null;
 }) {
   const key = JSON.stringify(vars);
   // the latest reread: the list keeps the functions it was made with
@@ -43,6 +46,14 @@ export function usePagedList<R, V>({
 
   // another question reads from the top
   const shown = useRef<{ key: string; vars: V } | null>(null);
+  // come back to the same question: its rows stand before the first paint
+  useLayoutEffect(() => {
+    if (shown.current || !kept || kept.key !== key || !ready) return;
+    shown.current = { key, vars };
+    list.restore(key, reader, kept);
+    // once, as the view opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list]);
   useEffect(() => {
     // asked already: a letter typed and taken back keeps the rows
     if (!ready || shown.current?.key === key) return;

@@ -110,6 +110,17 @@ export class PagedList<R> {
     void this.run('first', this.gen);
   }
 
+  /** A list the admin comes back to: the rows that were shown stand at once,
+   *  and are read again in place. */
+  restore(key: string, reader: ReadPage<R>, kept: Pick<Paged<R>, 'rows' | 'total' | 'all' | 'next'>): void {
+    this.gen++;
+    this.reader = reader;
+    this.refreshAsked = false;
+    this.extra = 0;
+    this.set({ want: key, of: key, rows: kept.rows, total: kept.total, all: kept.all, next: kept.next, read: true, moreAsked: false, error: null, moreError: null });
+    this.start('refresh');
+  }
+
   /** The next page, of the rows shown: none while another question is being read. */
   more(): void {
     const s = this.state;

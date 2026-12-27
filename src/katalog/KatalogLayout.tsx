@@ -1,19 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppLayout, EmptyState, Heading, Icon, Spinner, Text } from '@nalet/design-system';
 import type { SideNavGroup } from '@nalet/design-system';
-import { Activity, Film, FolderSearch, FolderX, Folders, Layers, ListChecks, Settings, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Film, FolderSearch, FolderX, Folders, Layers, ListChecks, Settings, Shapes, TriangleAlert, Tv, Workflow, type LucideIcon } from 'lucide-react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { APPS, attentionCount, attentionNav, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type View } from '../lib/apps';
+import { APPS, VIEWS, attentionCount, attentionNav, handOverOf, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type ListView, type View } from '../lib/apps';
+import { debounced, useCatalogStream } from '../lib/stream';
 import { BASE_NOSLASH, stripBase } from '../lib/basepath';
 import { useGql } from '../lib/gql';
 import { CONTENT_ID } from '../lib/portal';
 import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
 import { aboveFollows } from './outcome';
+import { OTHER_COUNT_Q } from './titles';
 import { AboveViews, useOutcome } from './useOutcome';
 import './katalog.css';
 
 const ICONS: Record<View['icon'], LucideIcon> = {
   film: Film,
+  tv: Tv,
+  shapes: Shapes,
   layers: Layers,
   'triangle-alert': TriangleAlert,
   'folder-search': FolderSearch,
@@ -29,11 +33,12 @@ const ICONS: Record<View['icon'], LucideIcon> = {
 // page is about, for the window's title, and needs attention's counts.
 interface LayoutContext {
   setThing: (name: string | null) => void;
+  setPageView: (view: ListView | null) => void;
   counts: Counts | undefined;
   // reads the counts again now, after an action that can change them
   rereadCounts: () => void;
 }
-const Context = createContext<LayoutContext>({ setThing: () => {}, counts: undefined, rereadCounts: () => {} });
+const Context = createContext<LayoutContext>({ setThing: () => {}, setPageView: () => {}, counts: undefined, rereadCounts: () => {} });
 
 // useRereadCounts is how a view tells the layout that what it just did can
 // change needs attention's number (a retry): the side navigation reads it
@@ -51,6 +56,45 @@ export function useThingTitle(name: string | null | undefined) {
     setThing(name?.trim() || null);
     return () => setThing(null);
   }, [name, setThing]);
+}
+
+// usePageView says which view the thing a page is about belongs to, once the
+// page knows it: the navigation marks that one.
+export function usePageView(view: ListView | null) {
+  const { setPageView } = useContext(Context);
+  useEffect(() => {
+    setPageView(view);
+    return () => setPageView(null);
+  }, [view, setPageView]);
+}
+
+// useOtherCount is how many titles the view other holds, asked as the catalog
+// app opens and when the stream says the catalog changed; 0 until it says, and
+// from a katalog-manager that can't say.
+function useOtherCount(on: boolean): number {
+  const gql = useGql();
+  const gqlRef = useRef(gql);
+  gqlRef.current = gql;
+  const [count, setCount] = useState(0);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    gqlRef
+      .current<{ titles: { total: number } }>(OTHER_COUNT_Q)
+      .then((d) => live && setCount(d.titles.total))
+      .catch(() => {
+        // the answer before stands
+      });
+    return () => {
+      live = false;
+    };
+  }, [on, round]);
+  const [again] = useState(() => debounced(() => setRound((n) => n + 1), 1200));
+  useCatalogStream(() => {
+    if (on) again();
+  });
+  return count;
 }
 
 // useAttentionCounts reads the failed steps and the titles that break a rule
@@ -93,6 +137,11 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   const nav = useNavigate();
   const loc = useLocation();
   const at = viewAt(app, loc.pathname);
+  const [pageView, setPageView] = useState<ListView | null>(null);
+  // a page about one thing belongs to the thing's view: as the page says, and
+  // until it does the view it was opened from
+  const shownView = at?.inside && !at.view ? VIEWS.find((v) => v.key === (pageView ?? handOverOf(loc.state)?.view)) : at?.view;
+  const others = useOtherCount(app === 'catalog');
   const { counts, reread } = useAttentionCounts(app === 'admin');
   const [thing, setThing] = useState<string | null>(null);
   const setThingStable = useCallback((name: string | null) => setThing(name), []);
@@ -109,14 +158,14 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   }, [aboveShown, loc.pathname, clearAbove]);
 
   useEffect(() => {
-    document.title = windowTitle(app, at?.inside ? thing : at?.view.name);
-  }, [app, at?.view.name, at?.inside, thing]);
+    document.title = windowTitle(app, at?.inside ? thing : at?.view?.name);
+  }, [app, at?.view?.name, at?.inside, thing]);
 
   const full = (v: View) => `${BASE_NOSLASH}${hrefOf(v)}`;
   const n = attentionCount(counts?.failed, counts?.breaking);
   const groups: SideNavGroup[] = viewsOf(app).map((g) => ({
     name: g.name,
-    views: g.views.map((v) => ({
+    views: g.views.filter((v) => v.key !== 'other' || others > 0 || shownView?.key === 'other').map((v) => ({
       href: full(v),
       name: v.name,
       icon: <Icon icon={ICONS[v.icon]} />,
@@ -129,7 +178,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
       className="kat__app"
       app={APPS[app].name}
       groups={groups}
-      current={at ? full(at.view) : undefined}
+      current={shownView ? full(shownView) : undefined}
       inside={at?.inside}
       skipLink={false}
       onNavigate={(e, href) => {
@@ -148,7 +197,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
           </div>
         )}
         <div className="kat__body">
-          <Context.Provider value={{ setThing: setThingStable, counts, rereadCounts: reread }}>
+          <Context.Provider value={{ setThing: setThingStable, setPageView, counts, rereadCounts: reread }}>
             <AboveViews.Provider value={above.sink}>
               {/* where a failure shows once the view that sent it was left */}
               {above.banner}

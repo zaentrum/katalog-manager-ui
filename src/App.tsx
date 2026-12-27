@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from 'react-oidc-context';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Facts, Heading, TextLink, Toaster, TopBar, UserMenu } from '@nalet/design-system';
 import { REASONS } from './katalog/words';
 import type { TopBarResultGroup, TopBarSearch } from '@nalet/design-system';
 import { ADMIN_ROLE, isAdmin } from './auth/admin';
-import { APPS, PRODUCT, REDIRECTS, appKeyOf, returnTo, type AppKey } from './lib/apps';
+import { APPS, PRODUCT, REDIRECTS, appKeyOf, returnTo, rootRedirect, type AppKey } from './lib/apps';
 import { CONTENT_ID, LAUNCHPAD_URL, deniedFacts, PORTAL_HOME, PORTAL_SETTINGS, SEARCH_LABEL, found, personOf, searchMessage, userMenuLabel, type Launchpad } from './lib/portal';
 import { KatalogLayout, NotYet, OpensOnAttention } from './katalog/KatalogLayout';
 import { CatalogList } from './katalog/CatalogList';
@@ -128,6 +128,13 @@ function ForAdministrators({ name }: { name: string }) {
   );
 }
 
+// ToList is the catalog's own address, which was the list of titles: it leads
+// to movies, or with type=series to series, with its query.
+function ToList() {
+  const loc = useLocation();
+  return <Navigate to={rootRedirect(loc.search)} replace state={loc.state} />;
+}
+
 // Console is the app, catalog or catalog admin by the mount, with its views
 // at their addresses (section The two apps and their views).
 function Console() {
@@ -153,7 +160,10 @@ function Console() {
           </>
         ) : (
           <>
-            <Route index element={<CatalogList />} />
+            <Route index element={<ToList />} />
+            <Route path="movies" element={<CatalogList key="movies" view="movies" />} />
+            <Route path="series" element={<CatalogList key="series" view="series" />} />
+            <Route path="other" element={<CatalogList key="other" view="other" />} />
             <Route
               path="collections"
               element={
