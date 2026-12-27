@@ -164,8 +164,9 @@ export async function standIn(state = ''): Promise<{ answer: (a: Asked) => Promi
 
 /** Opens the console at path ("/katalog-manage/processing"), its GraphQL
  *  answered by answer. box: a width every box has and says it has, so what
- *  goes by a box's width (the columns a table folds) is as on such a screen. */
-export async function openConsole(path: string, answer: (a: Asked) => Answered | Promise<Answered>, { box }: { box?: number } = {}): Promise<Console> {
+ *  goes by a box's width (the columns a table folds) is as on such a screen.
+ *  before: run once the DOM's globals stand, before the console is mounted. */
+export async function openConsole(path: string, answer: (a: Asked) => Answered | Promise<Answered>, { box, before }: { box?: number; before?: () => void } = {}): Promise<Console> {
   const mount = path.startsWith('/katalog-manage') ? '/katalog-manage' : '/katalog';
   const code = await bundle(mount);
   const win = new Window({ url: `http://console.test${path}`, width: 1400, height: 900 });
@@ -205,6 +206,7 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
 
   const exports = run(win, code);
   (globalThis as unknown as Record<string, unknown>).fetch = fetchStub;
+  before?.();
   // happy-dom lays nothing out and its ResizeObserver says nothing
   const observer = globalThis.ResizeObserver;
   if (box !== undefined) {

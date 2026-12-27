@@ -82,8 +82,8 @@ test('K.C34: the old address leads to movies with its query, and to series with 
   await s.close();
 });
 
-// node has a localStorage of its own in place of the DOM's: the browser's is
-// this one
+// whether the DOM's localStorage or node's own stands differs between node's
+// releases: the browser's is this one, put in place once the DOM stands
 function storage(kept: Record<string, string> = {}) {
   const items = new Map(Object.entries(kept));
   Object.defineProperty(globalThis, 'localStorage', {
@@ -93,12 +93,11 @@ function storage(kept: Record<string, string> = {}) {
 }
 
 test('K.C34: table or posters, remembered for each view in the browser', async () => {
-  storage({ 'katalog.layout.series': 'posters' });
-  const seen = await openConsole('/katalog/series', server.answer);
+  const seen = await openConsole('/katalog/series', server.answer, { before: () => storage({ 'katalog.layout.series': 'posters' }) });
   await seen.until(() => cards(seen).length === 4, 'as chosen before');
   await seen.close();
-  storage();
-  const c = await open();
+  const c = await openConsole('/katalog/movies', server.answer, { before: () => storage() });
+  await c.until(() => shown(c).length, 'the titles');
   assert.deepEqual(pressed(c), ['table true', 'posters false']);
   await c.click(c.button('posters'));
   await c.until(() => cards(c).length === 50, 'posters');
