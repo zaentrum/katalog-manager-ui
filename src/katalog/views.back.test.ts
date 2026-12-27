@@ -53,7 +53,7 @@ function intoView(seen: string[]) {
 }
 
 const deleted = (id: string): Answered => ({
-  data: { deleteItem: { itemId: id, items: 1, seasons: 0, episodes: id.startsWith('s') ? 1 : 0, files: 0, packages: 0, errors: [], kept: [], onlyCopies: [], unlinked: [] } },
+  data: { deleteItem: { itemId: id, deleted: true, itemsRemoved: 1, filesRemoved: 0, packagesRemoved: 0, errors: [], onlyCopies: [] } },
 });
 const deleting = (id: string): Answer => (a) => (DELETE.test(a.query) ? deleted(id) : server.answer(a));
 
