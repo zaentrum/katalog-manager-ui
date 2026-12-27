@@ -809,12 +809,19 @@
   background: var(--surface);
 }
 .kat__tools .nc-toolbar {
-  flex: 1 1 auto;
+  /* room for the two switches is enough to stand beside the sort; the rest of
+     the actions wrap inside the toolbar */
+  flex: 1 1 12rem;
   min-width: 0;
   min-height: 0;
   padding: 0;
   border: 0;
   background: none;
+}
+/* the toolbar's own box for actions is empty here, and would take half of the
+   room that puts download at the end */
+.kat__tools .nc-toolbar__actions:empty {
+  display: none;
 }
 /* scan now as a menu (several libraries): the toolbar's emphasized action, at
    the end of the bar as the others are. The design system's menu button has
@@ -843,8 +850,26 @@
   min-width: 0;
 }
 .kat__sort .nc-select {
+  flex: 0 1 auto;
   width: auto;
+  min-width: 0;
   max-width: 100%;
+}
+/* as wide as the chosen word, where the browser can: the two switches then
+   stand beside it on a phone */
+.kat__sort .nc-select__control {
+  field-sizing: content;
+}
+@media (max-width: 36rem) {
+  .kat__tools {
+    /* the sort stays on the first line when the toolbar takes two */
+    align-items: flex-start;
+    column-gap: var(--s-2);
+    padding-inline: var(--s-2);
+  }
+  .kat__tools .nc-toolbar {
+    flex-basis: 11rem;
+  }
 }
 /* the filters, then the table */
 .kat__wide > .kat__filterbar + * {
@@ -1162,13 +1187,20 @@
 /* on a phone the length and the status stand under the title */
 @container (max-width: 36rem) {
   .kat__episode {
-    grid-template-columns: 1.5rem 8rem minmax(0, 1fr);
+    grid-template-columns: 1.5rem 6rem minmax(0, 1fr);
     grid-template-areas:
       'number picture title'
       'number picture length'
       'number picture status';
     padding-inline: var(--s-1);
-    row-gap: var(--s-1);
+    row-gap: 0;
+  }
+  /* a season's four numbers stay on one line on a phone */
+  .kat__season-button {
+    padding-inline: var(--s-1);
+  }
+  .kat__season-facts {
+    column-gap: var(--s-3);
   }
 }
 /* with large text on a phone the picture stands over the title */

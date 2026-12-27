@@ -31,7 +31,6 @@ const path = () => window.location.pathname + window.location.search;
 const h1 = (c: Console) => c.text(c.find('h1')).replace(/^>\s*/, '');
 const tabs = (c: Console) => c.all('[role="tab"]').map((t) => c.text(t).replace(/\s*\d+$/, ''));
 const selected = (c: Console) => c.text(c.find('[role="tab"][aria-selected="true"]'));
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function series(at = '/katalog/item/s1', answer: (a: Asked) => Answered | Promise<Answered> = server.answer) {
   const c = await openConsole(at, answer);
@@ -106,14 +105,19 @@ test('K.C35: a season’s header is a button that says whether it is open; expan
 });
 
 test('K.C35: reading again keeps what was opened and closed', async () => {
-  const c = await series();
+  // the second reading names the episodes anew, so its arrival shows
+  let again = false;
+  const c = await series('/katalog/item/s1', async (a) => {
+    const r = await server.answer(a);
+    if (!again || !EPISODES.test(a.query)) return r;
+    const { episodes } = r.data as { episodes: { title: string }[] };
+    return { data: { episodes: episodes.map((e) => ({ ...e, title: `${e.title}, read again` })) } };
+  });
   await c.click(headers(c)[0]);
   await c.click(headers(c)[1]);
-  const reads = c.requests(EPISODES).length;
+  again = true;
   await c.note({ type: 'catalog.updated' });
-  await c.until(() => c.requests(EPISODES).length > reads, 'read again');
-  await sleep(30);
-  await c.until(() => true);
+  await c.until(() => titles(c).some((t) => t.endsWith(', read again')), 'read again');
   assert.deepEqual(openOnes(c), ['season 1']);
   await c.close();
 });
@@ -175,6 +179,9 @@ test('K.C35: an episode’s page leads back to its series, and to its season wit
   const way = c.all('.kat__way-back button').map((b) => c.text(b));
   assert.deepEqual(way, ['Pellam Bay', 'season 2']);
   assert.ok(c.text().includes('S02E01'), 'its place');
+  // the design system lowercases a badge and a button: a place keeps its capitals
+  assert.deepEqual(c.all('.kat__obj-actions .nc-keep-case').map((e) => c.text(e)), ['S02E01']);
+  assert.deepEqual(c.all('.kat__neighbours .nc-keep-case').map((e) => c.text(e)), ['S01E04', 'S02E02']);
   await c.click(c.button('season 2'));
   await c.until(() => headers(c).length, 'the series’ page');
   assert.equal(path(), '/katalog/item/s1?season=2');

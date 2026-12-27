@@ -592,7 +592,7 @@ function ItemPage({ id }: { id: string }) {
         trailing={step === 'next' ? <ChevronRight size={14} /> : undefined}
         onClick={() => nav(`/item/${to.id}`, { state: { ...onward, step } })}
       >
-        {place ?? word}
+        {place ? <KeepCase>{place}</KeepCase> : word}
       </Button>
     );
   };
@@ -642,7 +642,11 @@ function ItemPage({ id }: { id: string }) {
           </Heading>
           <div className="kat__obj-actions">
             <Badge tone="blue">{item.type}</Badge>
-            {isEpisode && placeName(item as Neighbour) && <Badge tone="neutral">{episodeLabel(item.seasonNumber, item.episodeNumber)}</Badge>}
+            {isEpisode && placeName(item as Neighbour) && (
+              <Badge tone="neutral">
+                <KeepCase>{episodeLabel(item.seasonNumber, item.episodeNumber)}</KeepCase>
+              </Badge>
+            )}
             {item.year != null && <Badge tone="neutral">{item.year}</Badge>}
             {item.rating != null && <Badge tone="neutral">★ {item.rating}</Badge>}
             {item.isPackaged && !isSeries && (
