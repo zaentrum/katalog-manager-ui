@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { sendsOnEnter } from './keys';
 import {
   Table,
@@ -21,21 +21,26 @@ import {
 } from '@nalet/design-system';
 import type { DataTableColumn, Fact, TableColumn } from '@nalet/design-system';
 import { ASSETS_POPIN, FIELDS_POPIN } from './tables';
-import { ArrowLeft, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ChevronLeft, ChevronRight, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { backToList, tabOf, tabParamsOf } from '../lib/apps';
-import { useThingTitle } from './KatalogLayout';
+import { backToList, handOverOf, tabOf, tabParamsOf, viewOfTitle, type ListHandOver } from '../lib/apps';
+import { debounced, useCatalogStream } from '../lib/stream';
+import { usePageView, useThingTitle } from './KatalogLayout';
 import { useArtwork } from '../lib/artwork';
 import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { statusState } from './status';
+import { statusShown, type CatalogStatus } from './catalogStatus';
+import { placeName, seasonKey, seasonLabel } from './series';
+import { sizeText } from './compliance';
+import { Deleted } from './CatalogList';
 import { fmtCount } from './numbers';
-import { fromItem, hasEpisodeCounts } from './people';
+import { episodeLabel, fromItem, hasEpisodeCounts } from './people';
 import { episodeStateText } from './processing';
-import { SeriesStructure } from './SeriesStructure';
+import { SeriesSeasons } from './SeriesSeasons';
 import { StepTimeline } from './StepTimeline';
 import { TitleWaits } from './TitleWaits';
-import { confirmsTitle, deletesFromDisk, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion';
+import { confirmsTitle, deletesFromDisk, noticeFrom, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion';
 import { CHANGED_SINCE, changedSince, chosen, deleteLabel, deleteMutation, notSent } from './removal';
 import { RemovalBody, RemovalResult, useRemovalPreview } from './RemovalDialog';
 import { codeOf } from '../lib/errors';
@@ -43,8 +48,9 @@ import { canReencode, reencodeDialogFacts, reencodeFacts, reencodeOutcome, type 
 import { afterDelete, titleDeleted } from './outcome';
 import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
-import { CouldntLoad, Loading, Nothing } from './States';
-import { EMPTY, FIELD_ACTIONS, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, NOT_IN_CATALOG, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { Nothing } from './States';
+import { CouldNot, PageLoading } from './ViewStates';
+import { EMPTY, FIELD_ACTIONS, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, SERIES_WORDS as SW, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { FieldsDialog } from './FieldsDialog';
 import { FIELDS, FIELDS_SELECTION, fieldName, sourceWord, valueOf, withoutFields, type Sources } from './fields';
@@ -129,9 +135,32 @@ interface Item {
   // the fields' sources, from a katalog-manager that has them
   sortTitle?: string | null;
   originalTitle?: string | null;
-  ageRating?: { minAge: number | null; minAgeOverride: number | null } | null;
+  ageRating?: { minAge: number | null; minAgeOverride: number | null; effectiveMinAge?: number | null } | null;
   fieldSources?: Sources | null;
+  // the title's status and a series' numbers, from a katalog-manager that
+  // says them
+  catalogStatus?: CatalogStatus | null;
+  backdropUrl?: string | null;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+  seasonCount?: number | null;
+  readyEpisodeCount?: number | null;
+  goneEpisodeCount?: number | null;
+  episodeBytes?: number | null;
+  series?: { id: string; title: string } | null;
+  previousEpisode?: Neighbour | null;
+  nextEpisode?: Neighbour | null;
 }
+interface Neighbour {
+  id: string;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+}
+
+const VIEWS_SELECTION = `catalogStatus seasonCount readyEpisodeCount goneEpisodeCount episodeBytes series { id title } previousEpisode { id seasonNumber episodeNumber } nextEpisode { id seasonNumber episodeNumber }`;
+// a katalog-manager older than them refuses the title that asks for them
+const withoutViews = (error: string | null | undefined) =>
+  !!error && /Cannot query field "(catalogStatus|seasonCount|readyEpisodeCount|goneEpisodeCount|episodeBytes|series|previousEpisode|nextEpisode)" on type "Item"/.test(error);
 
 const ITEM_Q = `query Item($id: ID!) {
   item(id: $id) {
@@ -147,12 +176,15 @@ const ITEM_Q = `query Item($id: ID!) {
     externalIds { source externalId }
     diagnostics { sourcePath sourceSize notes }
     episodeCount trackCount
+    backdropUrl seasonNumber episodeNumber ageRating { effectiveMinAge }
+    ${VIEWS_SELECTION}
   }
 }`;
 // the query as a katalog-manager takes it that is older than the counts, or
 // than the fields' sources
-function itemQuery(counted: boolean, sourced: boolean): string {
-  const q = counted ? ITEM_Q : ITEM_Q.replace('episodeCount trackCount', '');
+function itemQuery(counted: boolean, sourced: boolean, viewed: boolean): string {
+  const known = viewed ? ITEM_Q : ITEM_Q.replace(VIEWS_SELECTION, '');
+  const q = counted ? known : known.replace('episodeCount trackCount', '');
   return sourced ? q : q.replace(FIELDS_SELECTION, 'title year tagline description genres { name } tags');
 }
 
@@ -188,17 +220,21 @@ function ItemPage({ id }: { id: string }) {
   // as is one older than the fields' sources: the page then shows no sources
   // and edits as it did before them
   const [unsourced, setUnsourced] = useState(false);
+  // as is one older than the title's status and a series' numbers
+  const [unviewed, setUnviewed] = useState(false);
   // A count that can't be read leaves its tab without one, not the page
   // without the title.
-  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced), { id }, [id], countUnread);
+  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced, !unviewed), { id }, [id], countUnread);
   // the refusal is no error to show
   const uncountable = withoutCounts(error);
   const unsourceable = withoutFields(error);
-  const refused = uncountable || unsourceable;
+  const unviewable = withoutViews(error);
+  const refused = uncountable || unsourceable || unviewable;
   useEffect(() => {
+    if (unviewable) setUnviewed(true);
     if (uncountable) setUncounted(true);
     if (unsourceable) setUnsourced(true);
-  }, [uncountable, unsourceable]);
+  }, [uncountable, unsourceable, unviewable]);
   const [busy, setBusy] = useState<string | null>(null);
   // the page's own outcome; each dialog has its own, so a failure shows inside it
   const outcome = useOutcome();
@@ -269,8 +305,56 @@ function ItemPage({ id }: { id: string }) {
   // whether the catalog says where the title's fields come from
   const sourced = !!item?.fieldSources;
   useThingTitle(item?.title);
-  // The poster takes the bearer token like any API call (see useArtwork).
-  const poster = useArtwork(item?.posterUrl ?? null);
+  const isSeries = item?.type === 'series';
+  // an episode with its series has a page of its own; without one, a title's
+  const isEpisode = item?.type === 'episode' && !!item.series;
+  // the view the title belongs to, and the list it was opened from
+  const handOver = handOverOf(loc.state);
+  const view = item ? viewOfTitle(item.type, item.series !== null) : null;
+  usePageView(view);
+  const backHref = backToList(loc.state, view ?? handOver?.view ?? 'movies');
+  const toView = () => nav(backHref, { state: { restore: true } });
+  // what a title opened from here needs to lead back
+  const onward: ListHandOver | null = view ? { view, list: handOver?.view === view ? handOver.list : '' } : handOver;
+  // The poster takes the bearer token like any API call (see useArtwork); an
+  // episode shows the picture of its row on the series' page, its frame or
+  // still.
+  const poster = useArtwork((isEpisode ? item?.backdropUrl : item?.posterUrl) ?? null);
+
+  // a series' and an episode's page read again as the catalog changes
+  const again = useMemo(() => debounced(refetch, 1200), [refetch]);
+  useCatalogStream(() => {
+    if (isSeries || isEpisode) again();
+  });
+
+  // the series' own tabs, under its seasons: an address that names one opens
+  // with them in view
+  const tabsBox = useRef<HTMLDivElement>(null);
+  const toTabs = () => {
+    tabsBox.current?.scrollIntoView?.({ block: 'start' });
+    tabsBox.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+  };
+  const loaded = !!item;
+  // the tab the address named as the page opened
+  const namedTab = useRef(params.get('tab'));
+  const seasonsStand = () => {
+    if (namedTab.current && namedTab.current !== 'episodes') tabsBox.current?.scrollIntoView?.({ block: 'start' });
+  };
+
+  // a page opens at its top, whatever was scrolled where it was opened from;
+  // and a button before or after an episode keeps the focus on the next page
+  const page = useRef<HTMLDivElement>(null);
+  const before = useRef<HTMLButtonElement>(null);
+  const after = useRef<HTMLButtonElement>(null);
+  const stepped = (loc.state as { step?: 'previous' | 'next' } | null)?.step;
+  useEffect(() => {
+    if (!loaded) return;
+    const content = page.current?.closest<HTMLElement>('.nc-applayout__content');
+    if (content) content.scrollTop = 0;
+    if (!stepped) return;
+    const [first, other] = stepped === 'next' ? [after, before] : [before, after];
+    (first.current ?? other.current)?.focus();
+  }, [loaded, stepped]);
 
   // A button of the head: its answer is a toast where it was done, else the
   // banner asked (the action and "the title") with the server's words under
@@ -351,6 +435,10 @@ function ItemPage({ id }: { id: string }) {
     if (ok) refetch();
   }
 
+  // where a delete leads: an episode to its series with its season open, any
+  // other title to its view
+  const afterward = isEpisode ? `/item/${item!.series!.id}?season=${seasonKey(item!.seasonNumber)}` : backHref;
+
   // Remove the item (a series or a season with its episodes), and its files
   // from disk where ticked. All went: back to the catalog list, which says
   // what was deleted. Done in part: the dialog stays and shows what was kept
@@ -396,7 +484,7 @@ function ItemPage({ id }: { id: string }) {
       },
       afterDelete(startedOn, () => window.location.pathname, {
         close: () => setDelOpen(false),
-        toList: (state) => nav(backToList(loc.state), { replace: true, state }),
+        toList: (state) => nav(afterward, { replace: true, state: { ...onward, ...state } }),
         listChanged: () => titleDeleted.fire(),
         show: (notice, result) => setPartly({ notice, result, asked }),
       }),
@@ -409,7 +497,7 @@ function ItemPage({ id }: { id: string }) {
     setDelOpen(false);
     if (!partly) return;
     setPartly(null);
-    nav(backToList(loc.state), { replace: true, state: { deleted: partly.notice } });
+    nav(afterward, { replace: true, state: { ...onward, deleted: partly.notice } });
   }
 
   // Encode the title again (a series' episodes) with the instance's current
@@ -434,26 +522,26 @@ function ItemPage({ id }: { id: string }) {
     );
   }
 
-  if ((loading || refused) && !item) return <Loading what="Loading the title" />;
-  if (error && !item) return <CouldntLoad what="the title" error={error} onRetry={refetch} size="lg" />;
+  const backButton = (
+    <Button size="sm" leading={<ArrowLeft size={14} />} onClick={toView}>
+      {TITLES_WORDS.back}
+    </Button>
+  );
+  if ((loading || refused) && !item) return <PageLoading what="Loading the title" />;
+  if (error && !item) return <CouldNot what="the title" error={error} onRetry={refetch} size="lg" headingLevel={2} back={backButton} />;
   if (!item) {
     return (
       <EmptyState
         illustration="unknown"
         size="lg"
-        title={NOT_IN_CATALOG}
-        actions={
-          <Button size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(backToList(loc.state))}>
-            back
-          </Button>
-        }
+        title={TITLE_GONE}
+        actions={backButton}
       />
     );
   }
 
   const TABS = [
     { value: 'overview', label: 'overview' },
-    ...(item.type === 'series' ? [{ value: 'episodes', label: <TabLabel tab="episodes" count={item.episodeCount} /> }] : []),
     { value: 'steps', label: <TabLabel tab="steps" rows={item.processingSteps} /> },
     { value: 'assets', label: <TabLabel tab="assets" rows={item.assets} /> },
     ...(hasTracks(item.type) ? [{ value: 'tracks', label: <TabLabel tab="tracks" count={item.trackCount} /> }] : []),
@@ -466,7 +554,47 @@ function ItemPage({ id }: { id: string }) {
   // the tab is in the address, by the section's name: a link opens the page
   // on it
   const tab = tabOf(params, TABS.map((t) => t.value));
-  const setTab = (t: string) => setParams(tabParamsOf(t), { replace: true, state: loc.state });
+  const setTab = (t: string) => {
+    const next = tabParamsOf(t);
+    const season = params.get('season');
+    if (season !== null) next.set('season', season);
+    setParams(next, { replace: true, state: loc.state });
+  };
+  const status = item.catalogStatus ? statusShown(item.catalogStatus, item.type) : null;
+  const overall = item.overallStatus?.overallStatus;
+  const deleted = isSeries ? noticeFrom(loc.state) : null;
+  const age = item.ageRating?.effectiveMinAge;
+  // a series' numbers, as its table has them; what is not known is left out
+  const numbers: Fact[] = isSeries
+    ? [
+        [SW.seasons, item.seasonCount == null ? null : fmtCount(item.seasonCount)],
+        [SW.episodes, item.episodeCount == null ? null : fmtCount(item.episodeCount)],
+        [SW.ready, item.readyEpisodeCount == null ? null : fmtCount(item.readyEpisodeCount)],
+        [SW.filesGone, item.goneEpisodeCount == null ? null : fmtCount(item.goneEpisodeCount)],
+        [SW.size, item.episodeBytes == null ? null : sizeText(item.episodeBytes)],
+        [SW.genres, item.genres.length ? item.genres.map((g) => g.name).join(', ') : null],
+        [SW.age, age == null ? null : String(age)],
+      ].flatMap(([name, value]) => (value === null ? [] : [{ name: name as string, value: value as string }]))
+    : [];
+  // the episode before or after, a button named by its place
+  const neighbour = (to: Neighbour | null | undefined, step: 'previous' | 'next') => {
+    if (!to) return null;
+    const place = placeName(to);
+    const word = step === 'next' ? SW.next : SW.previous;
+    return (
+      <Button
+        ref={step === 'next' ? after : before}
+        size="sm"
+        variant="default"
+        aria-label={place ? `${word} ${place}` : word}
+        leading={step === 'previous' ? <ChevronLeft size={14} /> : undefined}
+        trailing={step === 'next' ? <ChevronRight size={14} /> : undefined}
+        onClick={() => nav(`/item/${to.id}`, { state: { ...onward, step } })}
+      >
+        {place ?? word}
+      </Button>
+    );
+  };
 
   // what the delete dialog's boxes take from disk, and its button
   const delAsked = chosen({ files: delFiles, packages: delPackages }, removal.preview);
@@ -475,19 +603,37 @@ function ItemPage({ id }: { id: string }) {
   const delWaits = removal.preview.state === 'loading';
 
   return (
-    <div>
-      <Button variant="ghost" size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(from ? `/item/${from.id}` : backToList(loc.state))}>
-        {from ? from.title : 'titles'}
-      </Button>
+    <div ref={page}>
+      {deleted && <Deleted notice={deleted} onDismiss={() => nav({ pathname: loc.pathname, search: loc.search }, { replace: true, state: handOver })} />}
+      {isEpisode ? (
+        <div className="kat__episode-nav">
+          <div className="kat__way-back">
+            <Button variant="ghost" size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(`/item/${item.series!.id}`, { state: onward })}>
+              <KeepCase>{item.series!.title}</KeepCase>
+            </Button>
+            <span className="kat__muted" aria-hidden="true">
+              /
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => nav(`/item/${item.series!.id}?season=${seasonKey(item.seasonNumber)}`, { state: onward })}>
+              {seasonLabel(item.seasonNumber)}
+            </Button>
+          </div>
+          <div className="kat__neighbours">
+            {neighbour(item.previousEpisode, 'previous')}
+            {neighbour(item.nextEpisode, 'next')}
+          </div>
+        </div>
+      ) : (
+        <Button variant="ghost" size="sm" leading={<ArrowLeft size={14} />} onClick={() => (from ? nav(`/item/${from.id}`, { state: onward }) : toView())}>
+          {from ? <KeepCase>{from.title}</KeepCase> : VIEW_WORDS[view!].heading}
+        </Button>
+      )}
 
-      <div className="kat__obj-head">
-        {poster && (
-          <img
-            className="kat__obj-poster"
-            src={poster}
-            alt=""
-            onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')}
-          />
+      <div className={isEpisode ? 'kat__obj-head kat__obj-head--episode' : 'kat__obj-head'}>
+        {(poster || isEpisode) && (
+          <div className={isEpisode ? 'kat__obj-still' : 'kat__obj-poster'}>
+            {poster && <img src={poster} alt="" onError={(e) => ((e.target as HTMLImageElement).style.visibility = 'hidden')} />}
+          </div>
         )}
         <div className="kat__obj-meta">
           <Heading level={1} chevron>
@@ -495,9 +641,10 @@ function ItemPage({ id }: { id: string }) {
           </Heading>
           <div className="kat__obj-actions">
             <Badge tone="blue">{item.type}</Badge>
+            {isEpisode && placeName(item as Neighbour) && <Badge tone="neutral">{episodeLabel(item.seasonNumber, item.episodeNumber)}</Badge>}
             {item.year != null && <Badge tone="neutral">{item.year}</Badge>}
             {item.rating != null && <Badge tone="neutral">★ {item.rating}</Badge>}
-            {item.isPackaged && (
+            {item.isPackaged && !isSeries && (
               <Badge tone="green" dot>
                 packaged
               </Badge>
@@ -507,13 +654,21 @@ function ItemPage({ id }: { id: string }) {
                 <Lock size={11} /> {LOCKED}
               </Badge>
             )}
-            {item.overallStatus?.overallStatus && (
-              <Status state={statusState(item.overallStatus.overallStatus)} text={episodeStateText(item.overallStatus.overallStatus)} />
+            {status ? (
+              <Status state={status.state} text={status.text} />
+            ) : (
+              overall && <Status state={statusState(overall)} text={episodeStateText(overall)} />
             )}
           </div>
+          {numbers.length > 0 && <Facts className="kat__facts-row" items={numbers} aria-label={SW.series} />}
           <TitleWaits itemId={item.id} shown={tab !== 'steps'} />
           {item.tagline && <Text variant="muted">{item.tagline}</Text>}
           <div className="kat__obj-actions">
+            {isSeries && (
+              <Button size="sm" variant="ghost" trailing={<ArrowDown size={14} />} onClick={toTabs}>
+                {SW.details}
+              </Button>
+            )}
             <Button
               size="sm"
               leading={<Sparkles size={14} />}
@@ -792,6 +947,14 @@ function ItemPage({ id }: { id: string }) {
       </div>
 
       <Divider />
+      {isSeries && (
+        <>
+          <SeriesSeasons seriesId={item.id} named={params.get('season')} from={onward} onStand={seasonsStand} />
+          <div className="kat__series-own" ref={tabsBox}>
+            <Heading level={2}>{SW.series}</Heading>
+          </div>
+        </>
+      )}
       {/* the tabs scroll sideways where they don't fit, as the console's do */}
       <div className="kat__tabs">
         <Tabs items={TABS} value={tab} onChange={setTab} />
@@ -799,14 +962,13 @@ function ItemPage({ id }: { id: string }) {
 
       <div className="kat__facet">
         {tab === 'overview' && <Overview item={item} />}
-        {tab === 'episodes' && item.type === 'series' && <SeriesStructure seriesId={item.id} from={{ id: item.id, title: item.title }} />}
         {tab === 'steps' && <StepTimeline itemId={item.id} />}
         {tab === 'assets' && <AssetsTab assets={item.assets} />}
         {tab === 'tracks' && hasTracks(item.type) && <TrackLanguages itemId={item.id} page={outcome.sink} />}
         {tab === 'media' && <SegmentsTab segments={item.segments} />}
         {tab === 'chapters' && <ChaptersTab chapters={item.chapters} />}
         {tab === 'trailers' && <TrailersTab trailers={item.trailerLinks} />}
-        {tab === 'cast' && <CastTab people={item.people} from={{ id: item.id, title: item.title }} />}
+        {tab === 'cast' && <CastTab people={item.people} from={{ id: item.id, title: item.title }} onward={onward} />}
         {tab === 'diagnostics' && <DiagnosticsTab item={item} />}
       </div>
     </div>
@@ -826,7 +988,7 @@ function overviewFacts(item: Item): Fact[] {
     ...(item.fieldSources
       ? []
       : [
-          { name: 'genres', value: item.genres.length ? item.genres.map((g) => g.name).join(', ') : null },
+          ...(item.type === 'series' ? [] : [{ name: 'genres', value: item.genres.length ? item.genres.map((g) => g.name).join(', ') : null }]),
           { name: 'tags', value: item.tags.length ? item.tags.join(', ') : null },
         ]),
     {
@@ -853,7 +1015,9 @@ function FieldsTable({ item }: { item: Item }) {
     { id: 'value', header: FIELD_ACTIONS.value, importance: 'high', cell: (f) => <span className="kat__break kat__lines">{valueOf(item, f.key) || '—'}</span> },
     { id: 'source', header: FIELD_ACTIONS.source, importance: 'medium', cell: (f) => sourceWord(item.fieldSources?.[f.key]) ?? '—' },
   ];
-  return <DataTable columns={cols} rows={[...FIELDS]} rowKey={(f) => f.key} aria-label="fields" popinBelow={FIELDS_POPIN} dense />;
+  // a series' genres are in its head, and not said again here
+  const rows = FIELDS.filter((f) => !(item.type === 'series' && f.key === 'genres'));
+  return <DataTable columns={cols} rows={rows} rowKey={(f) => f.key} aria-label="fields" popinBelow={FIELDS_POPIN} dense />;
 }
 
 function AssetsTab({ assets }: { assets: Asset[] }) {
@@ -926,7 +1090,7 @@ function TrailersTab({ trailers }: { trailers: Trailer[] }) {
 // rest is what TMDB says of the credit. episodes only on a series: a film's
 // credits never count any. Each name opens the person's record, which is
 // told the title it came from (`from`) for its way back.
-function CastTab({ people, from }: { people: Credit[]; from: { id: string; title: string } }) {
+function CastTab({ people, from, onward }: { people: Credit[]; from: { id: string; title: string }; onward: ListHandOver | null }) {
   const none = <span className="kat__muted">—</span>;
   const cols: TableColumn<Credit>[] = [
     { key: 'role', header: 'role', render: (r) => <span className="kat__mono">{r.role}</span> },
@@ -934,7 +1098,7 @@ function CastTab({ people, from }: { people: Credit[]; from: { id: string; title
       key: 'person',
       header: 'name',
       render: (r) => (
-        <Link to={`/person/${r.person.id}`} state={{ from }}>
+        <Link to={`/person/${r.person.id}`} state={{ ...onward, from }}>
           {r.person.name}
         </Link>
       ),

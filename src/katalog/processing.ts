@@ -1,5 +1,5 @@
 // Pure helpers for the processing views (the processing tab, an item's step
-// timeline, a series' structure): no React, no DOM, so `npm test` runs them
+// timeline): no React, no DOM, so `npm test` runs them
 // under node as they are.
 import { episodeLabel } from './people.ts';
 import { fmtCount } from './numbers.ts';
@@ -341,98 +341,4 @@ export function stepFacts(
       if (s.finishedAt) facts.push({ name: s.status === 'failed' ? 'failed' : 'finished', value: fmtTime(s.finishedAt) });
   }
   return facts;
-}
-
-// ---- a series' structure
-
-/** An episode as a series' structure lists it. */
-export interface EpisodeRow {
-  id: string;
-  title: string;
-  seasonNumber: number | null;
-  episodeNumber: number | null;
-  isPackaged: boolean;
-  overallStatus: { overallStatus: string | null; failedCount?: number | null } | null;
-}
-
-/** A season of a series, with its episodes in order and how many are in
- *  each state. */
-export interface Season {
-  key: string;
-  number: number | null;
-  label: string;
-  episodes: EpisodeRow[];
-  states: Record<string, number>;
-}
-
-/** An episode's processing state: katalog-manager's overall status of its
- *  steps (complete, processing, queued, failed, partial_failure, pending,
- *  not_applicable), unknown without one. */
-export function episodeState(e: EpisodeRow): string {
-  return e.overallStatus?.overallStatus || 'unknown';
-}
-
-/** The seasons of a series' episodes: numbered seasons first, in order, then
- *  the specials (season 0), then the episodes without a season; each
- *  season's episodes by number (unnumbered last), then by title. */
-export function seasonsOf(episodes: readonly EpisodeRow[]): Season[] {
-  const by = new Map<string, Season>();
-  for (const e of episodes) {
-    const n = e.seasonNumber;
-    const key = n == null ? 'none' : String(n);
-    let s = by.get(key);
-    if (!s) {
-      s = {
-        key,
-        number: n,
-        label: n == null ? 'no season' : n === 0 ? 'specials' : `season ${n}`,
-        episodes: [],
-        states: {},
-      };
-      by.set(key, s);
-    }
-    s.episodes.push(e);
-    const st = episodeState(e);
-    s.states[st] = (s.states[st] ?? 0) + 1;
-  }
-  const rank = (s: Season) => (s.number == null ? Number.MAX_SAFE_INTEGER : s.number === 0 ? Number.MAX_SAFE_INTEGER - 1 : s.number);
-  const seasons = [...by.values()].sort((a, b) => rank(a) - rank(b));
-  for (const s of seasons) {
-    s.episodes.sort(
-      (a, b) =>
-        (a.episodeNumber ?? Number.MAX_SAFE_INTEGER) - (b.episodeNumber ?? Number.MAX_SAFE_INTEGER) ||
-        a.title.localeCompare(b.title),
-    );
-  }
-  return seasons;
-}
-
-/** The episode states that are work under way or waiting: the season's
- *  fact "in progress". */
-const IN_PROGRESS = ['pending', 'queued', 'processing'] as const;
-
-/** A season's facts: its episodes, and in which of four groups each one is,
- *  every episode in exactly one: done (complete), failed (a failed one, or
- *  one failed in part), in progress (pending, queued, processing) and other
- *  (not applicable, unknown, and any state not named here), so the four add
- *  up to the episodes. A zero is "0". */
-export function seasonFacts(s: Season): FactItem[] {
-  const done = s.states.complete ?? 0;
-  const failed = (s.states.failed ?? 0) + (s.states.partial_failure ?? 0);
-  const running = IN_PROGRESS.reduce((n, st) => n + (s.states[st] ?? 0), 0);
-  return [
-    { name: 'episodes', value: fmtCount(s.episodes.length) },
-    { name: 'done', value: fmtCount(done) },
-    { name: 'failed', value: fmtCount(failed) },
-    { name: 'in progress', value: fmtCount(running) },
-    { name: 'other', value: fmtCount(s.episodes.length - done - failed - running) },
-  ];
-}
-
-/** A series' facts: how many episodes it holds and in how many seasons. */
-export function seriesFacts(episodes: number, seasons: number): FactItem[] {
-  return [
-    { name: 'episodes', value: fmtCount(episodes) },
-    { name: 'seasons', value: fmtCount(seasons) },
-  ];
 }

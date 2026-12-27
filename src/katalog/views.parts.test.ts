@@ -118,15 +118,15 @@ test('K.C21: processing reads nothing again while the window is out of sight, an
 const facet = (c: Console, name: string) =>
   c.all('.nc-filterbar__facet').find((f) => c.text(f.querySelector('.nc-filterbar__facet-label')) === name)?.querySelector('select') as unknown as HTMLInputElement;
 
-test('K.C1: the titles list is narrowed by the design system’s filter bar, which counts and clears', async () => {
-  const c = await openConsole('/katalog/', server.answer);
+test('K.C1: a list of titles is narrowed by the design system’s filter bar, which counts and clears', async () => {
+  const c = await openConsole('/katalog/movies', server.answer);
   const count = () => c.text(c.find('.nc-filterbar__count'));
   await c.until(() => /^\d+$/.test(count()), 'the count');
-  assert.ok(c.find('input[type="search"][placeholder="search titles"]'));
-  await c.until(() => c.all('.nc-filterbar__facet-label').length === 7, 'the facets, the libraries’ among them');
+  assert.ok(c.find('input[type="search"][placeholder="search movies"]'));
+  await c.until(() => c.all('.nc-filterbar__facet-label').length === 6, 'the facets, the libraries’ among them');
   assert.deepEqual(
     c.all('.nc-filterbar__facet-label').map((l) => c.text(l)),
-    ['type', 'genre', 'year', 'library', 'match', 'has original', 'file'],
+    ['genre', 'year', 'library', 'match', 'has original', 'file'],
   );
   assert.equal((c.button('clear all') as HTMLButtonElement).disabled, true);
   // a year alone is counted as a filter: clear all takes it off
@@ -260,23 +260,23 @@ test('K.C1: processing’s “clear all” takes the step off', async () => {
   await c.close();
 });
 
-test('a season’s toggle closes and opens its episodes', async () => {
-  const c = await openConsole('/katalog/item/s1?tab=episodes', server.answer);
-  await c.until(() => c.button('collapse season 1'), 'the season');
-  const season = () => c.find('li[aria-label="season 1"]')!;
-  const episodes = () => c.all('.kat__tree-episode', season()).length;
-  assert.ok(episodes() > 0 && season().getAttribute('aria-expanded') === 'true', 'open at first');
-  await c.click(c.button('collapse season 1'));
+test('a season’s header closes and opens its episodes', async () => {
+  const c = await openConsole('/katalog/item/s1?season=1', server.answer);
+  const header = () => c.all('.kat__season-button')[0];
+  await c.until(header, 'the season');
+  const episodes = () => c.all('[data-season="1"] a.kat__episode').length;
+  assert.ok(episodes() > 0 && header().getAttribute('aria-expanded') === 'true', 'open at first');
+  await c.click(header());
   assert.equal(episodes(), 0);
-  assert.equal(season().getAttribute('aria-expanded'), 'false');
-  await c.click(c.button('expand season 1'));
-  assert.ok(episodes() > 0 && season().getAttribute('aria-expanded') === 'true', 'open again');
+  assert.equal(header().getAttribute('aria-expanded'), 'false');
+  await c.click(header());
+  assert.ok(episodes() > 0 && header().getAttribute('aria-expanded') === 'true', 'open again');
   await c.close();
 });
 
 test('K.C1: a series with no episodes yet is an empty state', async () => {
-  const c = await openConsole('/katalog/item/s4?tab=episodes', server.answer);
-  await c.until(() => emptyStates(c).length > 0, 'the empty state');
-  assert.deepEqual(emptyStates(c), ['no episodes']);
+  const c = await openConsole('/katalog/item/s4', server.answer);
+  await c.until(() => emptyStates(c).includes('no episodes'), 'the empty state');
+  assert.deepEqual(emptyStates(c).filter((t) => t === 'no episodes'), ['no episodes']);
   await c.close();
 });

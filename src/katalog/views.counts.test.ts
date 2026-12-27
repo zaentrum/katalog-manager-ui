@@ -3,9 +3,9 @@ import { after, before, test } from 'node:test';
 import { openConsole, standIn, type Answered, type Asked, type Console } from '../../test/dom.ts';
 
 // A title's tabs and the failed steps as the views draw them, against the
-// harness's stand-in: the counts of the episodes and tracks tabs from the
-// page's one query, a movie's year in the failed steps, and a katalog-manager
-// that has neither.
+// harness's stand-in: the count of the tracks tab and a series' count of
+// episodes from the page's one query, a movie's year in the failed steps, and a
+// katalog-manager that has neither.
 
 let server: Awaited<ReturnType<typeof standIn>>;
 let older: Awaited<ReturnType<typeof standIn>>;
@@ -19,14 +19,18 @@ after(() => {
 
 const tab = (c: Console, name: string) => c.all('[role="tab"]').map((t) => c.text(t)).find((t) => t.startsWith(name));
 
-test('a title’s tracks and episodes tabs carry the server’s counts, from the page’s one query of the title', async () => {
-  for (const [path, tracks, episodes] of [['/katalog/item/m001', 'tracks4', undefined], ['/katalog/item/s1', undefined, 'episodes8'], ['/katalog/item/s4', undefined, 'episodes0']]) {
-    const c = await openConsole(path as string, server.answer);
+const head = (c: Console) => c.all('.kat__facts-row > *').map((f) => c.text(f)).join(' | ');
+
+test('a title’s tracks tab and a series’ head carry the server’s counts, from the page’s one query of the title', async () => {
+  for (const [path, tracks, episodes] of [['/katalog/item/m001', 'tracks4', null], ['/katalog/item/s1', undefined, '8'], ['/katalog/item/s4', undefined, '0']] as const) {
+    const c = await openConsole(path, server.answer);
     await c.until(() => tab(c, 'diagnostics'));
     assert.equal(tab(c, 'tracks'), tracks, `${path} tracks`);
-    assert.equal(tab(c, 'episodes'), episodes, `${path} episodes`);
-    // neither tab's own data is read before the tab is opened
-    assert.equal(c.requests(/query Item(Tracks)?\b|\bepisodes\s*\(seriesId/).length, 1, path as string);
+    assert.equal(tab(c, 'episodes'), undefined, `${path}: no tab episodes`);
+    if (episodes === null) assert.equal(head(c), '');
+    else assert.match(head(c), new RegExp(`episodes\\W*${episodes}\\b`), path);
+    // the tracks' own data is not read before the tab is opened
+    assert.equal(c.requests(/query Item(Tracks)?\b/).length, 1, path);
     await c.close();
   }
 });
@@ -77,7 +81,9 @@ for (const [what, path, fields, name, type] of [
   test(`${what} can’t be read: the title’s page is there, the tab its name alone`, async () => {
     const c = await openConsole(path, uncountable(fields, [], type));
     await c.until(() => tab(c, 'diagnostics'));
-    assert.equal(tab(c, name), type === 'season' ? undefined : name);
+    assert.equal(tab(c, name), name === 'episodes' ? undefined : name);
+    // a series whose episodes can't be counted has no number of them in its head
+    if (name === 'episodes' && !type) assert.doesNotMatch(c.all('.kat__facts-row').map((f) => c.text(f)).join(), /episodes/);
     assert.doesNotMatch(c.text(), /couldn’t load|could not be read/);
     assert.equal(c.requests(/query Item\(/).length, 1);
     await c.close();

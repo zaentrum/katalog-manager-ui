@@ -18,9 +18,10 @@ test('every view of the table has its route, in its app', () => {
   const [admin, catalog] = app.split(/\) : \(/);
   for (const v of VIEWS) {
     const routes = v.app === 'admin' ? admin : catalog;
-    const route = v.path === '' ? /<Route index element=\{<CatalogList \/>\} \/>/ : new RegExp(`<Route\\s+path="${v.path}"`);
-    assert.match(routes, route, `${v.app} ${v.name}`);
+    assert.match(routes, new RegExp(`<Route\\s+(key="[^"]*"\\s+)?path="${v.path}"`), `${v.app} ${v.name}`);
   }
+  // the catalog's own address leads to a view
+  assert.match(catalog, /<Route index element=\{<ToList \/>\} \/>/);
   // catalog admin's own address opens on what needs attention
   assert.match(admin, /<Route index element=\{<OpensOnAttention \/>\} \/>/);
 });
@@ -114,7 +115,7 @@ test('the rules table’s reason is in the row’s details, not drawn under the 
   assert.doesNotMatch(rules, /kat__status|kat__disclosure|kat__rowdetails/);
   assert.doesNotMatch(read('src/katalog/katalog.css'), /kat__status|kat__disclosure|kat__rowdetails/);
   const list = read('src/katalog/CatalogList.tsx');
-  assert.match(list, /<DataTable\s+columns=\{columns\}\s+rows=\{rows\}[\s\S]*popinBelow=\{TITLES_POPIN\}[\s\S]*empty=\{/);
+  assert.match(list, /<DataTable\s+columns=\{columns\}\s+rows=\{\[\.\.\.of\]\}[\s\S]*popinBelow=\{TITLES_POPIN\}[\s\S]*empty=\{/);
   assert.doesNotMatch(list, /empty state alone/);
 });
 
@@ -135,7 +136,8 @@ test('a retry is a status from the fixed list and a time of its own; the overall
   assert.match(steps, /\{ name: 'next try', value: s\.nextRetryAt \? fmtTime\(s\.nextRetryAt\) : null \}/);
   assert.doesNotMatch(steps, /retryState|retry \$\{/);
   const item = read('src/katalog/ItemDetail.tsx');
-  assert.match(item, /<Status state=\{statusState\(item\.overallStatus\.overallStatus\)\} text=\{episodeStateText\(item\.overallStatus\.overallStatus\)\} \/>/);
+  assert.match(item, /<Status state=\{statusState\(overall\)\} text=\{episodeStateText\(overall\)\} \/>/);
+  assert.match(item, /const overall = item\.overallStatus\?\.overallStatus;/);
   assert.match(item, /name: 'steps done', value: `\$\{fmtCount\(steps\.doneCount \?\? 0\)\} of \$\{fmtCount\(steps\.totalSteps \?\? 0\)\}`/);
 });
 
@@ -163,7 +165,9 @@ test('a step that has not failed has no retry facts; a failed one has them', () 
 test('the titles list tells a filter that matches nothing from a catalog with no titles, in that order', () => {
   const list = read('src/katalog/CatalogList.tsx');
   assert.match(list, /const filtering = filtered\(filter\);/);
-  assert.match(list, /empty=\{\s*!current \? undefined : filtering \? \(\s*<EmptyState[^>]*illustration="search"[\s\S]*?title=\{W\.noMatches\}[\s\S]*?\) : \(\s*<EmptyState[^>]*illustration="empty"[\s\S]*?title=\{W\.noTitles\}/);
+  assert.match(list, /const empty = filtering \? \(\s*<EmptyState[^>]*illustration="search"[\s\S]*?title=\{W\.noMatches\}[\s\S]*?\) : \(\s*<EmptyState[^>]*illustration="empty"[\s\S]*?title=\{words\.none\}/);
+  // and only for the rows of the list asked for
+  assert.match(list, /const nothing = !loading && current && paged\.read && rows\.length === 0/);
 });
 
 test('the overview has the steps done as a fact, where the steps are known', () => {
@@ -214,7 +218,7 @@ test('every count a view writes goes through fmtCount: no bare length, total or 
   assert.match(read('src/katalog/ScanView.tsx'), /<NumberCell value=\{r\.filesSeen\} \/>[\s\S]*<NumberCell value=\{r\.itemsInserted\} \/>[\s\S]*<NumberCell value=\{r\.itemsUpdated\} \/>/);
   // the lists read a page at a time write theirs in one place
   for (const view of ['CatalogList', 'ScanView']) {
-    assert.match(read(`src/katalog/${view}.tsx`), /const \{ count, footer \} = listNumbers\(paged, \{ current, older, filtering \}\);[\s\S]*resultCount=\{count\}/, view);
+    assert.match(read(`src/katalog/${view}.tsx`), /const \{ count, footer \} = listNumbers\(paged, \{ current, (older|older: false), filtering \}\);[\s\S]*resultCount=\{count\}/, view);
   }
   assert.match(read('src/katalog/lists.ts'), /`\$\{fmtCount\(total\)\} of \$\{fmtCount\(all\)\}` : fmtCount\(total\)/);
   assert.match(read('src/katalog/lists.ts'), /count: current && paged\.read \? listCount\(matching, all, filtering\) : undefined/);
@@ -263,12 +267,11 @@ test('a link in a data table’s cell takes the system’s link rule: no class o
     assert.doesNotMatch(read(`src/katalog/${file}`), /className="kat__rowlink/, file);
   }
   assert.match(read('src/katalog/NeedsAttention.tsx'), /<Link to="\/rules" state=\{rulesHandOver\(r\.rule\)\}>/);
-  assert.match(read('src/katalog/ItemDetail.tsx'), /<Link to=\{`\/person\/\$\{r\.person\.id\}`\} state=\{\{ from \}\}>/);
+  assert.match(read('src/katalog/ItemDetail.tsx'), /<Link to=\{`\/person\/\$\{r\.person\.id\}`\} state=\{\{ \.\.\.onward, from \}\}>/);
 });
 
 test('a link outside a table’s cell takes the system’s look: the class nc-link or TextLink, and no colour, underline or focus ring of ours', () => {
   const links: [string, RegExp][] = [
-    ['src/katalog/SeriesStructure.tsx', /<Link className="nc-link" to=\{`\/item\/\$\{e\.id\}`\}/],
     ['src/katalog/NeedsAttention.tsx', /<Link className="nc-link kat__more-link" to="\/processing">/],
     ['src/katalog/NeedsAttention.tsx', /<Link className="nc-link kat__more-link" to="\/rules">/],
     ['src/katalog/CatalogList.tsx', /<TextLink className="kat__more-link" href=\{adminViewHref\(BASE_NOSLASH, 'scans'\)\}>/],
@@ -297,7 +300,8 @@ test('the tabs of a title are lower case in the source; a tab that lists rows ha
   const tabs = item.slice(item.indexOf('const TABS = ['), item.indexOf('const tab = tabOf'));
   for (const m of tabs.matchAll(/label: '([^']*)'/g)) assert.doesNotMatch(m[1], /[A-Z\d()]/, m[1]);
   // the tabs that read their rows when opened take the server's count
-  assert.match(tabs, /<TabLabel tab="episodes" count=\{item\.episodeCount\} \/>/);
+  // a series has no tab episodes: its seasons stand on its page
+  assert.doesNotMatch(tabs, /episodes/);
   assert.match(tabs, /<TabLabel tab="tracks" count=\{item\.trackCount\} \/>/);
   // each counted tab is its name and its count, in one element
   for (const [tab, rows] of [['steps', 'processingSteps'], ['assets', 'assets'], ['media', 'segments'], ['chapters', 'chapters'], ['trailers', 'trailerLinks'], ['cast', 'people']]) {

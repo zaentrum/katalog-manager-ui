@@ -12,25 +12,20 @@ import {
   canRetry,
   adminViewHref,
   catalogItemHref,
-  episodeState,
   failedName,
   failedTitle,
   inPipelineOrder,
   durationText,
   retryFacts,
-  seasonFacts,
-  seriesFacts,
   stepFacts,
   stepStatusText,
   episodeStateText,
   STEP_STATUSES,
-  seasonsOf,
   stepLabel,
   stepOptions,
   stepTotal,
   timeoutText,
   withoutYear,
-  type EpisodeRow,
 } from './processing.ts';
 import { EPISODE_STATES } from './words.ts';
 
@@ -193,7 +188,8 @@ test('a scan’s status is a term of the step list; a value outside it, or none,
 
 test('a title’s header and a scan row show their status through the lists, never raw', () => {
   const item = readFileSync(new URL('./ItemDetail.tsx', import.meta.url), 'utf8');
-  assert.match(item, /text=\{episodeStateText\(item\.overallStatus\.overallStatus\)\}/);
+  assert.match(item, /text=\{episodeStateText\(overall\)\}/);
+  assert.match(item, /const status = item\.catalogStatus \? statusShown\(item\.catalogStatus, item\.type\) : null;/);
   const scan = readFileSync(new URL('./ScanView.tsx', import.meta.url), 'utf8');
   assert.match(scan, /text=\{scanStatusText\(r\.status\)\}/);
 });
@@ -216,73 +212,6 @@ test('a step’s facts: its failed attempts, and the one time of its status', ()
   assert.deepEqual(stepFacts(run, 3), []);
   // no sentence, no joined phrase, no relative time
   for (const f of stepFacts({ ...run, status: 'failed', failures: 1, finishedAt: stamp }, 3)) assert.doesNotMatch(f.value ?? '', / · |ago|\bin \d/);
-});
-
-const ep = (id: string, s: number | null, e: number | null, status: string | null, title = id): EpisodeRow => ({
-  id,
-  title,
-  seasonNumber: s,
-  episodeNumber: e,
-  isPackaged: status === 'complete',
-  overallStatus: status ? { overallStatus: status } : null,
-});
-
-test('a series’ episodes come in seasons, numbered first, then specials, then those without', () => {
-  const seasons = seasonsOf([
-    ep('s2e1', 2, 1, 'complete'),
-    ep('s1e2', 1, 2, 'failed'),
-    ep('sp1', 0, 1, 'queued'),
-    ep('s1e1', 1, 1, 'complete'),
-    ep('x', null, null, null),
-    ep('s1b', 1, null, 'processing', 'Bonus'),
-    ep('s1a', 1, null, 'processing', 'Aside'),
-  ]);
-  assert.deepEqual(seasons.map((s) => s.label), ['season 1', 'season 2', 'specials', 'no season']);
-  assert.deepEqual(seasons[0].episodes.map((e) => e.id), ['s1e1', 's1e2', 's1a', 's1b']);
-  assert.deepEqual(seasons[0].states, { failed: 1, complete: 1, processing: 2 });
-  assert.deepEqual(seasonFacts(seasons[0]), [
-    { name: 'episodes', value: '4' },
-    { name: 'done', value: '1' },
-    { name: 'failed', value: '1' },
-    { name: 'in progress', value: '2' },
-    { name: 'other', value: '0' },
-  ]);
-  // none failed, none done, one unknown: "0", not left out
-  assert.deepEqual(seasonFacts(seasons[3]), [
-    { name: 'episodes', value: '1' },
-    { name: 'done', value: '0' },
-    { name: 'failed', value: '0' },
-    { name: 'in progress', value: '0' },
-    { name: 'other', value: '1' },
-  ]);
-  assert.equal(episodeState(ep('a', 1, 1, null)), 'unknown');
-  // a failure in part is a failure
-  assert.equal(seasonFacts(seasonsOf([ep('a', 1, 1, 'partial_failure'), ep('b', 1, 2, 'not_applicable')])[0])[2].value, '1');
-  assert.deepEqual(seasonsOf([]), []);
-});
-
-test('a season’s done, failed, in progress and other add up to its episodes, each episode in exactly one', () => {
-  const states = ['complete', 'failed', 'partial_failure', 'processing', 'queued', 'pending', 'not_applicable', null, 'complete', 'complete', 'half_done'];
-  // every prefix of the mix, so no state can fall out of the four or be counted twice
-  for (let n = 1; n <= states.length; n++) {
-    const season = seasonsOf(states.slice(0, n).map((st, i) => ep(`e${i}`, 1, i + 1, st)))[0];
-    const [episodes, done, failed, running, other] = seasonFacts(season).map((f) => Number(f.value));
-    assert.equal(episodes, n);
-    assert.equal(done + failed + running + other, episodes, states.slice(0, n).join());
-  }
-  const all = seasonsOf(states.map((st, i) => ep(`e${i}`, 1, i + 1, st)))[0];
-  assert.deepEqual(seasonFacts(all).map((f) => f.name), ['episodes', 'done', 'failed', 'in progress', 'other']);
-  // done: 3 complete; failed: failed and partial failure; in progress: processing, queued, pending;
-  // other: not applicable, unknown and a state the console doesn't name
-  assert.deepEqual(seasonFacts(all).map((f) => f.value), ['11', '3', '2', '3', '3']);
-  // a not applicable episode is not in progress: nothing is under way for it
-  const na = seasonsOf([ep('a', 1, 1, 'not_applicable'), ep('b', 1, 2, 'not_applicable')])[0];
-  assert.deepEqual(seasonFacts(na).map((f) => f.value), ['2', '0', '0', '0', '2']);
-  const waiting = seasonsOf([ep('a', 1, 1, 'pending'), ep('b', 1, 2, 'queued'), ep('c', 1, 3, 'processing')])[0];
-  assert.deepEqual(seasonFacts(waiting).map((f) => f.value), ['3', '0', '0', '3', '0']);
-  // a season of a thousand and more writes its counts as the language does
-  const big = seasonsOf(Array.from({ length: 1200 }, (_, i) => ep(`e${i}`, 1, i + 1, 'complete')))[0];
-  assert.deepEqual(seasonFacts(big).map((f) => f.value), ['1,200', '1,200', '0', '0', '0']);
 });
 
 test('a retry of every failed step: sent, sent in part, or none; the counts as facts, a zero as 0', () => {
@@ -351,14 +280,6 @@ test('the retry-all dialog says its facts, the step only where the view is narro
     { name: 'failed steps', value: '1,234' },
     { name: 'running steps', value: 'left alone' },
   ]);
-});
-
-test('a series’ facts: its episodes and its seasons', () => {
-  assert.deepEqual(seriesFacts(8, 2), [
-    { name: 'episodes', value: '8' },
-    { name: 'seasons', value: '2' },
-  ]);
-  assert.deepEqual(seriesFacts(0, 0).map((f) => f.value), ['0', '0']);
 });
 
 test('a view of catalog admin, linked from either app', () => {

@@ -18,9 +18,10 @@ import {
 } from './people';
 import { fmtTime } from './status';
 import { TabLabel } from './TabLabel';
-import { useThingTitle } from './KatalogLayout';
+import { usePageView, useThingTitle } from './KatalogLayout';
+import { backToList, handOverOf, type ListHandOver } from '../lib/apps';
 import { Loading, Nothing, ReadFailed } from './States';
-import { EMPTY, NOT_IN_CATALOG } from './words';
+import { EMPTY, NOT_IN_CATALOG, VIEW_WORDS } from './words';
 
 interface Person {
   id: string;
@@ -68,7 +69,15 @@ export function PersonDetail() {
   const { id = '' } = useParams();
   const nav = useNavigate();
   // The cast tab passes the title it was opened from; a deep link has none.
-  const from = fromItem(useLocation().state);
+  const { state } = useLocation();
+  const from = fromItem(state);
+  const handOver = handOverOf(state);
+  const view = handOver?.view ?? 'movies';
+  usePageView(view);
+  // back to the title it was opened from, else to the view
+  const back = () => (from ? nav(`/item/${from.id}`, { state: handOver }) : nav(backToList(state, view), { state: { restore: true } }));
+  // what a title opened from the credits needs to lead back
+  const onward = { view, list: handOver?.list ?? '' };
   const { data, loading, error, refetch } = useQuery<{ person: Person | null }>(PERSON_Q, { id }, [id]);
   const credits = useQuery<{ person: { credits: PersonCredit[] } | null }>(CREDITS_Q, { id }, [id]);
   const portrait = useArtwork(id ? portraitUrl(id) : null);
@@ -85,7 +94,7 @@ export function PersonDetail() {
         size="lg"
         title={NOT_IN_CATALOG}
         actions={
-          <Button size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(from ? `/item/${from.id}` : '/')}>
+          <Button size="sm" leading={<ArrowLeft size={14} />} onClick={back}>
             back
           </Button>
         }
@@ -102,9 +111,9 @@ export function PersonDetail() {
         variant="ghost"
         size="sm"
         leading={<ArrowLeft size={14} />}
-        onClick={() => nav(from ? `/item/${from.id}` : '/')}
+        onClick={back}
       >
-        {from ? from.title : 'titles'}
+        {from ? from.title : VIEW_WORDS[view].heading}
       </Button>
 
       <div className="kat__obj-head">
@@ -142,7 +151,7 @@ export function PersonDetail() {
       />
       <div className="kat__facet">
         {tab === 'credits' && (
-          <CreditsTab retry={credits.refetch} credits={credits.data?.person?.credits ?? null} loading={credits.loading} error={credits.error} />
+          <CreditsTab onward={onward} retry={credits.refetch} credits={credits.data?.person?.credits ?? null} loading={credits.loading} error={credits.error} />
         )}
         {tab === 'overview' && (
           // the design system's facts: a fact with no value is its dash
@@ -182,7 +191,7 @@ export function PersonDetail() {
 
 // Each title links to its item; an episode says which series (linked too) and
 // where in it. episodes only when a credit counts any, as on a title's cast tab.
-function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[] | null; loading: boolean; error: string | null; retry: () => void }) {
+function CreditsTab({ credits, loading, error, retry, onward }: { onward: ListHandOver; credits: PersonCredit[] | null; loading: boolean; error: string | null; retry: () => void }) {
   if (error && !credits) return <ReadFailed what="the credits" error={error} onRetry={retry} />;
   if (!credits) {
     return loading ? <Loading what="loading credits…" /> : <Nothing title={EMPTY.credits} />;
@@ -196,7 +205,7 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
       header: 'title',
       importance: 'high',
       cell: (r) => (
-        <Link className="kat__break" to={`/item/${r.itemId}`}>
+        <Link className="kat__break" to={`/item/${r.itemId}`} state={onward}>
           {r.title}
         </Link>
       ),
@@ -207,7 +216,7 @@ function CreditsTab({ credits, loading, error, retry }: { credits: PersonCredit[
       importance: 'medium',
       cell: (r) =>
         r.series ? (
-          <Link className="kat__break" to={`/item/${r.series.id}`}>
+          <Link className="kat__break" to={`/item/${r.series.id}`} state={onward}>
             {r.series.title}
           </Link>
         ) : (

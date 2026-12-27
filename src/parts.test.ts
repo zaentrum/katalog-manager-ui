@@ -47,7 +47,7 @@ test('a view has one emphasized action at most', () => {
 
 test('the views’ actions are the design system’s toolbar', () => {
   for (const f of views) assert.doesNotMatch(read(f), /className="kat__toolbar"/, f);
-  for (const f of ['ScanView.tsx', 'ProcessingView.tsx', 'SettingsView.tsx', 'ActivityView.tsx', 'SeriesStructure.tsx']) assert.match(read(f), /<Toolbar\b/, f);
+  for (const f of ['ScanView.tsx', 'ProcessingView.tsx', 'SettingsView.tsx', 'ActivityView.tsx', 'CatalogList.tsx']) assert.match(read(f), /<Toolbar\b/, f);
 });
 
 test('a setting’s row has its actions in the action menu, and deleting asks first in a dialog', () => {
@@ -125,9 +125,11 @@ test('K.C1: no view draws a list of names and values, a card, a button or a box�
     const s = read(f);
     assert.doesNotMatch(s, /<dl\b|<dt\b/, `${f}: a list of names and values of its own`);
     assert.doesNotMatch(s, /kat__panel|kat__kv\b/, `${f}: a card or a list of its own`);
-    // one button is the console's own: the by-rule table's rule, drawn as a
-    // link and pressed like a toggle — the design system's link is an address
-    assert.doesNotMatch(s.replace(/<button type="button" className="kat__rulebtn"/, ''), /<button\b/, `${f}: a button of its own`);
+    // two buttons are the console's own: the by-rule table's rule, drawn as a
+    // link and pressed like a toggle — the design system's link is an address —
+    // and a season's header, which opens and closes: the design system has no
+    // part for that
+    assert.doesNotMatch(s.replace(/<button type="button" className="kat__(rulebtn|season-button)"/, ''), /<button\b/, `${f}: a button of its own`);
     assert.doesNotMatch(s, /<label\b/, `${f}: a label around a part that has its own`);
   }
 });
@@ -237,7 +239,7 @@ test('a person the catalog no longer holds is the empty state with back, not a l
   assert.match(s, /title=\{NOT_IN_CATALOG\}/);
   assert.doesNotMatch(s, /person not found/);
   // its twin, a title, says it with the same word
-  assert.match(read('ItemDetail.tsx'), /title=\{NOT_IN_CATALOG\}/);
+  assert.match(read('ItemDetail.tsx'), /title=\{TITLE_GONE\}/);
 });
 
 test('a retry of every failed step goes through the dialog hook, its answer chosen by retryAllAnswer', () => {
