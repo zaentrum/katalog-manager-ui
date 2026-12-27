@@ -165,17 +165,15 @@ export const LIST_WORDS = {
   clearFilters: 'clear filters',
 } as const;
 
-// The view titles: its heading, its filters and their choices, its columns
-// and what stands in them, the footer and the toolbar, in the specification's
-// words.
+// The views movies, series and other: their filters and choices, their
+// columns and what stands in them, the toolbar, in the specification's words.
 export const TITLES_WORDS = {
   ...LIST_WORDS,
-  heading: 'titles',
-  searchPlaceholder: 'search titles',
   search: 'search',
   type: 'type',
   genre: 'genre',
   year: 'year',
+  any: 'any',
   library: 'library',
   match: 'match',
   hasOriginal: 'has original',
@@ -191,9 +189,68 @@ export const TITLES_WORDS = {
   ready: 'ready',
   status: 'status',
   added: 'added',
+  seasons: 'seasons',
+  episodes: 'episodes',
+  filesGone: 'files gone',
+  size: 'size',
+  table: 'table',
+  posters: 'posters',
   download: 'download',
-  noTitles: 'no titles yet',
   openScans: 'open scans',
+  tryAgain: 'try again',
+  back: 'back',
+  noAccess: 'you don’t have access to this',
+} as const;
+
+// What each of the three views says of itself: its heading, the search's
+// words, what it loads and what an empty one says.
+export const VIEW_WORDS = {
+  movies: { heading: 'movies', search: 'search movies', loading: 'Loading the movies', what: 'the movies', none: 'no movies yet' },
+  series: { heading: 'series', search: 'search series', loading: 'Loading the series', what: 'the series', none: 'no series yet' },
+  other: { heading: 'other', search: 'search titles', loading: 'Loading the titles', what: 'the titles', none: 'no other titles' },
+} as const;
+
+// The reason a view or a page couldn't load, by its cause, and what a list
+// that couldn't be read again says of the rows it keeps.
+export const REASON_SENTENCES = {
+  unreachable: 'Can’t reach the server.',
+  problem: 'The server ran into a problem.',
+  busy: 'The server is busy.',
+  rejected: 'The server didn’t accept the request. Check for an app update.',
+} as const;
+
+export function staleSince(minutes: number): string {
+  const age = minutes < 1 ? 'just now' : minutes === 1 ? '1 minute ago' : `${minutes} minutes ago`;
+  return `Couldn’t refresh the list; it shows what was loaded ${age}.`;
+}
+
+// The empty state of a title's page whose title is gone.
+export const TITLE_GONE = 'this title isn’t in the catalog anymore';
+
+// The series' page and the episode's page.
+export const SERIES_WORDS = {
+  series: 'series',
+  details: 'details',
+  seasons: 'seasons',
+  episodes: 'episodes',
+  ready: 'ready',
+  failed: 'failed',
+  filesGone: 'files gone',
+  size: 'size',
+  genres: 'genres',
+  age: 'age',
+  expandAll: 'expand all',
+  collapseAll: 'collapse all',
+  season: (n: number) => `season ${n}`,
+  noSeason: 'no season',
+  specials: 'specials',
+  minutes: (n: string) => `${n} min`,
+  noEpisodes: 'no episodes',
+  loading: 'loading episodes…',
+  couldntLoad: 'couldn’t load the episodes',
+  previous: 'previous',
+  next: 'next',
+  episode: 'episode',
 } as const;
 
 // The view scans: its heading, its filters and their choices, its columns and
