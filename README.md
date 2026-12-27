@@ -25,8 +25,10 @@ own, `skipLink={false}`):
 
 | App | View | Address |
 |---|---|---|
-| catalog | titles | the app's own |
+| catalog | movies | `movies` |
+| catalog | series | `series` |
 | catalog | collections | `collections` |
+| catalog | other | `other` (in the navigation only while it holds something) |
 | catalog admin | needs attention | `attention` |
 | catalog admin | scans | `scans` (`scan` leads to it) |
 | catalog admin | activity | `activity` |
@@ -36,19 +38,21 @@ own, `skipLink={false}`):
 | catalog admin | libraries | `libraries` |
 | catalog admin | settings | `settings` |
 
-catalog admin's own address opens on **needs attention** where a processing
-step has failed or a title breaks a rule (or either count couldn't be read),
-and on **scans** where nothing does; the count beside needs attention is read
-when the app opens and every minute. The window's title names the view (or
-the title or person a page is about), the app and the product: "titles ·
-catalog · zaentrum". The titles list's search, filters and sort are in the
-address (see The catalog), and so is a title's tab (`tab`:
+The catalog's own address leads to **movies** with its query, and with
+`type=series` to **series**. catalog admin's own address opens on **needs
+attention** where a processing step has failed or a title breaks a rule (or
+either count couldn't be read), and on **scans** where nothing does; the count
+beside needs attention is read when the app opens and every minute. The
+window's title names the view (or the title or person a page is about), the app
+and the product: "movies · catalog · zaentrum". A list's search, filters and
+sort are in the address (see The catalog), and so is a title's tab (`tab`:
 `details`, `episodes`, `steps`, `files`, `tracks`, `segments`, `chapters`,
-`trailers`, `cast`, `diagnostics`). An address opened signed out is the one
-shown once signed in: it goes to the identity provider as the sign-in's
-state, and only an address of the same app is followed back. collections and
-libraries have nothing to read yet, and say so.
-`src/lib/apps.ts` holds the table; `npm test` checks it and its wiring.
+`trailers`, `cast`, `diagnostics`; a series' page has no episodes tab, its
+seasons stand above the tabs). An address opened signed out is the one shown
+once signed in: it goes to the identity provider as the sign-in's state, and
+only an address of the same app is followed back. collections and libraries
+have nothing to read yet, and say so. `src/lib/apps.ts` holds the table; `npm
+test` checks it and its wiring.
 
 ## For administrators
 
@@ -65,44 +69,50 @@ set, and sets or clears it, but never shows a value.
 
 ## The catalog
 
-The catalog's **titles** view lists every title its filters keep, 50 at a
-time (**show 50 more**), with the count of all that match ("312 of 2,644"
-where a search or a filter narrows them). katalog-manager searches, filters,
-sorts and pages them (`titles`). The filters are a search of the title,
-type, genre, year, **library**, **match** (all, matched, not matched, by
-hand), **has original** (all, yes, no) and **file** (all, gone). The list
-sorts by title, year, the originals' size, the package's size and when a
-title was added, the newest first. The column **library** and the filters
-**library** and **file** show only once the catalog has libraries. The
-search, the filters and the sort are in the address (`q`, `type`, `genre`,
-`year`, `library`, `match`, `original`, `file`, `sort`, `dir`), replaced in
-place; a value that is none of them is ignored. Where the columns that sort
-are folded under the title (a table of 871 px and less), a select **sort**
-beside **download CSV** sorts by those five, each in its first direction. A
-catalog event reads the rows shown again, on until the last row shown is in
-the list again and at most 200 rows beyond them; past that the rows stay and
-the count tells. **download CSV** saves `/api/manage/titles.csv` with the
-filters and the sort shown, under the name katalog-manager gives the file
-(`titles-<time>.csv`).
+**movies**, **series** and **other** are three lists of the same catalog
+(katalog-manager's `titles` with its `view`): other holds what is neither a
+movie nor a series nor part of one. Each lists every title its filters keep, 50
+at a time (**show 50 more**, with "N of M" under the list), with the count of
+all that match ("312 of 2,644" where a search or a filter narrows them).
+movies and series show as a **table** or as **posters**, chosen for each view
+and kept in the browser.
 
-Each title has what it has on disk as katalog-manager records it: whether
-it has an original (`hasOriginal`), and the sizes of its originals and of
-its package (`originalBytes`, `packageBytes`), written as the rules view
-writes sizes, "—" for none. Whether it has an original reads "yes" or "no",
-and "—" for a series, a season or an album, which have no file of their own.
-A title whose original was retired has its package alone; an episode
-another's file covers has an original while its holder has one, and no sizes
-of its own. **has original** "no" lists the titles whose original is gone,
-or that have no file, and never a series, a season or an album.
+| View | Filters | Sorts |
+|---|---|---|
+| movies | search, genre, year, library, match, has original, file | added, title, year, original, package |
+| series | search, genre, year, library, match, file | added, title, year, seasons, episodes, ready, files gone, size |
+| other | search, type, genre, year, library, has original, file | added, title, year, original, package |
 
-Against a katalog-manager without `titles` the view reads `items` instead:
-the newest 200 the search, type, genre, year and has original keep, with no
-sort, no **show 50 more**, no **download CSV** and none of library, match,
-file and added. The footer reads "newest 200" where 200 rows come back, and
-"N of N" where fewer do. Every read asks `titles` first, so an updated
-katalog-manager is used at the next one. Against one without
-`hasOriginal`, `originalBytes`, `packageBytes` and `items(hasOriginal:)` it
-also shows neither those columns nor that filter.
+The newest added come first. **library** and **file** show only once the
+catalog has libraries. The search, the filters and the sort are in the address
+(`q`, `type`, `genre`, `year`, `library`, `match`, `original`, `file`, `sort`,
+`dir`), replaced in place; a value that is none of them is ignored. With
+posters, and where a column that sorts is folded under the title, a select
+**sort** stands beside the switch. A catalog event reads the rows shown again,
+on until the last row shown is in the list again and at most 200 rows beyond
+them. **download CSV** saves `/api/manage/titles.csv` with the view, the
+filters and the sort shown, under the name katalog-manager gives the file.
+Back from a title, a list is where it was: its rows, its scroll and the title
+opened. After a delete it starts at its top, where it says what was deleted.
+
+A row has one word for the title's status (`catalogStatus`); a poster carries
+it only where something is to be seen to. A movie and a title of other have
+what they have on disk as katalog-manager records it (`hasOriginal`,
+`originalBytes`, `packageBytes`); a series has its seasons, episodes, ready
+episodes, files gone and size.
+
+A series' page lists its seasons, each with its episodes, ready, failed and
+files gone; the episodes without a season stand after the numbered ones and the
+specials last. One season is open at first: the one `?season=` names, else the
+first with a failed episode or a file gone, else the newest. Each episode is a
+link to its own page, which leads back to the series and to its season, and to
+the episode before and after. Come back to from an episode, by the browser's
+back or by the series' title there, the page is as it was left. The series'
+own tabs stand under its seasons.
+
+A view and these pages need a katalog-manager with `titles(view:)`,
+`catalogStatus` and a series' numbers: against an older one a list says it
+couldn't load, with the reason, and a series' page says so of its episodes.
 
 A title's page lists title, sort title, original title, year, tagline,
 description, genres, tags and minimum age, each with its value and where that
@@ -151,13 +161,11 @@ error, attempts, retry and next try; and how katalog-manager retries a failed st
 by itself. A failed step is retried from its row's menu, or all at once
 (**retry all failed**, for the step the filter bar names; it asks first). An
 item's **Steps** tab is its step timeline, in pipeline order, with each step's
-attempts, error and retry, and **retry** in a failed step's menu; a series'
-**Episodes** tab is its seasons and episodes as a tree, each
-episode with its processing state. A delete removes files from disk only when
-ticked (see Delete). The **Episodes** and **Tracks** tabs carry their counts from the
-page's first read, without reading the tabs' rows (katalog-manager's
-`Item.episodeCount` and `trackCount`); where katalog-manager gives no count, or
-is older than them, the tab has its name alone. A failed step of a movie names
+attempts, error and retry, and **retry** in a failed step's menu. A delete
+removes files from disk only when ticked (see Delete). The **Tracks** tab
+carries its count from the page's first read, without reading its rows
+(katalog-manager's `Item.trackCount`); where katalog-manager gives no count,
+or is older than it, the tab has its name alone. A failed step of a movie names
 its year, in its row and in its menu's name, so two movies of one title
 are told apart (`FailedStep.year`; an older katalog-manager's list has none).
 
@@ -395,7 +403,8 @@ http://localhost:8794/katalog-manage/ opens on needs attention, with made-up
 failed processing steps; `?mock=empty` opens on scans, as nothing needs
 attention, and `?mock=stepsdown` has the failed steps unreadable (502) while
 the rules' report answers; `?mock=listsdown` has the scans, the settings and
-the titles unreadable; `?mock=episodesdown` has a series' episodes unreadable.
+the titles unreadable; `?mock=episodesdown` has a series' episodes unreadable
+and `?mock=longseries` gives one series 450 episodes.
 An action fails or half-works where the page's cookie `mock-fail` names its
 mutation and a mode, for example `mock-fail=retryFailed=partly,identify=502`:
 `502`, `400`, `403` and `404` answer that HTTP status, `notdone` answers what
@@ -422,9 +431,10 @@ rules), `unreported-packager` (the packager never did), `unreported-both`
 answers 502) and `delete` (originals deleted once their new version is
 complete). The stand-in keeps what is queued in memory; restart it for the
 seeded state. With `HARNESS_BASE=/katalog/`, http://localhost:8794/katalog/
-is the titles view, with `titles.csv`; `?mock=nolibraries` is a catalog
-without libraries, and `?mock=old` a katalog-manager without `titles`,
-libraries or what each item has on disk. http://localhost:8794/katalog-manage/scans
+opens on movies, with series, other and `titles.csv`; `?mock=nolibraries` is a
+catalog without libraries, `?mock=noother` one with nothing in other,
+`?mock=noviews` a katalog-manager without a title's status and a series'
+numbers, and `?mock=old` one without the three views or libraries. http://localhost:8794/katalog-manage/scans
 is the scans view; a scan started there ends a while later, `?mock=empty` has
 none and `?mock=old` is a katalog-manager without `scans`.
 http://localhost:8794/katalog-manage/leftovers is the leftovers view:
