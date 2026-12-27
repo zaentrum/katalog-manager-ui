@@ -39,6 +39,23 @@ export interface Season {
   gone: number;
 }
 
+/** Every episode of a series, read a page at a time, each once: an episode
+ *  added between two pages moves another onto the next one, so it comes twice.
+ *  Where what was read is not as many as the series has (total), all of it is
+ *  read once more. */
+export async function readEpisodes(page: (offset: number) => Promise<Episode[]>, total: number | null): Promise<Episode[]> {
+  const all = async () => {
+    const by = new Map<string, Episode>();
+    for (let offset = 0; ; offset += EPISODE_PAGE) {
+      const rows = await page(offset);
+      for (const e of rows) by.set(e.id, e);
+      if (rows.length < EPISODE_PAGE) return [...by.values()];
+    }
+  };
+  const read = await all();
+  return total === null || read.length === total ? read : all();
+}
+
 /** The season of a number, as the address names it. */
 export function seasonKey(number: number | null | undefined): string {
   return number == null ? 'none' : String(number);

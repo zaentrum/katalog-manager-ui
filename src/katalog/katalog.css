@@ -995,6 +995,11 @@
   max-width: 100%;
   background: var(--bg);
 }
+/* a mark of two words stands on two lines in a narrow poster, whole */
+.kat__card-mark > * {
+  white-space: normal;
+  min-width: 0;
+}
 .kat__card-title {
   font-size: 0.875rem;
   line-height: 1.25rem;

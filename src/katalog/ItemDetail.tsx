@@ -22,7 +22,7 @@ import {
 import type { DataTableColumn, Fact, TableColumn } from '@nalet/design-system';
 import { ASSETS_POPIN, FIELDS_POPIN } from './tables';
 import { ArrowDown, ArrowLeft, ChevronLeft, ChevronRight, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { backToList, handOverOf, tabOf, tabParamsOf, viewOfTitle, type ListHandOver } from '../lib/apps';
 import { debounced, useCatalogStream } from '../lib/stream';
 import { usePageView, useThingTitle } from './KatalogLayout';
@@ -37,6 +37,7 @@ import { Deleted } from './CatalogList';
 import { fmtCount } from './numbers';
 import { episodeLabel, fromItem, hasEpisodeCounts } from './people';
 import { episodeStateText } from './processing';
+import { comesBack } from './listPlace';
 import { SeriesSeasons } from './SeriesSeasons';
 import { StepTimeline } from './StepTimeline';
 import { TitleWaits } from './TitleWaits';
@@ -212,6 +213,9 @@ function ItemPage({ id }: { id: string }) {
   // has none.
   const loc = useLocation();
   const from = fromItem(loc.state);
+  // whether the page was come back to, as it was when it opened
+  const navigation = useNavigationType();
+  const [returning] = useState(() => comesBack(navigation, loc.state));
   const [params, setParams] = useSearchParams();
   const gql = useGql();
   // A katalog-manager older than the counts refuses a title that asks for
@@ -323,9 +327,7 @@ function ItemPage({ id }: { id: string }) {
 
   // a series' and an episode's page read again as the catalog changes
   const again = useMemo(() => debounced(refetch, 1200), [refetch]);
-  useCatalogStream(() => {
-    if (isSeries || isEpisode) again();
-  });
+  useCatalogStream(again, isSeries || isEpisode);
 
   // the series' own tabs, under its seasons: an address that names one opens
   // with them in view
@@ -609,7 +611,7 @@ function ItemPage({ id }: { id: string }) {
       {isEpisode ? (
         <div className="kat__episode-nav">
           <div className="kat__way-back">
-            <Button variant="ghost" size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(`/item/${item.series!.id}`, { state: onward })}>
+            <Button variant="ghost" size="sm" leading={<ArrowLeft size={14} />} onClick={() => nav(`/item/${item.series!.id}`, { state: { ...onward, restore: true } })}>
               <KeepCase>{item.series!.title}</KeepCase>
             </Button>
             <span className="kat__muted" aria-hidden="true">
@@ -954,7 +956,15 @@ function ItemPage({ id }: { id: string }) {
       <Divider />
       {isSeries && (
         <>
-          <SeriesSeasons seriesId={item.id} named={params.get('season')} from={onward} onStand={seasonsStand} />
+          <SeriesSeasons
+            seriesId={item.id}
+            named={params.get('season')}
+            from={onward}
+            total={item.episodeCount ?? null}
+            returning={returning}
+            atTop={!!deleted}
+            onStand={seasonsStand}
+          />
           <div className="kat__series-own" ref={tabsBox}>
             <Heading level={2}>{SW.series}</Heading>
           </div>

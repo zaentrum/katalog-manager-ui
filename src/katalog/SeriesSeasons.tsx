@@ -10,7 +10,8 @@ import { useGql } from '../lib/gql';
 import { debounced, useCatalogStream } from '../lib/stream';
 import { statusShown } from './catalogStatus';
 import { fmtCount } from './numbers';
-import { EPISODES_Q, EPISODE_PAGE, openAtFirst, seasonsOf, type Episode, type Season } from './series';
+import { keepSeriesPlace, seriesPlaceOf } from './listPlace';
+import { EPISODES_Q, openAtFirst, readEpisodes, seasonsOf, type Episode, type Season } from './series';
 import { Nothing } from './States';
 import { CouldNot, Stale, useAfter } from './ViewStates';
 import { SERIES_WORDS as W } from './words';
@@ -19,6 +20,9 @@ export function SeriesSeasons({
   seriesId,
   named,
   from,
+  total,
+  returning,
+  atTop,
   onStand,
 }: {
   seriesId: string;
@@ -26,6 +30,12 @@ export function SeriesSeasons({
   named: string | null;
   /** what an episode's page needs to lead on and back */
   from: ListHandOver | null;
+  /** how many episodes the series' page says it has, where it says */
+  total: number | null;
+  /** the page is come back to: what was open and how far it was scrolled */
+  returning: boolean;
+  /** the page says at its top what was deleted, so it starts there */
+  atTop: boolean;
   /** called once, when the seasons first stand on the page */
   onStand?: () => void;
 }) {
@@ -35,8 +45,11 @@ export function SeriesSeasons({
   const [episodes, setEpisodes] = useState<Episode[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [back] = useState(() => (returning ? seriesPlaceOf(seriesId) : null));
   // what is open: chosen once, then the admin's
-  const [open, setOpen] = useState<ReadonlySet<string> | null>(null);
+  const [open, setOpen] = useState<ReadonlySet<string> | null>(() => (back ? new Set(named === null ? back.open : [...back.open, named]) : null));
+  const totalRef = useRef(total);
+  totalRef.current = total;
   const live = useRef(true);
   const reading = useRef(0);
   const loadedAt = useRef(Date.now());
@@ -45,12 +58,10 @@ export function SeriesSeasons({
     const mine = ++reading.current;
     setLoading(true);
     try {
-      const all: Episode[] = [];
-      for (let offset = 0; ; offset += EPISODE_PAGE) {
-        const d = await gqlRef.current<{ episodes: Episode[] }>(EPISODES_Q, { id: seriesId, offset });
-        all.push(...d.episodes);
-        if (d.episodes.length < EPISODE_PAGE) break;
-      }
+      const all = await readEpisodes(
+        async (offset) => (await gqlRef.current<{ episodes: Episode[] }>(EPISODES_Q, { id: seriesId, offset })).episodes,
+        totalRef.current,
+      );
       if (!live.current || mine !== reading.current) return;
       loadedAt.current = Date.now();
       setEpisodes(all);
@@ -82,15 +93,39 @@ export function SeriesSeasons({
     setOpen(new Set(first === null ? [] : [first]));
   }, [open, episodes, seasons, named]);
 
-  // a season the address names is brought into view, once
+  // Once the seasons stand: a page come back to is where it was, the episode
+  // opened from it in focus; else a season the address names is brought into
+  // view. A page that says what was deleted stays at its top. What is open and
+  // how far it was scrolled are kept for the way back.
   const list = useRef<HTMLDivElement>(null);
-  const brought = useRef(false);
+  const openNow = useRef(open);
+  openNow.current = open;
+  const scrolled = useRef(0);
+  const opened = useRef<string | null>(back?.opened ?? null);
+  const standing = !!episodes?.length && open !== null;
   useLayoutEffect(() => {
-    if (brought.current || !open) return;
-    brought.current = true;
-    if (named !== null) list.current?.querySelector<HTMLElement>(`[data-season="${CSS.escape(named)}"]`)?.scrollIntoView?.({ block: 'start' });
-    else onStand?.();
-  }, [open, named, onStand]);
+    if (!standing) return;
+    const content = list.current?.closest<HTMLElement>('.nc-applayout__content');
+    if (!atTop) {
+      if (back) {
+        if (content) content.scrollTop = back.scroll;
+        const link = back.opened ? list.current?.querySelector<HTMLElement>(`a[data-episode="${CSS.escape(back.opened)}"]`) : null;
+        link?.focus({ preventScroll: true });
+      } else if (named !== null) list.current?.querySelector<HTMLElement>(`[data-season="${CSS.escape(named)}"]`)?.scrollIntoView?.({ block: 'start' });
+      else onStand?.();
+    }
+    scrolled.current = content?.scrollTop ?? 0;
+    const note = () => {
+      scrolled.current = content!.scrollTop;
+    };
+    content?.addEventListener('scroll', note, { passive: true });
+    return () => {
+      content?.removeEventListener('scroll', note);
+      keepSeriesPlace(seriesId, { open: [...(openNow.current ?? [])], scroll: scrolled.current, opened: opened.current });
+    };
+    // once, as the seasons come to stand
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [standing]);
 
   if (!episodes) {
     if (error && !loading) return <CouldNot title={W.couldntLoad} error={error} onRetry={() => void load()} />;
@@ -126,14 +161,35 @@ export function SeriesSeasons({
       </div>
       <div className="kat__seasons">
         {seasons.map((s) => (
-          <SeasonPart key={s.key} season={s} open={!!open?.has(s.key)} onToggle={() => toggle(s.key)} from={from} />
+          <SeasonPart
+            key={s.key}
+            season={s}
+            open={!!open?.has(s.key)}
+            onToggle={() => toggle(s.key)}
+            from={from}
+            onOpen={(id) => {
+              opened.current = id;
+            }}
+          />
         ))}
       </div>
     </div>
   );
 }
 
-function SeasonPart({ season, open, onToggle, from }: { season: Season; open: boolean; onToggle: () => void; from: ListHandOver | null }) {
+function SeasonPart({
+  season,
+  open,
+  onToggle,
+  from,
+  onOpen,
+}: {
+  season: Season;
+  open: boolean;
+  onToggle: () => void;
+  from: ListHandOver | null;
+  onOpen: (id: string) => void;
+}) {
   const id = `season-${season.key}`;
   const facts = [
     [W.episodes, season.episodes.length],
@@ -162,7 +218,7 @@ function SeasonPart({ season, open, onToggle, from }: { season: Season; open: bo
         {open && (
           <ul className="kat__episodes" aria-label={season.label}>
             {season.episodes.map((e) => (
-              <EpisodeLine key={e.id} episode={e} from={from} />
+              <EpisodeLine key={e.id} episode={e} from={from} onOpen={onOpen} />
             ))}
           </ul>
         )}
@@ -171,7 +227,7 @@ function SeasonPart({ season, open, onToggle, from }: { season: Season; open: bo
   );
 }
 
-function EpisodeLine({ episode, from }: { episode: Episode; from: ListHandOver | null }) {
+function EpisodeLine({ episode, from, onOpen }: { episode: Episode; from: ListHandOver | null; onOpen: (id: string) => void }) {
   const status = statusShown(episode.catalogStatus, 'episode');
   const frame = useRef<HTMLSpanElement>(null);
   // the episode's frame or still; without one katalog-manager answers the
@@ -179,7 +235,7 @@ function EpisodeLine({ episode, from }: { episode: Episode; from: ListHandOver |
   const src = useArtwork(useSeen(frame) ? episode.backdropUrl : null);
   return (
     <li>
-      <Link className="kat__episode" to={`/item/${episode.id}`} state={from}>
+      <Link className="kat__episode" to={`/item/${episode.id}`} state={from} data-episode={episode.id} onClick={() => onOpen(episode.id)}>
         <span className="kat__episode-number">{episode.episodeNumber ?? '—'}</span>{' '}
         <span ref={frame} className="kat__episode-picture">
           {src && <img src={src} alt="" onError={(e) => ((e.target as HTMLImageElement).style.visibility = 'hidden')} />}

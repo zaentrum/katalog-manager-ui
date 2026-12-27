@@ -248,7 +248,9 @@ export function CatalogList({ view }: { view: ListView }) {
   // ---- the place in the list, kept for the way back from a title
 
   const root = useRef<HTMLDivElement>(null);
-  const scrolled = useRef(back?.scroll ?? 0);
+  // a list that says what was deleted starts at its top, where it says so
+  const [atTop] = useState(() => !!deleted);
+  const scrolled = useRef(atTop ? 0 : (back?.scroll ?? 0));
   const opened = useRef<string | null>(null);
   const open = (id: string) => {
     opened.current = id;
@@ -265,8 +267,8 @@ export function CatalogList({ view }: { view: ListView }) {
     if (back) {
       // after the layout's own scroll to the top, where its view changed
       timer = setTimeout(() => {
-        content.scrollTop = back.scroll;
-        const link = back.opened ? root.current?.querySelector<HTMLElement>(`a[data-title="${CSS.escape(back.opened)}"]`) : null;
+        content.scrollTop = scrolled.current;
+        const link = !atTop && back.opened ? root.current?.querySelector<HTMLElement>(`a[data-title="${CSS.escape(back.opened)}"]`) : null;
         link?.focus({ preventScroll: true });
       }, 0);
     }
@@ -548,15 +550,24 @@ function Thumb({ url }: { url: string | null }) {
 // banner that stays until the admin dismisses it: a warning where the
 // delete met errors.
 export function Deleted({ notice, onDismiss }: { notice: DeletionNotice; onDismiss: () => void }) {
+  // the title and what had the focus are gone: it goes to what is said, once
+  // the dialog that was left has let go of it
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => box.current?.focus({ preventScroll: true }), 0);
+    return () => clearTimeout(t);
+  }, []);
   return (
-    <Banner className="kat__notice" state={notice.errors.length ? 'warning' : 'success'} live="polite" onDismiss={onDismiss}>
-      <span className="kat__line">deleted “{notice.title}”</span>
-      <span className="kat__line kat__muted">{notice.summary}</span>
-      {notice.errors.map((e, i) => (
-        <span key={i} className="kat__line">
-          {e}
-        </span>
-      ))}
-    </Banner>
+    <div ref={box} className="kat__notice-box" tabIndex={-1}>
+      <Banner className="kat__notice" state={notice.errors.length ? 'warning' : 'success'} live="polite" onDismiss={onDismiss}>
+        <span className="kat__line">deleted “{notice.title}”</span>
+        <span className="kat__line kat__muted">{notice.summary}</span>
+        {notice.errors.map((e, i) => (
+          <span key={i} className="kat__line">
+            {e}
+          </span>
+        ))}
+      </Banner>
+    </div>
   );
 }

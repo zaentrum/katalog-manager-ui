@@ -53,7 +53,25 @@ export function placeOf<R>(view: ListView): Place<R> | null {
   return (places.get(view) as Place<R> | undefined) ?? null;
 }
 
-/** Whether a list is come back to, rather than opened: by the browser's back,
+/** Where the admin was on a series' page: the seasons open, how far it was
+ *  scrolled and the episode that was opened. */
+export interface SeriesPlace {
+  open: readonly string[];
+  scroll: number;
+  opened: string | null;
+}
+
+const seriesPlaces = new Map<string, SeriesPlace>();
+
+export function keepSeriesPlace(id: string, place: SeriesPlace): void {
+  seriesPlaces.set(id, place);
+}
+
+export function seriesPlaceOf(id: string): SeriesPlace | null {
+  return seriesPlaces.get(id) ?? null;
+}
+
+/** Whether a list or a series' page is come back to, rather than opened: by the browser's back,
  *  by a page's button that leads back to it, or after a delete on such a
  *  page. */
 export function comesBack(navigation: string, state: unknown): boolean {

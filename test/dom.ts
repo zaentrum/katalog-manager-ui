@@ -58,6 +58,8 @@ export interface Console {
   /** an event on the catalog's live stream */
   note: (event: { type: string; itemId?: string }) => Promise<void>;
   close: () => Promise<void>;
+  /** how many connections to the live stream are open */
+  streams: () => number;
 }
 
 const builds = new Map<string, Promise<string>>();
@@ -319,5 +321,6 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
       });
     },
     close,
+    streams: () => streams.size,
   };
 }

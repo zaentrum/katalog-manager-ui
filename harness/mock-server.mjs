@@ -17,6 +17,7 @@
 //   unreported-both      neither worker reported
 //   old         a katalog-manager without the report, the views of titles, a title's status, nor libraries: graph-gophers' validation errors
 //   noother     a catalog that holds nothing but movies and series
+//   noviews     a katalog-manager with the fields' sources and without the views
 //   longseries  the series s1 has 450 episodes
 //   nolibraries a catalog that has no libraries yet
 //   down        katalog-manager answers 502
@@ -1340,7 +1341,7 @@ function answer(query, vars, scenario, mode = null) {
       ],
     };
   }
-  if (scenario === 'old' && noViews.length) return { errors: noViews };
+  if ((scenario === 'old' || scenario === 'noviews') && noViews.length) return { errors: noViews };
   if (/\bitem\s*\(id:/.test(query)) {
     // a title's page: one of the made-up titles, with a little of each tab
     const r = library.find((x) => x.itemId === vars.id);
