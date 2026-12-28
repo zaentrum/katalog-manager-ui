@@ -51,6 +51,7 @@ import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
 import { Nothing } from './States';
 import { CouldNot, PageLoading } from './ViewStates';
+import { PathText } from './PathText';
 import { fileKind, noPlaces, oneText, placeOf, withoutPlaces } from './files';
 import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, SERIES_WORDS as SW, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
@@ -1053,8 +1054,9 @@ function AssetsTab({ assets }: { assets: Asset[] }) {
   // codec, resolution and audio drop under the path as the table narrows (ASSETS_POPIN)
   const cols: DataTableColumn<Asset>[] = [
     { id: 'kind', header: FW.kind, importance: 'high', cell: (r) => <span className="kat__nowrap">{fileKind(r.kind)}</span> },
-    { id: 'storage', header: FW.storage, importance: 'high', cell: (r) => placeOf(r.path, r.storage, r.storagePath).storage ?? '—' },
-    { id: 'path', header: FW.path, importance: 'high', cell: (r) => <span className="kat__mono kat__muted kat__break">{placeOf(r.path, r.storage, r.storagePath).path}</span> },
+    // under the kind on a phone, where a path has the table's width
+    { id: 'storage', header: FW.storage, importance: 'medium', cell: (r) => placeOf(r.path, r.storage, r.storagePath).storage ?? '—' },
+    { id: 'path', header: FW.path, importance: 'medium', cell: (r) => <span className="kat__mono kat__muted kat__break kat__path"><PathText path={placeOf(r.path, r.storage, r.storagePath).path} /></span> },
     { id: 'codec', header: 'codec', importance: 'low', cell: (r) => r.codec ?? '—' },
     { id: 'resolution', header: 'res', popinLabel: 'res', importance: 'low', cell: (r) => r.resolution ?? '—' },
     { id: 'sizeMB', header: 'mb', align: 'right', importance: 'medium', cell: (r) => r.sizeMB ?? '—' },
@@ -1152,7 +1154,7 @@ function DiagnosticsTab({ item }: { item: Item }) {
       aria-label="diagnostics"
       items={[
         { name: FW.sourceStorage, value: source?.storage ?? null },
-        { name: FW.sourcePath, value: source ? <span className="kat__mono kat__muted kat__break">{source.path}</span> : null },
+        { name: FW.sourcePath, value: source ? <span className="kat__mono kat__muted kat__break"><PathText path={source.path} /></span> : null },
         { name: 'source size', value: d.sourceSize != null ? `${Math.round(d.sourceSize / 1048576)} mb` : null },
         { name: 'notes', value: d.notes || null },
       ]}

@@ -607,6 +607,18 @@
 .kat__break {
   overflow-wrap: anywhere;
 }
+/* a part of a path, between two slashes: it wraps inside only where it is
+   wider than the line */
+/* a title's files: room for a folder named by an id, so an id is not broken */
+.kat__path {
+  display: inline-block;
+  min-width: min(37ch, 70vw);
+}
+.kat__part {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
 .kat__num {
   font-variant-numeric: tabular-nums;
 }

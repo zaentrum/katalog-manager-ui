@@ -32,6 +32,7 @@
 // GET /api/manage/compliance.csv answers the same report as a CSV, and
 // GET /api/manage/titles.csv the titles its parameters keep. It keeps the
 // queue in memory; restart it for the seeded state.
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 
 // MOCK_PORT=0 takes a free port, which the line it logs names (the tests)
@@ -680,7 +681,7 @@ const SEASONS = [{ id: 's1s1', series: 's1', title: 'Season 1', episodes: 4 }];
 const chapter = (season, k) => `Pellam Bay · S0${season}E0${k} · Chapter ${k}`;
 const REMOVALS = {
   s1: { items: 11, seasons: 2, episodes: 8, files: 5, packages: 8, onlyCopies: [chapter(1, 1), chapter(1, 2), chapter(2, 3)],
-    kept: ['media: /media/shows/pellam-bay/s01e04.mkv is a file of item s9e1 too, which is kept: it stays'] },
+    kept: ['media: media:/series/5c/5c81d0a4-2f6e-4b39-8c17-9d4e2a70b6f3/episodes/b2e4c917-6a0d-4f82-a35b-1c8d9e604a2f/versions/0d7f3b58-91c2-4a6e-bf04-72e5a8c13d96/original.mkv is a file of item s9e1 too, which is kept: it stays'] },
   s1s1: { items: 5, seasons: 1, episodes: 4, files: 2, packages: 4, onlyCopies: [chapter(1, 1), chapter(1, 2)] },
   s2: { items: 10, seasons: 3, episodes: 6, files: 6, packages: 6 },
   s4: { items: 3, seasons: 2, episodes: 0, files: 0, packages: 0 },
@@ -738,7 +739,7 @@ function removal(query, vars, scenario, mode) {
         deleted: true, itemsRemoved: p.items,
         filesRemoved: vars.f ? Math.max(p.files - (kept ? 1 : 0), 0) : 0,
         packagesRemoved: vars.p ? p.packages : 0,
-        errors: kept ? ['media: /media/movies/dunmarch.mkv is a file of item m009 too, which is kept: it stays'] : [],
+        errors: kept ? ['media: media:/movies/e4/e4a7b2c0-8d15-4f3a-9b62-0c5e7d918a44/versions/6f20c9d1-3b84-4e57-a0d9-58b1f4c27e03/original.mkv is a file of item m009 too, which is kept: it stays'] : [],
         onlyCopies: vars.p ? p.onlyCopies : [],
       },
     },
@@ -1138,7 +1139,16 @@ const placed = (path) => {
   return further ? { storage: further[1], storagePath: further[2] } : { storage: null, storagePath: path };
 };
 const file = (asset) => ({ ...asset, ...placed(asset.path) });
-const recordOf = (id) => `/var/lib/katalog/movies/${id.slice(0, 2)}/${id}`;
+// a title's folder as the library lays it out, with made-up ids: the same one
+// for the same seed
+function uuidOf(seed) {
+  const h = createHash('sha256').update(seed).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+const inTwo = (uuid) => `${uuid.slice(0, 2)}/${uuid}`;
+const seriesFolder = (seriesId) => `/var/lib/katalog/series/${inTwo(uuidOf(seriesId))}`;
+const folderOf = (r) => (r.kind === 'EPISODE' ? `${seriesFolder(r.seriesId)}/episodes/${uuidOf(r.itemId)}` : `/var/lib/katalog/movies/${inTwo(uuidOf(r.itemId))}`);
+const versionOf = (r) => `${folderOf(r)}/versions/${uuidOf(`${r.itemId}/version`)}`;
 const diagnosticsOf = (path) => {
   const { storage, storagePath } = placed(path);
   return { sourcePath: path, sourceStorage: storage, sourceStoragePath: storagePath, sourceSize: 8_600_000_000, notes: [] };
@@ -1403,18 +1413,19 @@ function answered(query, vars, scenario, mode) {
         { kind: 'subtitle', ordinal: 0, sourceLanguage: null, languageOverride: null, effectiveLanguage: 'und', title: null, format: 'srt', forced: false, reported: true },
         { kind: 'subtitle', ordinal: 1, sourceLanguage: null, languageOverride: 'ger', effectiveLanguage: 'ger', title: 'Director’s notes', format: 'ass', forced: true, reported: false },
       ],
-      // the package is the widest a row gets: a long path, the widest codec, resolution and audio, a six-digit size
       assets: [
         // m002's original was retired: it has its package alone
-        ...(r.itemId === 'm002' ? [] : [file({ path: `${recordOf(r.itemId)}/versions/v2/original.mkv`, kind: 'primary', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 })]),
-        file({ path: `${recordOf(r.itemId)}/versions/v2/episode-01-the-long-name-of-a-file.2160p.hevc.mkv`, kind: 'packaged', codec: 'hevc', resolution: '3840x2160', sizeMB: 123456, audioCodec: 'eac3', audioChannels: 8 }),
+        ...(r.itemId === 'm002' ? [] : [file({ path: `${versionOf(r)}/original.mkv`, kind: 'primary', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 })]),
+        // the catalog's record of the package, which is a folder; its codecs
+        // as the players name them
+        file({ path: `${versionOf(r)}/package.json`, kind: 'packaged', codec: 'hvc1.2.4.L120.90', resolution: '1920x1080', sizeMB: 5100, audioCodec: 'mp4a.40.2', audioChannels: 2 }),
         // what is left of m001's first original, which is deleted
-        ...(r.itemId === 'm001' ? [file({ path: `${recordOf(r.itemId)}/sources/s1`, kind: 'original', codec: 'mpeg2video', resolution: '720x576', sizeMB: 4100, audioCodec: 'mp2', audioChannels: 2 })] : []),
+        ...(r.itemId === 'm001' ? [file({ path: `${folderOf(r)}/sources/${uuidOf(`${r.itemId}/source`)}`, kind: 'original', codec: 'mpeg2video', resolution: '720x576', sizeMB: 4100, audioCodec: 'mp2', audioChannels: 2 })] : []),
       ],
       segments: [], chapters: [{ ordinal: 1, title: 'Opening', startMs: 0, endMs: 300000 }], trailerLinks: [],
       genres: [{ name: 'drama' }],
       people: [{ id: 'pc1', role: 'cast', job: null, character: 'Dr. Vane', order: 1, episodeCount: null, person: { id: 'p1', name: 'Ilse Marwick' } }],
-      tags: [], externalIds: [], diagnostics: diagnosticsOf(`${recordOf(r.itemId)}/versions/v2/original.mkv`),
+      tags: [], externalIds: [], diagnostics: diagnosticsOf(`${versionOf(r)}/original.mkv`),
       // a title with files of its own counts its tracks, and no episodes
       episodeCount: null, trackCount: 4,
     };
@@ -1472,7 +1483,7 @@ function answered(query, vars, scenario, mode) {
         { id: 'pc4', role: 'cast', job: null, character: 'The Clerk', order: 4, episodeCount: 1234, person: { id: 'p4', name: 'Orm Kessel' } },
       ],
       tags: [], externalIds: [],
-      diagnostics: { sourcePath: `/library/${x.id}`, sourceSize: 0, notes: [] },
+      diagnostics: { ...diagnosticsOf(seriesFolder(x.id)), sourceSize: 0 },
       // s4 has no episodes yet: a zero
       episodeCount: null, trackCount: null };
     Object.assign(data.item, numbersOf(x, scenario), { genres: [{ name: 'Drama' }, { name: 'Mystery' }], seasonNumber: null, episodeNumber: null,

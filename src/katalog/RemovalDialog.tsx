@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { useGql } from '../lib/gql';
 import { read } from '../lib/read';
 import type { DeleteFiles, DeleteResult } from './deletion';
+import { PathText } from './PathText';
 import { SEND_LIMIT_MS, causeFacts, limited } from './outcome';
 import {
   PREVIEW_QUERY,
@@ -145,7 +146,7 @@ export function RemovalBody({ type, preview, asked, before, busy, paths, onTick,
           <div id={pathsId} className="kat__tick-paths">
             {paths.map((path) => (
               <span key={path} className="kat__mono kat__break kat__tick-path">
-                {path}
+                <PathText path={path} />
               </span>
             ))}
           </div>

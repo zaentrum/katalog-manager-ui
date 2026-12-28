@@ -59,7 +59,7 @@ test('every table’s popin widths are the measured need plus one', () => {
   assert.deepEqual(OLDER_SCANS_POPIN, { low: 479, medium: 344 });
   assert.deepEqual(SETTINGS_POPIN, { low: 323, medium: 230 });
   assert.deepEqual(TITLES_POPIN, { low: 871, medium: 480 });
-  assert.deepEqual(ASSETS_POPIN, { low: 640, medium: 480 });
+  assert.deepEqual(ASSETS_POPIN, { low: 960, medium: 720 });
   assert.deepEqual(BY_RULE_POPIN, { low: 347, medium: 272 });
   assert.deepEqual(TRACKS_POPIN, { low: 720, medium: 419 });
   assert.deepEqual(CREDITS_POPIN, { low: 484, medium: 223 });

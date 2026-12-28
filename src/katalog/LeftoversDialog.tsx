@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { useGql } from '../lib/gql';
 import { fmtBytes } from './compliance';
 import { limited } from './outcome';
+import { PathText } from './PathText';
 import type { useDialog } from './useOutcome';
 import { CouldntLoad } from './States';
 import { LEFTOVER_WORDS as W } from './words';
@@ -88,7 +89,7 @@ export function LeftoversDialog({
 
   const goingCols: TableColumn<Leftover>[] = [
     { key: 'storage', header: W.storage, render: (r) => placeOf(r.path, r.storage, r.storagePath).storage ?? '—' },
-    { key: 'path', header: W.folder, render: (r) => <span className="kat__mono kat__break">{placeOf(r.path, r.storage, r.storagePath).path}</span> },
+    { key: 'path', header: W.folder, render: (r) => <span className="kat__mono kat__break"><PathText path={placeOf(r.path, r.storage, r.storagePath).path} /></span> },
     { key: 'sizeBytes', header: W.size, align: 'right', render: (r) => <span className="kat__num">{fmtBytes(r.sizeBytes)}</span> },
   ];
   const stayingCols: TableColumn<Leftover>[] = [

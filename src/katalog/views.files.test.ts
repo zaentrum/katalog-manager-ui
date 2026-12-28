@@ -33,17 +33,34 @@ for (const [named, of] of [['the server’s own places', () => server], ['a kata
     assert.deepEqual(heads(c).slice(0, 3), ['kind', 'storage', 'path']);
     const shown = files(c);
     assert.deepEqual(shown.map((r) => [r[0], r[1]]), [['original', 'media'], ['package', 'media'], ['deleted original', 'media']]);
-    for (const r of shown) assert.match(r[2], /^movies\/m0\/m001\//);
+    // the library's layout: the original in its version's folder, the package's
+    // record beside it, a deleted original's record under sources
+    const folder = shown[0][2].slice(0, shown[0][2].indexOf('/versions/'));
+    assert.match(folder, /^movies\/([0-9a-f]{2})\/\1[0-9a-f-]{34}$/);
+    const version = shown[0][2].slice(0, -'/original.mkv'.length);
+    assert.match(version, /\/versions\/[0-9a-f-]{36}$/);
+    assert.deepEqual([shown[0][2], shown[1][2]], [`${version}/original.mkv`, `${version}/package.json`]);
+    assert.match(shown[2][2].slice(folder.length), /^\/sources\/[0-9a-f-]{36}$/);
     // the page's head has the title's own badge "packaged": the files' table alone
     assert.doesNotMatch(c.text(c.find('table[aria-label="assets"]')), /\/var\/lib|primary|packaged/);
     await c.close();
   });
 }
 
+test('K_C39 the question before a title is removed writes its files as a storage and the path within it', async () => {
+  const c = await openConsole(PATH, server.answer);
+  await c.click(await c.until(() => c.button('delete'), 'the delete button'));
+  await c.until(() => c.dialog() && c.find('.kat__tick-path', c.dialog()!), 'its files');
+  const paths = c.all('.kat__tick-path', c.dialog()!).map((p) => c.text(p));
+  assert.equal(paths.length, 2);
+  for (const p of paths) assert.match(p, /^media:\/movies\/[0-9a-f]{2}\//);
+  await c.close();
+});
+
 test('K_C39 the diagnostics name the source’s storage and the path within it', async () => {
   const c = await open(server.answer, 'diagnostics');
   const said = c.text(c.find('[aria-label="diagnostics"]'));
-  assert.match(said, /source storagemediasource pathmovies\/m0\/m001\/versions\/v2\/original\.mkv/);
+  assert.match(said, /source storagemediasource pathmovies\/[0-9a-f]{2}\/[0-9a-f-]{36}\/versions\/[0-9a-f-]{36}\/original\.mkv/);
   assert.doesNotMatch(said, /\/var\/lib/);
   await c.close();
 });

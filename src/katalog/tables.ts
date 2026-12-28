@@ -64,10 +64,10 @@ export function narrowerThan(width: number, rootFontPx: number, rem: number): bo
 }
 
 /** a title's assets: kind, storage, path, codec, res, mb and audio. A kind is
- *  words and is never broken, a path wraps where it must, so the edges are not
- *  a measured need: codec and res drop first, mb and audio at the second edge,
- *  without which a phone has no room for kind, storage and a readable path. */
-export const ASSETS_POPIN: Popin = { low: 640, medium: 480 };
+ *  words and is never broken, and a path keeps room for a folder named by an id
+ *  (37 characters): below the first edge codec and res drop under the kind,
+ *  below the second all but the kind, so that a path has the table's width. */
+export const ASSETS_POPIN: Popin = { low: 960, medium: 720 };
 
 /** the rules' summary by rule: rule, titles, now, after need 346 px; without
  *  after, 271 px (without now too, 196 px). */

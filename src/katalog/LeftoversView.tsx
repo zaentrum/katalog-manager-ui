@@ -8,6 +8,7 @@ import { fmtBytes } from './compliance';
 import { askPlaced, placeOf } from './files';
 import { LeftoversDialog, readTitle, type Question } from './LeftoversDialog';
 import { listNumbers } from './lists';
+import { PathText } from './PathText';
 import { ListFooter } from './ListParts';
 import type { ReadPage } from './paged';
 import { CouldntLoad, Loading, ReadFailed } from './States';
@@ -107,7 +108,7 @@ export function LeftoversView() {
     { id: 'removedOn', header: W.removedOn, importance: 'medium', cell: (r) => <DateCell value={r.removedAt} /> },
     { id: 'kind', header: W.kind, importance: 'low', cell: (r) => leftoverKind(r.kind) },
     { id: 'storage', header: W.storage, importance: 'medium', cell: (r) => placeOf(r.path, r.storage, r.storagePath).storage ?? '—' },
-    { id: 'folder', header: W.folder, importance: 'medium', cell: (r) => <span className="kat__mono kat__break">{placeOf(r.path, r.storage, r.storagePath).path}</span> },
+    { id: 'folder', header: W.folder, importance: 'medium', cell: (r) => <span className="kat__mono kat__break"><PathText path={placeOf(r.path, r.storage, r.storagePath).path} /></span> },
     { id: 'size', header: W.size, importance: 'low', align: 'right', cell: (r) => <span className="kat__num">{fmtBytes(r.sizeBytes)}</span> },
     // moves under the title with the medium columns: beside it, the table is
     // wider than a phone

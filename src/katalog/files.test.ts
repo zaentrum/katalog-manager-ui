@@ -28,6 +28,11 @@ test('K_C39 the kinds are the list’s: never primary, and the catalog’s origi
 test('K_C39 a server that refuses the places is asked again without them', async () => {
   const refusal = 'Cannot query field "storage" on type "Leftover".';
   assert.ok(noPlaces(refusal));
+  // every type that has a place: a title's page is refused on the diagnostics
+  // alone where the title has no file
+  for (const [field, type] of [['storagePath', 'PlaybackAsset'], ['sourceStorage', 'ItemDiagnostics'], ['unreadFolders', 'LeftoverPage'], ['unreadFolders', 'LeftoverRemoval']]) {
+    assert.ok(noPlaces(`Cannot query field "${field}" on type "${type}".`), type);
+  }
   assert.ok(!noPlaces('Cannot query field "leftovers" on type "Query".'));
   assert.doesNotMatch(withoutPlaces(LEFTOVERS_Q), /storage|unreadFolders/);
   assert.match(withoutPlaces(LEFTOVERS_Q), /total unread rows \{ titleId title removedAt kind path sizeBytes/);
