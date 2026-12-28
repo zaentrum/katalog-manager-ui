@@ -51,7 +51,8 @@ import { TrackLanguages } from './TrackLanguages';
 import { useDialog, useOutcome } from './useOutcome';
 import { Nothing } from './States';
 import { CouldNot, PageLoading } from './ViewStates';
-import { EMPTY, FIELD_ACTIONS, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, SERIES_WORDS as SW, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { fileKind, noPlaces, oneText, placeOf, withoutPlaces } from './files';
+import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, SERIES_WORDS as SW, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { FieldsDialog } from './FieldsDialog';
 import { FIELDS, FIELDS_SELECTION, fieldName, sourceWord, valueOf, withoutFields, type Sources } from './fields';
@@ -67,6 +68,9 @@ interface Step {
 }
 interface Asset {
   path: string;
+  // from a katalog-manager that says where a file lies
+  storage?: string | null;
+  storagePath?: string;
   kind: string | null;
   codec: string | null;
   resolution: string | null;
@@ -128,7 +132,7 @@ interface Item {
   people: Credit[];
   tags: string[];
   externalIds: { source: string; externalId: string }[];
-  diagnostics: { sourcePath: string | null; sourceSize: number | null; notes: string | null } | null;
+  diagnostics: { sourcePath: string | null; sourceStorage?: string | null; sourceStoragePath?: string | null; sourceSize: number | null; notes: string | null } | null;
   // the counts of the tabs that read their rows only when they open, from a
   // katalog-manager that counts them; null where the type has none
   episodeCount?: number | null;
@@ -169,22 +173,23 @@ const ITEM_Q = `query Item($id: ID!) {
     ${FIELDS_SELECTION}
     overallStatus { overallStatus doneCount totalSteps }
     processingSteps { step status attempts error finishedAt }
-    assets { path kind codec resolution sizeMB audioCodec audioChannels }
+    assets { path kind codec resolution sizeMB audioCodec audioChannels storage storagePath }
     segments { kind startMs endMs source confidence }
     chapters { ordinal title startMs endMs }
     trailerLinks { site title url downloadedAt }
     people { id role job character order episodeCount person { id name } }
     externalIds { source externalId }
-    diagnostics { sourcePath sourceSize notes }
+    diagnostics { sourcePath sourceSize notes sourceStorage sourceStoragePath }
     episodeCount trackCount
     backdropUrl seasonNumber episodeNumber ageRating { effectiveMinAge }
     ${VIEWS_SELECTION}
   }
 }`;
-// the query as a katalog-manager takes it that is older than the counts, or
-// than the fields' sources
-function itemQuery(counted: boolean, sourced: boolean, viewed: boolean): string {
-  const known = viewed ? ITEM_Q : ITEM_Q.replace(VIEWS_SELECTION, '');
+// the query as a katalog-manager takes it that is older than the counts, than
+// the fields' sources, or than a file's storage
+function itemQuery(counted: boolean, sourced: boolean, viewed: boolean, placed: boolean): string {
+  const asked = placed ? ITEM_Q : withoutPlaces(ITEM_Q);
+  const known = viewed ? asked : asked.replace(VIEWS_SELECTION, '');
   const q = counted ? known : known.replace('episodeCount trackCount', '');
   return sourced ? q : q.replace(FIELDS_SELECTION, 'title year tagline description genres { name } tags');
 }
@@ -226,19 +231,24 @@ function ItemPage({ id }: { id: string }) {
   const [unsourced, setUnsourced] = useState(false);
   // as is one older than the title's status and a series' numbers
   const [unviewed, setUnviewed] = useState(false);
+  // as is one older than a file's storage and the path within it, as each of
+  // the older ones above is too
+  const [unplaced, setUnplaced] = useState(false);
   // A count that can't be read leaves its tab without one, not the page
   // without the title.
-  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced, !unviewed && !uncounted && !unsourced), { id }, [id], countUnread);
+  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced, !unviewed && !uncounted && !unsourced, !unplaced && !unviewed && !uncounted && !unsourced), { id }, [id], countUnread);
   // the refusal is no error to show
   const uncountable = withoutCounts(error);
   const unsourceable = withoutFields(error);
   const unviewable = withoutViews(error);
-  const refused = uncountable || unsourceable || unviewable;
+  const unplaceable = noPlaces(error);
+  const refused = uncountable || unsourceable || unviewable || unplaceable;
   useEffect(() => {
+    if (unplaceable) setUnplaced(true);
     if (unviewable) setUnviewed(true);
     if (uncountable) setUncounted(true);
     if (unsourceable) setUnsourced(true);
-  }, [uncountable, unsourceable, unviewable]);
+  }, [uncountable, unsourceable, unviewable, unplaceable]);
   const [busy, setBusy] = useState<string | null>(null);
   // the page's own outcome; each dialog has its own, so a failure shows inside it
   const outcome = useOutcome();
@@ -873,7 +883,7 @@ function ItemPage({ id }: { id: string }) {
                         asked={delAsked}
                         before={sendRefused?.before ?? null}
                         busy={deleteDialog.busy}
-                        paths={item.assets.filter((a) => a.kind !== 'packaged').map((a) => a.path)}
+                        paths={item.assets.filter((a) => a.kind !== 'packaged').map((a) => oneText(placeOf(a.path, a.storage, a.storagePath)))}
                         onTick={(what, on) => {
                           (what === 'files' ? setDelFiles : setDelPackages)(on);
                           // another choice is not the send that found the catalog busy
@@ -1042,8 +1052,9 @@ function FieldsTable({ item }: { item: Item }) {
 function AssetsTab({ assets }: { assets: Asset[] }) {
   // codec, resolution and audio drop under the path as the table narrows (ASSETS_POPIN)
   const cols: DataTableColumn<Asset>[] = [
-    { id: 'kind', header: 'kind', importance: 'high', cell: (r) => <span className="kat__mono">{r.kind ?? 'primary'}</span> },
-    { id: 'path', header: 'path', importance: 'high', cell: (r) => <span className="kat__mono kat__muted kat__break">{r.path}</span> },
+    { id: 'kind', header: FW.kind, importance: 'high', cell: (r) => <span className="kat__nowrap">{fileKind(r.kind)}</span> },
+    { id: 'storage', header: FW.storage, importance: 'high', cell: (r) => placeOf(r.path, r.storage, r.storagePath).storage ?? '—' },
+    { id: 'path', header: FW.path, importance: 'high', cell: (r) => <span className="kat__mono kat__muted kat__break">{placeOf(r.path, r.storage, r.storagePath).path}</span> },
     { id: 'codec', header: 'codec', importance: 'low', cell: (r) => r.codec ?? '—' },
     { id: 'resolution', header: 'res', popinLabel: 'res', importance: 'low', cell: (r) => r.resolution ?? '—' },
     { id: 'sizeMB', header: 'mb', align: 'right', importance: 'medium', cell: (r) => r.sizeMB ?? '—' },
@@ -1135,11 +1146,13 @@ function CastTab({ people, from, onward }: { people: Credit[]; from: { id: strin
 function DiagnosticsTab({ item }: { item: Item }) {
   const d = item.diagnostics;
   if (!d) return <Nothing title={EMPTY.diagnostics} />;
+  const source = d.sourcePath ? placeOf(d.sourcePath, d.sourceStorage, d.sourceStoragePath) : null;
   return (
     <Facts
       aria-label="diagnostics"
       items={[
-        { name: 'source path', value: d.sourcePath ? <span className="kat__mono kat__muted">{d.sourcePath}</span> : null },
+        { name: FW.sourceStorage, value: source?.storage ?? null },
+        { name: FW.sourcePath, value: source ? <span className="kat__mono kat__muted kat__break">{source.path}</span> : null },
         { name: 'source size', value: d.sourceSize != null ? `${Math.round(d.sourceSize / 1048576)} mb` : null },
         { name: 'notes', value: d.notes || null },
       ]}

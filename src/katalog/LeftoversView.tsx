@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { useGql } from '../lib/gql';
 import { codeOf } from '../lib/errors';
 import { fmtBytes } from './compliance';
+import { askPlaced, placeOf } from './files';
 import { LeftoversDialog, readTitle, type Question } from './LeftoversDialog';
 import { listNumbers } from './lists';
 import { ListFooter } from './ListParts';
@@ -17,10 +18,12 @@ import {
   LEFTOVERS_Q,
   REMOVABLE,
   REMOVE_LEFTOVERS,
+  folderText,
   goingChanged,
   leftoverKind,
   leftoverState,
   partlyRemoved,
+  unreadFolders,
   type Leftover,
   type LeftoverPage,
   type LeftoverRemoval,
@@ -45,8 +48,8 @@ export function LeftoversView() {
   // katalog-manager pages by offset: the cursor is the offset
   const reader: ReadPage<Leftover> = async ({ first, after }) => {
     const offset = after ? Number(after) : 0;
-    const { leftovers } = await gqlRef.current<{ leftovers: LeftoverPage }>(LEFTOVERS_Q, { first, offset });
-    setUnread(leftovers.unread);
+    const { leftovers } = await askPlaced<{ leftovers: LeftoverPage }>(gqlRef.current, LEFTOVERS_Q, { first, offset });
+    setUnread(unreadFolders(leftovers));
     const end = offset + leftovers.rows.length;
     return { rows: leftovers.rows, total: leftovers.total, nextCursor: end < leftovers.total && leftovers.rows.length > 0 ? String(end) : null };
   };
@@ -79,7 +82,7 @@ export function LeftoversView() {
         }
         let res: { removeLeftovers: LeftoverRemoval };
         try {
-          res = await gql<{ removeLeftovers: LeftoverRemoval }>(REMOVE_LEFTOVERS, { id });
+          res = await askPlaced<{ removeLeftovers: LeftoverRemoval }>(gql, REMOVE_LEFTOVERS, { id });
         } catch (e) {
           // the server's own refusal: its words, and what is there now
           reread();
@@ -103,7 +106,8 @@ export function LeftoversView() {
     { id: 'title', header: W.title, importance: 'high', cell: (r) => (r.title ? <span className="kat__break"><KeepCase>{r.title}</KeepCase></span> : '—') },
     { id: 'removedOn', header: W.removedOn, importance: 'medium', cell: (r) => <DateCell value={r.removedAt} /> },
     { id: 'kind', header: W.kind, importance: 'low', cell: (r) => leftoverKind(r.kind) },
-    { id: 'folder', header: W.folder, importance: 'medium', cell: (r) => <span className="kat__mono kat__break">{r.path}</span> },
+    { id: 'storage', header: W.storage, importance: 'medium', cell: (r) => placeOf(r.path, r.storage, r.storagePath).storage ?? '—' },
+    { id: 'folder', header: W.folder, importance: 'medium', cell: (r) => <span className="kat__mono kat__break">{placeOf(r.path, r.storage, r.storagePath).path}</span> },
     { id: 'size', header: W.size, importance: 'low', align: 'right', cell: (r) => <span className="kat__num">{fmtBytes(r.sizeBytes)}</span> },
     // moves under the title with the medium columns: beside it, the table is
     // wider than a phone
@@ -117,7 +121,7 @@ export function LeftoversView() {
         r.state === REMOVABLE ? (
           <ActionMenu
             size="sm"
-            label={actionsFor(r.path)}
+            label={actionsFor(folderText(r))}
             items={[
               {
                 id: 'remove',

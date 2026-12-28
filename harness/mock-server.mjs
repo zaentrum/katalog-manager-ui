@@ -25,6 +25,7 @@
 //   stepsdown   the failed processing steps can't be read (502), the rest answers
 //   listsdown   the scans, the settings and the titles can't be read (502)
 //   episodesdown  a series' episodes can't be read (502)
+//   noplaces    a katalog-manager that does not say a file's storage and the path within it
 // Every state but empty and never has failed processing steps.
 // GET /api/portal/launchpad answers made-up spaces and tiles, for the top
 // bar's search; 502 in the state down.
@@ -1128,34 +1129,63 @@ const waitingSteps = (scenario) => WAITS[scenario].map(([step, status, details])
   nextRetryAt: null, dispatchedAt: null, startedAt: null,
 }));
 
+// ---- files: a path as katalog-manager keeps it, and its storage and the path
+// within it (K.C39). ?mock=noplaces is a katalog-manager without the two.
+const placed = (path) => {
+  const media = /^\/var\/lib\/katalog\/(.*)$/.exec(path);
+  if (media) return { storage: 'media', storagePath: media[1] };
+  const further = /^\/var\/lib\/katalog-volumes\/([^/]+)\/(.*)$/.exec(path);
+  return further ? { storage: further[1], storagePath: further[2] } : { storage: null, storagePath: path };
+};
+const file = (asset) => ({ ...asset, ...placed(asset.path) });
+const recordOf = (id) => `/var/lib/katalog/movies/${id.slice(0, 2)}/${id}`;
+const diagnosticsOf = (path) => {
+  const { storage, storagePath } = placed(path);
+  return { sourcePath: path, sourceStorage: storage, sourceStoragePath: storagePath, sourceSize: 8_600_000_000, notes: [] };
+};
+// an older katalog-manager refuses a query that asks for them
+const PLACES = /\b(storagePath|sourceStoragePath|unreadFolders)\b/;
+const noPlaces = (query) => {
+  const type = /sourceStoragePath/.test(query) ? 'PlaybackAsset' : 'Leftover';
+  return { errors: [{ message: `Cannot query field "storagePath" on type "${type}".`, locations: [{ line: 2, column: 3 }] }] };
+};
+
 // ---- leftovers: folders of titles the catalog has no more. ?mock=noleftovers
 // has none, unread has folders that can't be read, onlyunread nothing but
 // those, manyleftovers more than a page. mock-fail removeLeftovers: stands,
 // busy (refusals), partly (a folder stays, one could not be read)
 const leftover = (titleId, title, days, kind, path, sizeBytes, state, detail = null) => ({
-  titleId, title, removedAt: days === null ? null : ago(days * 1440), kind, path, sizeBytes, state, detail,
+  titleId, title, removedAt: days === null ? null : ago(days * 1440), kind, path, ...placed(path), sizeBytes, state, detail,
 });
+const MEDIA = '/var/lib/katalog';
+// a further volume, and a mount of none
+const ARCHIVE = '/var/lib/katalog-volumes/archive';
+const inOneText = (path) => {
+  const { storage, storagePath } = placed(path);
+  return storage ? `${storage}:/${storagePath}` : path;
+};
 const LEFTOVERS = [
-  leftover('g1', 'The Glass Orchard', 3, 'HANDOFF', '/packages/_inbox/g1', 4_200_000_000, 'REMOVABLE'),
-  leftover('g1', 'The Glass Orchard', 3, 'PACKAGE', '/packages/movies/g1/g1', 2_100_000_000, 'REMOVABLE'),
-  leftover('g1', 'The Glass Orchard', 3, 'PACKAGE', '/library/movies/g1/g1', 12_000_000, 'KEPT', 'oldest: /library/movies/g1/g1/item.json, written at 2026-01-02T10:00:00Z'),
-  leftover('h2', 'Harbour of Nine', 9, 'PACKAGE', '/packages/shows/h2/h2', 900_000_000, 'RESTORABLE', 'record: /packages/shows/h2/h2/item.json'),
-  leftover('i3', 'Quiet Meridian', 12, 'HANDOFF', '/packages/_inbox/i3', null, 'UNREADABLE', 'not read: /packages/_inbox/i3/again'),
-  leftover('j4', 'The Lantern Survey', 20, 'PACKAGE', '/packages/movies/j4/j4', 0, 'WRITTEN'),
-  leftover('k5', 'Salt and Signal', 31, 'PACKAGE', '/packages/movies/k5/k5', 77_000_000, 'IN_USE', 'item: m001'),
-  leftover('l6', 'Vellmar Harvest', 40, 'PACKAGE', '/packages/movies/l6/l6', 5_000_000, 'ORIGINAL', 'file: /packages/movies/l6/l6/source.mkv'),
-  leftover('m7', 'Paper Comet', 44, 'HANDOFF', '/packages/_inbox/m7', null, 'LINK', 'link: /packages/_inbox/m7'),
-  leftover('9f1c2a7e-0000-4000-8000-000000000001', null, null, 'PACKAGE', '/packages/other/9f/9f1c2a7e-0000-4000-8000-000000000001', 1_000_000, 'UNKNOWN'),
+  leftover('g1', 'The Glass Orchard', 3, 'HANDOFF', `${MEDIA}/packages/_inbox/g1`, 4_200_000_000, 'REMOVABLE'),
+  leftover('g1', 'The Glass Orchard', 3, 'PACKAGE', `${MEDIA}/packages/movies/g1/g1`, 2_100_000_000, 'REMOVABLE'),
+  leftover('g1', 'The Glass Orchard', 3, 'PACKAGE', `${MEDIA}/library/movies/g1/g1`, 12_000_000, 'KEPT', 'oldest: media:/library/movies/g1/g1/item.json, written at 2026-01-02T10:00:00Z'),
+  leftover('h2', 'Harbour of Nine', 9, 'PACKAGE', `${ARCHIVE}/packages/shows/h2/h2`, 900_000_000, 'RESTORABLE', 'record: archive:/packages/shows/h2/h2/item.json'),
+  leftover('i3', 'Quiet Meridian', 12, 'HANDOFF', `${MEDIA}/packages/_inbox/i3`, null, 'UNREADABLE', 'not read: media:/packages/_inbox/i3/again'),
+  leftover('j4', 'The Lantern Survey', 20, 'PACKAGE', `${MEDIA}/packages/movies/j4/j4`, 0, 'WRITTEN'),
+  leftover('k5', 'Salt and Signal', 31, 'PACKAGE', `${MEDIA}/packages/movies/k5/k5`, 77_000_000, 'IN_USE', 'item: m001'),
+  leftover('l6', 'Vellmar Harvest', 40, 'PACKAGE', `${MEDIA}/packages/movies/l6/l6`, 5_000_000, 'ORIGINAL', 'file: media:/packages/movies/l6/l6/source.mkv'),
+  leftover('m7', 'Paper Comet', 44, 'HANDOFF', `${MEDIA}/packages/_inbox/m7`, null, 'LINK', 'link: media:/packages/_inbox/m7'),
+  leftover('9f1c2a7e-0000-4000-8000-000000000001', null, null, 'PACKAGE', '/mnt/old/other/9f/9f1c2a7e-0000-4000-8000-000000000001', 1_000_000, 'UNKNOWN'),
 ];
 const MANY = Array.from({ length: 120 }, (_, i) =>
-  leftover(`n${i}`, `Made-up Title ${String(i + 1).padStart(3, '0')}`, i + 1, 'PACKAGE', `/packages/movies/n${i}/n${String(i).padStart(3, '0')}`, 1_000_000 * (i + 1), 'REMOVABLE'));
-const UNREAD = ['/packages/music', '/packages/movies/q9'];
+  leftover(`n${i}`, `Made-up Title ${String(i + 1).padStart(3, '0')}`, i + 1, 'PACKAGE', `${MEDIA}/packages/movies/n${i}/n${String(i).padStart(3, '0')}`, 1_000_000 * (i + 1), 'REMOVABLE'));
+const UNREAD = [`${MEDIA}/packages/music`, `${ARCHIVE}/packages/movies/q9`];
 const gone = new Set();
 function leftoversPage(vars, scenario) {
   const all = scenario === 'noleftovers' || scenario === 'onlyunread' ? [] : scenario === 'manyleftovers' ? MANY : LEFTOVERS;
   const rows = all.filter((r) => !gone.has(r.path) && (!vars.id || r.titleId === vars.id));
   const from = vars.offset ?? 0;
-  return { rows: rows.slice(from, from + (vars.first ?? 200)), total: rows.length, unread: scenario === 'unread' || scenario === 'onlyunread' ? UNREAD : [] };
+  const unread = scenario === 'unread' || scenario === 'onlyunread' ? UNREAD : [];
+  return { rows: rows.slice(from, from + (vars.first ?? 200)), total: rows.length, unread, unreadFolders: unread.map(inOneText) };
 }
 function removeLeftovers(vars, scenario, mode) {
   const refusal = (code, message) => ({ errors: [{ message, path: ['removeLeftovers'], extensions: { code } }] });
@@ -1171,14 +1201,25 @@ function removeLeftovers(vars, scenario, mode) {
       removeLeftovers: {
         removed: went.length,
         bytes: went.reduce((n, r) => n + r.sizeBytes, 0),
-        kept: [...stays.map((r) => ({ path: r.path, state: 'WRITTEN', detail: `made again: ${r.path}` })), ...mine.filter((r) => r.state !== 'REMOVABLE').map(({ path, state, detail }) => ({ path, state, detail }))],
-        unread: mode === 'partly' ? ['/packages/music'] : [],
+        kept: [
+          ...stays.map((r) => ({ path: r.path, ...placed(r.path), state: 'WRITTEN', detail: `made again: ${inOneText(r.path)}` })),
+          ...mine.filter((r) => r.state !== 'REMOVABLE').map(({ path, state, detail }) => ({ path, ...placed(path), state, detail })),
+        ],
+        unread: mode === 'partly' ? [UNREAD[0]] : [],
+        unreadFolders: mode === 'partly' ? [inOneText(UNREAD[0])] : [],
       },
     },
   };
 }
 
+const UNPLACED = /^(storage|storagePath|sourceStorage|sourceStoragePath|unreadFolders)$/;
 function answer(query, vars, scenario, mode = null) {
+  if (scenario !== 'noplaces') return answered(query, vars, scenario, mode);
+  if (PLACES.test(query)) return noPlaces(query);
+  return JSON.parse(JSON.stringify(answered(query, vars, scenario, mode), (key, value) => (UNPLACED.test(key) ? undefined : value)));
+}
+
+function answered(query, vars, scenario, mode) {
   const data = {};
   const oldField = (field, type) => ({ errors: [{ message: `Cannot query field "${field}" on type "${type}".`, locations: [{ line: 2, column: 3 }] }] });
   if (/\bremoveLeftovers\s*\(/.test(query)) return scenario === 'old' ? oldField('removeLeftovers', 'Mutation') : removeLeftovers(vars, scenario, mode);
@@ -1362,16 +1403,18 @@ function answer(query, vars, scenario, mode = null) {
         { kind: 'subtitle', ordinal: 0, sourceLanguage: null, languageOverride: null, effectiveLanguage: 'und', title: null, format: 'srt', forced: false, reported: true },
         { kind: 'subtitle', ordinal: 1, sourceLanguage: null, languageOverride: 'ger', effectiveLanguage: 'ger', title: 'Director’s notes', format: 'ass', forced: true, reported: false },
       ],
-      // the second is the widest a row gets: a long path, the widest codec, resolution and audio, a six-digit size
+      // the package is the widest a row gets: a long path, the widest codec, resolution and audio, a six-digit size
       assets: [
         // m002's original was retired: it has its package alone
-        ...(r.itemId === 'm002' ? [] : [{ path: `/library/${r.itemId}/original.mkv`, kind: 'original', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 }]),
-        { path: `/library/packaged/${r.itemId}/season-01/episode-01-the-long-name-of-a-file.2160p.hevc.mkv`, kind: 'packaged', codec: 'hevc', resolution: '3840x2160', sizeMB: 123456, audioCodec: 'eac3', audioChannels: 8 },
+        ...(r.itemId === 'm002' ? [] : [file({ path: `${recordOf(r.itemId)}/versions/v2/original.mkv`, kind: 'primary', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 })]),
+        file({ path: `${recordOf(r.itemId)}/versions/v2/episode-01-the-long-name-of-a-file.2160p.hevc.mkv`, kind: 'packaged', codec: 'hevc', resolution: '3840x2160', sizeMB: 123456, audioCodec: 'eac3', audioChannels: 8 }),
+        // what is left of m001's first original, which is deleted
+        ...(r.itemId === 'm001' ? [file({ path: `${recordOf(r.itemId)}/sources/s1`, kind: 'original', codec: 'mpeg2video', resolution: '720x576', sizeMB: 4100, audioCodec: 'mp2', audioChannels: 2 })] : []),
       ],
       segments: [], chapters: [{ ordinal: 1, title: 'Opening', startMs: 0, endMs: 300000 }], trailerLinks: [],
       genres: [{ name: 'drama' }],
       people: [{ id: 'pc1', role: 'cast', job: null, character: 'Dr. Vane', order: 1, episodeCount: null, person: { id: 'p1', name: 'Ilse Marwick' } }],
-      tags: [], externalIds: [], diagnostics: { sourcePath: `/library/${r.itemId}`, sourceSize: 8_600_000_000, notes: [] },
+      tags: [], externalIds: [], diagnostics: diagnosticsOf(`${recordOf(r.itemId)}/versions/v2/original.mkv`),
       // a title with files of its own counts its tracks, and no episodes
       episodeCount: null, trackCount: 4,
     };

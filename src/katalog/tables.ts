@@ -63,11 +63,11 @@ export function narrowerThan(width: number, rootFontPx: number, rem: number): bo
   return width > 0 && width < rem * rootFontPx;
 }
 
-/** a title's assets: kind, path, codec, res, mb, audio need 373 px with the
- *  widest row the mock holds (packaged, hevc, 3840x2160, eac3 8ch, 123456
- *  MB, a long path); without codec and res, under 236 px (without mb and
- *  audio too, 123 px). */
-export const ASSETS_POPIN: Popin = { low: 374, medium: 237 };
+/** a title's assets: kind, storage, path, codec, res, mb and audio. A kind is
+ *  words and is never broken, a path wraps where it must, so the edges are not
+ *  a measured need: codec and res drop first, mb and audio at the second edge,
+ *  without which a phone has no room for kind, storage and a readable path. */
+export const ASSETS_POPIN: Popin = { low: 640, medium: 480 };
 
 /** the rules' summary by rule: rule, titles, now, after need 346 px; without
  *  after, 271 px (without now too, 196 px). */

@@ -14,7 +14,7 @@ let changing: Server;
 const others: Record<string, Server> = {};
 before(async () => {
   [server, removing, changing] = [await standIn(), await standIn(), await standIn()];
-  for (const state of ['old', 'noleftovers', 'onlyunread', 'unread', 'manyleftovers']) others[state] = await standIn(state);
+  for (const state of ['old', 'noplaces', 'noleftovers', 'onlyunread', 'unread', 'manyleftovers']) others[state] = await standIn(state);
 });
 after(() => [server, removing, changing, ...Object.values(others)].forEach((s) => s.stop()));
 
@@ -34,7 +34,7 @@ async function open(answer: (a: Asked) => Answered | Promise<Answered> = (a) => 
   await c.until(() => rows(c).length, 'the rows');
   return c;
 }
-async function ask(c: Console, path = '/packages/_inbox/g1') {
+async function ask(c: Console, path = 'media:/packages/_inbox/g1') {
   await c.click(menu(c, path));
   await c.click(c.button('remove'));
   await c.until(() => c.dialog() && going(c).length, 'the question');
@@ -46,16 +46,18 @@ const failing = (mode: string) => async (a: Asked) => {
   return { errors: [{ message: `nothing was removed: ${mode}`, path: ['removeLeftovers'], extensions: { code } }] };
 };
 
-test('the list has title, removed on, kind, folder, size and state, every folder the API gives', async () => {
+test('K_C39 the list has title, removed on, kind, storage, folder, size and state, every folder the API gives', async () => {
   const c = await open();
-  assert.deepEqual(c.all('table[aria-label="leftovers"] thead th').map((th) => c.text(th)).filter(Boolean), ['details', 'title', 'removed on', 'kind', 'folder', 'size', 'state']);
-  const api = (await server.answer({ query: 'leftovers(first: 200)', variables: { first: 200 } })).data as { leftovers: { rows: { path: string }[] } };
-  assert.deepEqual(rows(c).map((_, i) => cells(c, i)[3]), api.leftovers.rows.map((r) => r.path));
-  assert.deepEqual(rows(c).map((_, i) => cells(c, i)[5]), 
+  assert.deepEqual(c.all('table[aria-label="leftovers"] thead th').map((th) => c.text(th)).filter(Boolean), ['details', 'title', 'removed on', 'kind', 'storage', 'folder', 'size', 'state']);
+  const api = (await server.answer({ query: 'leftovers(first: 200)', variables: { first: 200 } })).data as { leftovers: { rows: { storage: string | null; storagePath: string }[] } };
+  assert.deepEqual(rows(c).map((_, i) => [cells(c, i)[3], cells(c, i)[4]]), api.leftovers.rows.map((r) => [r.storage ?? '—', r.storagePath]));
+  assert.deepEqual([cells(c, 0)[3], cells(c, 3)[3], cells(c, 9)[3], cells(c, 9)[4]], ['media', 'archive', '—', '/mnt/old/other/9f/9f1c2a7e-0000-4000-8000-000000000001']);
+  assert.doesNotMatch(c.text(), /\/var\/lib/);
+  assert.deepEqual(rows(c).map((_, i) => cells(c, i)[6]),
     // a warning's tone is read out before its word: the design system's Status
     ['removable', 'removable', 'kept by the removal', 'can be taken in again', 'warning: unreadable', 'being written', 'in use', 'warning: original', 'warning: link', 'unknown']);
   assert.ok(rows(c)[0].querySelector('time'), 'removed on is the date cell');
-  assert.deepEqual([cells(c, 0)[0], cells(c, 0)[2], cells(c, 4)[4], cells(c, 9)[0]], ['The Glass Orchard', 'handoff', '—', '—']);
+  assert.deepEqual([cells(c, 0)[0], cells(c, 0)[2], cells(c, 4)[5], cells(c, 9)[0]], ['The Glass Orchard', 'handoff', '—', '—']);
   await c.close();
 });
 
@@ -69,8 +71,8 @@ test('only a removable folder has a remove', async () => {
 test('the question shows every removable folder of the title with its size, and what stays; nothing is sent until remove', async () => {
   const c = await open();
   await ask(c);
-  assert.deepEqual(going(c), [['/packages/_inbox/g1', '4.2 GB'], ['/packages/movies/g1/g1', '2.1 GB']]);
-  assert.match(c.text(c.find('table[aria-label="what stays"]')), /\/library\/movies\/g1\/g1kept by the removal/);
+  assert.deepEqual(going(c), [['media', 'packages/_inbox/g1', '4.2 GB'], ['media', 'packages/movies/g1/g1', '2.1 GB']]);
+  assert.match(c.text(c.find('table[aria-label="what stays"]')), /medialibrary\/movies\/g1\/g1kept by the removal/);
   assert.equal(c.requests(SEND).length, 0);
   await c.click(c.button('cancel', c.dialog()!));
   assert.ok(!c.dialog());
@@ -105,7 +107,7 @@ test('folders that changed since the question: nothing is sent, the new ones are
   await c.click(remove(c));
   await c.until(() => /folders changed/.test(c.text(c.dialog())), 'said');
   assert.equal(c.requests(SEND).length, 0);
-  assert.equal(going(c)[0][1], '5.2 GB');
+  assert.equal(going(c)[0][2], '5.2 GB');
   await c.click(remove(c));
   await c.until(() => c.requests(SEND).length === 1, 'the new question, confirmed');
   await c.close();
@@ -129,20 +131,20 @@ for (const mode of ['stands', 'busy']) {
 test('a removal that kept a folder and could not read one is not reported as done', async () => {
   const c = await open(async (a) => {
     if (!SEND.test(a.query)) return server.answer(a);
-    return { data: { removeLeftovers: { removed: 1, bytes: 4_200_000_000, kept: [{ path: '/packages/movies/g1/g1', state: 'WRITTEN', detail: null }], unread: ['/packages/music'] } } };
+    return { data: { removeLeftovers: { removed: 1, bytes: 4_200_000_000, kept: [{ path: '/var/lib/katalog/packages/movies/g1/g1', storage: 'media', storagePath: 'packages/movies/g1/g1', state: 'WRITTEN', detail: null }], unread: ['/var/lib/katalog/packages/music'], unreadFolders: ['media:/packages/music'] } } };
   });
   await ask(c);
   await c.click(remove(c));
   await c.until(() => !c.dialog() && /partly removed/.test(c.text()), 'the warning');
   await c.click(c.button(/details/i));
-  assert.match(c.text(), /kept\/packages\/movies\/g1\/g1statebeing writtennot read\/packages\/music/);
+  assert.match(c.text(), /keptmedia:\/packages\/movies\/g1\/g1statebeing writtennot readmedia:\/packages\/music/);
   assert.ok(!c.find('.nc-toast'));
   await c.close();
 });
 
 test('folders that could not be read are named below the list as not read', async () => {
   const c = await open(others.unread.answer);
-  assert.equal(c.text(c.find('[aria-label="not read"]')), 'not read/packages/musicnot read/packages/movies/q9');
+  assert.equal(c.text(c.find('[aria-label="not read"]')), 'not readmedia:/packages/musicnot readarchive:/packages/movies/q9');
   await c.close();
 });
 
@@ -172,6 +174,19 @@ test('50 rows and show 50 more by offset; an event of the catalog reads nothing'
   await c.note({ type: 'catalog.updated' });
   await new Promise((r) => setTimeout(r, 1400));
   assert.equal(c.requests(LIST).length, reads);
+  await c.close();
+});
+
+test('K_C39 a katalog-manager that does not say a file’s storage: the media volume’s folders are read off the path, any other stands whole, and a removal is sent', async () => {
+  const c = await open(others.noplaces.answer);
+  assert.deepEqual([0, 3, 9].map((i) => [cells(c, i)[3], cells(c, i)[4]]), [
+    ['media', 'packages/_inbox/g1'],
+    ['—', '/var/lib/katalog-volumes/archive/packages/shows/h2/h2'],
+    ['—', '/mnt/old/other/9f/9f1c2a7e-0000-4000-8000-000000000001'],
+  ]);
+  await ask(c);
+  await c.click(remove(c));
+  await c.until(() => !c.dialog() && /removed/.test(c.text(c.find('.nc-toast'))), 'removed');
   await c.close();
 });
 

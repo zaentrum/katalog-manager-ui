@@ -8,7 +8,8 @@ import { limited } from './outcome';
 import type { useDialog } from './useOutcome';
 import { CouldntLoad } from './States';
 import { LEFTOVER_WORDS as W } from './words';
-import { LEFTOVERS_OF_Q, REMOVABLE, goingOf, leftoverState, type Leftover, type LeftoverPage } from './leftovers';
+import { askPlaced, placeOf } from './files';
+import { LEFTOVERS_OF_Q, REMOVABLE, goingOf, leftoverState, unreadFolders, type Leftover, type LeftoverPage } from './leftovers';
 
 export interface Shown {
   rows: Leftover[];
@@ -27,9 +28,9 @@ export interface Question {
 export async function readTitle(gql: ReturnType<typeof useGql>, id: string): Promise<Shown> {
   const rows: Leftover[] = [];
   for (;;) {
-    const d = await gql<{ leftovers: LeftoverPage }>(LEFTOVERS_OF_Q, { id, offset: rows.length });
+    const d = await askPlaced<{ leftovers: LeftoverPage }>(gql, LEFTOVERS_OF_Q, { id, offset: rows.length });
     rows.push(...d.leftovers.rows);
-    if (rows.length >= d.leftovers.total || d.leftovers.rows.length === 0) return { rows, unread: d.leftovers.unread };
+    if (rows.length >= d.leftovers.total || d.leftovers.rows.length === 0) return { rows, unread: unreadFolders(d.leftovers) };
   }
 }
 
@@ -86,11 +87,13 @@ export function LeftoversDialog({
   }
 
   const goingCols: TableColumn<Leftover>[] = [
-    { key: 'path', header: W.folder, render: (r) => <span className="kat__mono kat__break">{r.path}</span> },
+    { key: 'storage', header: W.storage, render: (r) => placeOf(r.path, r.storage, r.storagePath).storage ?? '—' },
+    { key: 'path', header: W.folder, render: (r) => <span className="kat__mono kat__break">{placeOf(r.path, r.storage, r.storagePath).path}</span> },
     { key: 'sizeBytes', header: W.size, align: 'right', render: (r) => <span className="kat__num">{fmtBytes(r.sizeBytes)}</span> },
   ];
   const stayingCols: TableColumn<Leftover>[] = [
     goingCols[0],
+    goingCols[1],
     { key: 'state', header: W.state, render: (r) => leftoverState(r.state).text },
   ];
 

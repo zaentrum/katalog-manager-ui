@@ -2,6 +2,7 @@
 // what the view and its dialog say of them. No React, so `npm test` runs it
 // under node as it is.
 import { fmtBytes } from './compliance.ts';
+import { oneText, placeOf } from './files.ts';
 import { fmtCount } from './numbers.ts';
 import type { State } from './status.ts';
 import { LEFTOVER_WORDS as W, UNKNOWN_STATUS } from './words.ts';
@@ -11,7 +12,10 @@ export interface Leftover {
   title: string | null;
   removedAt: string | null;
   kind: string;
+  // what the folder is known by; what is shown is its storage and storagePath
   path: string;
+  storage?: string | null;
+  storagePath?: string;
   sizeBytes: number | null;
   state: string;
   detail: string | null;
@@ -21,26 +25,38 @@ export interface LeftoverPage {
   rows: Leftover[];
   total: number;
   unread: string[];
+  unreadFolders?: string[];
 }
 
 export interface LeftoverRemoval {
   removed: number;
   bytes: number;
-  kept: { path: string; state: string; detail: string | null }[];
+  kept: { path: string; storage?: string | null; storagePath?: string; state: string; detail: string | null }[];
   unread: string[];
+  unreadFolders?: string[];
 }
 
-const ROW = 'titleId title removedAt kind path sizeBytes state detail';
+const ROW = 'titleId title removedAt kind path storage storagePath sizeBytes state detail';
 export const LEFTOVERS_Q = `query Leftovers($first: Int, $offset: Int) {
-  leftovers(first: $first, offset: $offset) { total unread rows { ${ROW} } }
+  leftovers(first: $first, offset: $offset) { total unread unreadFolders rows { ${ROW} } }
 }`;
 // one title's, which a removal takes together
 export const LEFTOVERS_OF_Q = `query LeftoversOf($id: ID!, $offset: Int) {
-  leftovers(titleId: $id, first: 200, offset: $offset) { total unread rows { ${ROW} } }
+  leftovers(titleId: $id, first: 200, offset: $offset) { total unread unreadFolders rows { ${ROW} } }
 }`;
 export const REMOVE_LEFTOVERS = `mutation RemoveLeftovers($id: ID!) {
-  removeLeftovers(titleId: $id) { removed bytes unread kept { path state detail } }
+  removeLeftovers(titleId: $id) { removed bytes unread unreadFolders kept { path storage storagePath state detail } }
 }`;
+
+/** The folder of a leftover, or of one a removal kept, where one text has to do. */
+export function folderText(r: { path: string; storage?: string | null; storagePath?: string }): string {
+  return oneText(placeOf(r.path, r.storage, r.storagePath));
+}
+
+/** The folders that could not be read, as they are shown. */
+export function unreadFolders(r: { unread: string[]; unreadFolders?: string[] }): string[] {
+  return r.unreadFolders ?? r.unread.map((path) => oneText(placeOf(path)));
+}
 
 // Only a folder in this state is deleted.
 export const REMOVABLE = 'REMOVABLE';
@@ -93,11 +109,11 @@ export function partlyRemoved(shown: readonly Leftover[], r: LeftoverRemoval): {
       { name: W.removedFolders, value: fmtCount(r.removed) },
       { name: W.size, value: fmtBytes(r.bytes) },
       ...kept.flatMap((k) => [
-        { name: W.keptFolder, value: k.path },
+        { name: W.keptFolder, value: folderText(k) },
         { name: W.state, value: leftoverState(k.state).text },
         ...(k.detail ? [{ name: W.details, value: k.detail }] : []),
       ]),
-      ...r.unread.map((path) => ({ name: W.notRead, value: path })),
+      ...unreadFolders(r).map((folder) => ({ name: W.notRead, value: folder })),
     ],
   };
 }

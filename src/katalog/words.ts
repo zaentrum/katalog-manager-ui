@@ -411,6 +411,21 @@ export const WAIT_WORDS = {
   record: 'record',
 } as const;
 
+// A title's files: the columns, the kinds, and the diagnostics' two facts of
+// the source.
+export const FILE_WORDS = {
+  kind: 'kind',
+  storage: 'storage',
+  path: 'path',
+  sourceStorage: 'source storage',
+  sourcePath: 'source path',
+  original: 'original',
+  package: 'package',
+  trailer: 'trailer',
+  deletedOriginal: 'deleted original',
+  other: 'other',
+} as const;
+
 // The view leftovers and the question before removing: what removals left
 // behind.
 export const LEFTOVER_WORDS = {
@@ -420,6 +435,7 @@ export const LEFTOVER_WORDS = {
   kind: 'kind',
   handoff: 'handoff',
   package: 'package',
+  storage: 'storage',
   folder: 'folder',
   size: 'size',
   state: 'state',
