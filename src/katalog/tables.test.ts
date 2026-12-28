@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  ASSETS_ONE_FILE_FROM,
   ASSETS_POPIN,
+  ONE_FILE_POPIN,
   BY_RULE_POPIN,
   CREDITS_POPIN,
   FIELDS_POPIN,
@@ -59,7 +61,11 @@ test('every table’s popin widths are the measured need plus one', () => {
   assert.deepEqual(OLDER_SCANS_POPIN, { low: 479, medium: 344 });
   assert.deepEqual(SETTINGS_POPIN, { low: 323, medium: 230 });
   assert.deepEqual(TITLES_POPIN, { low: 871, medium: 480 });
-  assert.deepEqual(ASSETS_POPIN, { low: 960, medium: 720 });
+  assert.deepEqual(ASSETS_POPIN, { low: 1134, medium: 585 });
+  // a title's files take one column for kind, storage and path from here up to
+  // ASSETS_POPIN.low, and then nothing drops
+  assert.equal(ASSETS_ONE_FILE_FROM, 958);
+  assert.deepEqual(ONE_FILE_POPIN, { low: 0, medium: 0 });
   assert.deepEqual(BY_RULE_POPIN, { low: 347, medium: 272 });
   assert.deepEqual(TRACKS_POPIN, { low: 720, medium: 419 });
   assert.deepEqual(CREDITS_POPIN, { low: 484, medium: 223 });

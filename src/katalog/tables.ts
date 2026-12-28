@@ -63,11 +63,23 @@ export function narrowerThan(width: number, rootFontPx: number, rem: number): bo
   return width > 0 && width < rem * rootFontPx;
 }
 
-/** a title's assets: kind, storage, path, codec, res, mb and audio. A kind is
- *  words and is never broken, and a path keeps room for a folder named by an id
- *  (37 characters): below the first edge codec and res drop under the kind,
- *  below the second all but the kind, so that a path has the table's width. */
-export const ASSETS_POPIN: Popin = { low: 960, medium: 720 };
+/** a title's files: kind, storage, path, video, audio, subtitles, size and
+ *  checked need 1133 px, with a path keeping room for a folder named by an id
+ *  (37 characters) and every value kept whole, the longest of them a track's
+ *  "foreign-language parts added"; kind, storage and path need 584 px with that
+ *  line under the kind. Below the first edge what is in a file drops under its
+ *  row, below the second all but the kind, so that a path has the table's
+ *  width. In a box from ASSETS_ONE_FILE_FROM up to the first edge nothing
+ *  drops: kind and storage stand above the path, in one column. */
+export const ASSETS_POPIN: Popin = { low: 1134, medium: 585 };
+
+/** With kind and storage above the path in one column, video, audio,
+ *  subtitles, size and checked still stand beside it: that needs 957 px. From
+ *  this width up to ASSETS_POPIN.low the table takes that form, so that an
+ *  original can be compared with its package in a 1280 px window. */
+export const ASSETS_ONE_FILE_FROM = 958;
+/** The pop-in of that form: nothing drops. */
+export const ONE_FILE_POPIN: Popin = { low: 0, medium: 0 };
 
 /** the rules' summary by rule: rule, titles, now, after need 346 px; without
  *  after, 271 px (without now too, 196 px). */

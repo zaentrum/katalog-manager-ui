@@ -25,7 +25,10 @@
 //   stepsdown   the failed processing steps can't be read (502), the rest answers
 //   listsdown   the scans, the settings and the titles can't be read (502)
 //   episodesdown  a series' episodes can't be read (502)
-//   noplaces    a katalog-manager that does not say a file's storage and the path within it
+//   noplaces    a katalog-manager that does not say a file's storage and the path within it,
+//               nor what is in it
+//   manytracks  a title's files with eleven sound tracks and thirty subtitles
+//   norecord    a title's files the library has no record of
 // Every state but empty and never has failed processing steps.
 // GET /api/portal/launchpad answers made-up spaces and tiles, for the top
 // bar's search; 502 in the state down.
@@ -1149,6 +1152,40 @@ const inTwo = (uuid) => `${uuid.slice(0, 2)}/${uuid}`;
 const seriesFolder = (seriesId) => `/var/lib/katalog/series/${inTwo(uuidOf(seriesId))}`;
 const folderOf = (r) => (r.kind === 'EPISODE' ? `${seriesFolder(r.seriesId)}/episodes/${uuidOf(r.itemId)}` : `/var/lib/katalog/movies/${inTwo(uuidOf(r.itemId))}`);
 const versionOf = (r) => `${folderOf(r)}/versions/${uuidOf(`${r.itemId}/version`)}`;
+// ---- what is in a title's files (K.C43). ?mock=manytracks has eleven sound
+// tracks and thirty subtitles, norecord files the library has no record of
+const sound = (language, codec, channels, purpose = 'main') => ({ language, variant: null, codec, channels, purpose });
+const words = (language, kind = 'dialogue', from = 'file') => ({ language, variant: null, kind, from });
+const picture = (bitrateKbps, [width, height, range] = [1920, 804, 'SDR']) => ({ codec: 'HEVC', bitDepth: 10, width, height, range, bitrateKbps, copied: bitrateKbps === null });
+// the widest values a row has, for the state manytracks
+const WIDE = [3840, 2160, 'Dolby Vision'];
+// what a package holds, its original gives: a language, a track, a range and a
+// picture no smaller. A subtitle the original lacks was added
+const manySubtitles = () => Array.from({ length: 30 }, (_, i) => words(TRACK_LANGUAGES[i % 11], KINDS_OF[i % 3]));
+const TRACK_LANGUAGES = ['eng', 'ger', 'fra', 'ita', 'spa', 'por', 'nld', 'swe', 'nor', 'dan', 'fin'];
+const KINDS_OF = ['dialogue', 'sdh', 'forced'];
+function contentsOf(kind, scenario) {
+  if (scenario === 'norecord') return { video: null, audio: null, subtitles: null, checked: kind === 'packaged' ? 'not verified yet' : null };
+  const many = scenario === 'manytracks';
+  if (kind !== 'packaged') {
+    return {
+      video: picture(2000, many ? WIDE : undefined), checked: null,
+      audio: many
+        ? [...TRACK_LANGUAGES.map((l) => sound(l, 'DTS-HD MA', l === 'eng' ? 8 : 6)), sound('eng', 'AC-3', 2, 'commentary')]
+        : [sound('eng', 'AAC', 6)],
+      subtitles: many ? manySubtitles() : [],
+    };
+  }
+  return {
+    video: picture(null, many ? WIDE : undefined), checked: '29 Oct 2026 · every file',
+    audio: many
+      ? [...TRACK_LANGUAGES.map((l) => sound(l, 'AAC', 2)), sound('eng', 'E-AC-3', 6), sound('eng', 'AAC', 2, 'commentary')]
+      : [sound('eng', 'AAC', 2), sound('eng', 'E-AC-3', 6)],
+    subtitles: many
+      ? [...manySubtitles(), words('zh-Hans', 'forced', 'added')]
+      : [words('ger', 'dialogue', 'added'), words('eng', 'sdh', 'added'), words('zh-Hans', 'dialogue', 'added')],
+  };
+}
 const diagnosticsOf = (path) => {
   const { storage, storagePath } = placed(path);
   return { sourcePath: path, sourceStorage: storage, sourceStoragePath: storagePath, sourceSize: 8_600_000_000, notes: [] };
@@ -1226,6 +1263,7 @@ const UNPLACED = /^(storage|storagePath|sourceStorage|sourceStoragePath|unreadFo
 function answer(query, vars, scenario, mode = null) {
   if (scenario !== 'noplaces') return answered(query, vars, scenario, mode);
   if (PLACES.test(query)) return noPlaces(query);
+  if (/\bbitDepth\b/.test(query)) return { errors: [{ message: 'Cannot query field "video" on type "PlaybackAsset".', locations: [{ line: 5, column: 7 }] }] };
   return JSON.parse(JSON.stringify(answered(query, vars, scenario, mode), (key, value) => (UNPLACED.test(key) ? undefined : value)));
 }
 
@@ -1415,12 +1453,14 @@ function answered(query, vars, scenario, mode) {
       ],
       assets: [
         // m002's original was retired: it has its package alone
-        ...(r.itemId === 'm002' ? [] : [file({ path: `${versionOf(r)}/original.mkv`, kind: 'primary', codec: 'h264', resolution: '1920x1080', sizeMB: 8200, audioCodec: 'ac3', audioChannels: 6 })]),
-        // the catalog's record of the package, which is a folder; its codecs
-        // as the players name them
-        file({ path: `${versionOf(r)}/package.json`, kind: 'packaged', codec: 'hvc1.2.4.L120.90', resolution: '1920x1080', sizeMB: 5100, audioCodec: 'mp4a.40.2', audioChannels: 2 }),
-        // what is left of m001's first original, which is deleted
-        ...(r.itemId === 'm001' ? [file({ path: `${folderOf(r)}/sources/${uuidOf(`${r.itemId}/source`)}`, kind: 'original', codec: 'mpeg2video', resolution: '720x576', sizeMB: 4100, audioCodec: 'mp2', audioChannels: 2 })] : []),
+        ...(r.itemId === 'm002' ? [] : [{ id: 'a-original', ...file({ path: `${versionOf(r)}/original.mkv`, kind: 'primary', codec: 'hevc', resolution: '1920x804', sizeBytes: 2_600_000_000, sizeMB: 2480, audioCodec: 'aac', audioChannels: 6 }), ...contentsOf('primary', scenario) }]),
+        // the catalog's record of the package, which is a folder without a file
+        // name: its place is the folder; its codecs as the players name them
+        { id: 'a-package', ...file({ path: `${versionOf(r)}/package.json`, kind: 'packaged', codec: 'hvc1.2.4.L120.90', resolution: '1920x804', sizeBytes: 3_100_000_000, sizeMB: 2956, audioCodec: 'mp4a.40.2', audioChannels: 2 }), storagePath: placed(versionOf(r)).storagePath, ...contentsOf('packaged', scenario) },
+        // what is left of m001's first original, which is deleted: its record
+        ...(r.itemId === 'm001' ? [{ id: 'a-deleted', ...file({ path: `${folderOf(r)}/sources/${uuidOf(`${r.itemId}/source`)}`, kind: 'original', codec: 'mpeg2video', resolution: '720x576', sizeBytes: 4_300_000_000, sizeMB: 4100, audioCodec: 'mp2', audioChannels: 2 }),
+          video: { codec: 'MPEG-2', bitDepth: 8, width: 720, height: 576, range: null, bitrateKbps: null, copied: false },
+          audio: [sound('ger', 'MP2', 2)], subtitles: [words('ger', 'forced')], checked: null }] : []),
       ],
       segments: [], chapters: [{ ordinal: 1, title: 'Opening', startMs: 0, endMs: 300000 }], trailerLinks: [],
       genres: [{ name: 'drama' }],

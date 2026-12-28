@@ -180,6 +180,17 @@
   white-space: pre-line;
 }
 
+/* a file's tracks (K.C43): one a line; a longer line goes on indented, so it
+   does not read as a track of its own */
+.kat__tracks > span {
+  display: block;
+  padding-left: var(--s-3);
+  text-indent: calc(-1 * var(--s-3));
+}
+.kat__tracks > span * {
+  text-indent: 0;
+}
+
 /* the box a banner stands in: a dialog's failure takes the focus here, so
    it stays inside the dialog; it is no control, so it draws no ring */
 .kat__banner-holder:focus {
@@ -607,13 +618,17 @@
 .kat__break {
   overflow-wrap: anywhere;
 }
-/* a part of a path, between two slashes: it wraps inside only where it is
-   wider than the line */
+/* a title's files in one column: kind, storage and path, each on its line */
+.kat__file > span {
+  display: block;
+}
 /* a title's files: room for a folder named by an id, so an id is not broken */
 .kat__path {
   display: inline-block;
   min-width: min(37ch, 70vw);
 }
+/* a part of a path, between two slashes: it wraps inside only where it is
+   wider than the line */
 .kat__part {
   display: inline-block;
   max-width: 100%;

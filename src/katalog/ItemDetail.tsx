@@ -20,7 +20,8 @@ import {
   KeepCase,
 } from '@nalet/design-system';
 import type { DataTableColumn, Fact, TableColumn } from '@nalet/design-system';
-import { ASSETS_POPIN, FIELDS_POPIN } from './tables';
+import { FIELDS_POPIN } from './tables';
+import { FilesTable } from './FilesTable';
 import { ArrowDown, ArrowLeft, ChevronLeft, ChevronRight, Sparkles, Package, CheckCircle2, Search, Pencil, Lock, Unlock, Trash2, FileVideo } from 'lucide-react';
 import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import { backToList, handOverOf, tabOf, tabParamsOf, viewOfTitle, type ListHandOver } from '../lib/apps';
@@ -52,7 +53,7 @@ import { useDialog, useOutcome } from './useOutcome';
 import { Nothing } from './States';
 import { CouldNot, PageLoading } from './ViewStates';
 import { PathText } from './PathText';
-import { fileKind, noPlaces, oneText, placeOf, withoutPlaces } from './files';
+import { noPlaces, oneText, placeOf, withoutPlaces } from './files';
 import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, SERIES_WORDS as SW, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { FieldsDialog } from './FieldsDialog';
@@ -174,7 +175,7 @@ const ITEM_Q = `query Item($id: ID!) {
     ${FIELDS_SELECTION}
     overallStatus { overallStatus doneCount totalSteps }
     processingSteps { step status attempts error finishedAt }
-    assets { path kind codec resolution sizeMB audioCodec audioChannels storage storagePath }
+    assets { id path kind codec resolution sizeBytes sizeMB audioCodec audioChannels storage storagePath }
     segments { kind startMs endMs source confidence }
     chapters { ordinal title startMs endMs }
     trailerLinks { site title url downloadedAt }
@@ -993,7 +994,7 @@ function ItemPage({ id }: { id: string }) {
       <div className="kat__facet">
         {tab === 'overview' && <Overview item={item} />}
         {tab === 'steps' && <StepTimeline itemId={item.id} />}
-        {tab === 'assets' && <AssetsTab assets={item.assets} />}
+        {tab === 'assets' && <FilesTable itemId={item.id} assets={item.assets} />}
         {tab === 'tracks' && hasTracks(item.type) && <TrackLanguages itemId={item.id} page={outcome.sink} />}
         {tab === 'media' && <SegmentsTab segments={item.segments} />}
         {tab === 'chapters' && <ChaptersTab chapters={item.chapters} />}
@@ -1048,31 +1049,6 @@ function FieldsTable({ item }: { item: Item }) {
   // a series' genres are in its head, and not said again here
   const rows = FIELDS.filter((f) => !(item.type === 'series' && f.key === 'genres'));
   return <DataTable columns={cols} rows={rows} rowKey={(f) => f.key} aria-label="fields" popinBelow={FIELDS_POPIN} dense />;
-}
-
-function AssetsTab({ assets }: { assets: Asset[] }) {
-  // codec, resolution and audio drop under the path as the table narrows (ASSETS_POPIN)
-  const cols: DataTableColumn<Asset>[] = [
-    { id: 'kind', header: FW.kind, importance: 'high', cell: (r) => <span className="kat__nowrap">{fileKind(r.kind)}</span> },
-    // under the kind on a phone, where a path has the table's width
-    { id: 'storage', header: FW.storage, importance: 'medium', cell: (r) => placeOf(r.path, r.storage, r.storagePath).storage ?? '—' },
-    { id: 'path', header: FW.path, importance: 'medium', cell: (r) => <span className="kat__mono kat__muted kat__break kat__path"><PathText path={placeOf(r.path, r.storage, r.storagePath).path} /></span> },
-    { id: 'codec', header: 'codec', importance: 'low', cell: (r) => r.codec ?? '—' },
-    { id: 'resolution', header: 'res', popinLabel: 'res', importance: 'low', cell: (r) => r.resolution ?? '—' },
-    { id: 'sizeMB', header: 'mb', align: 'right', importance: 'medium', cell: (r) => r.sizeMB ?? '—' },
-    { id: 'audioCodec', header: 'audio', importance: 'medium', cell: (r) => (r.audioCodec ? `${r.audioCodec} ${r.audioChannels ?? ''}ch` : '—') },
-  ];
-  return (
-    <DataTable
-      columns={cols}
-      rows={assets}
-      rowKey={(r) => r.path}
-      aria-label="assets"
-      popinBelow={ASSETS_POPIN}
-      dense
-      empty={<Nothing title={EMPTY.assets} />}
-    />
-  );
 }
 
 function SegmentsTab({ segments }: { segments: Segment[] }) {

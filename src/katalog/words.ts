@@ -417,6 +417,8 @@ export const FILE_WORDS = {
   kind: 'kind',
   storage: 'storage',
   path: 'path',
+  // the one column of kind, storage and path in a box too narrow for all three
+  file: 'file',
   sourceStorage: 'source storage',
   sourcePath: 'source path',
   original: 'original',
@@ -424,6 +426,23 @@ export const FILE_WORDS = {
   trailer: 'trailer',
   deletedOriginal: 'deleted original',
   other: 'other',
+  // what is in a file (K.C43)
+  video: 'video',
+  audio: 'audio',
+  subtitles: 'subtitles',
+  size: 'size',
+  checked: 'checked',
+  copied: 'copied',
+  added: 'added',
+  none: 'none',
+  channels: 'channels',
+  commentary: 'commentary',
+  audioDescription: 'audio description',
+  // a subtitle's kinds in the words of the tab subtitles (K.C16)
+  cc: 'CC',
+  foreignParts: 'foreign-language parts',
+  signsSongs: 'signs and songs',
+  lyrics: 'lyrics',
 } as const;
 
 // The view leftovers and the question before removing: what removals left

@@ -442,8 +442,9 @@ http://localhost:8794/katalog-manage/leftovers is the leftovers view:
 states, and `mock-fail=removeLeftovers=stands` (or `busy`, `partly`) its
 removal's. A title's page waits with `?mock=waits` (`waitsrecord`,
 `waitstranscode`, `waitsodd`). `?mock=noplaces` is a katalog-manager that does
-not say a file's storage and the path within it, on a title's page and in the
-leftovers.
+not say a file's storage and the path within it, nor what is in it, on a title's
+page and in the leftovers. On a title's files, `?mock=manytracks` has eleven
+sound tracks and thirty subtitles, and `norecord` files without a record.
 
 ## Container
 

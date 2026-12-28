@@ -166,9 +166,10 @@ export async function standIn(state = ''): Promise<{ answer: (a: Asked) => Promi
 
 /** Opens the console at path ("/katalog-manage/processing"), its GraphQL
  *  answered by answer. box: a width every box has and says it has, so what
- *  goes by a box's width (the columns a table folds) is as on such a screen.
+ *  goes by a box's width (the columns a table folds) is as on such a screen,
+ *  or the width of each box by itself.
  *  before: run once the DOM's globals stand, before the console is mounted. */
-export async function openConsole(path: string, answer: (a: Asked) => Answered | Promise<Answered>, { box, before }: { box?: number; before?: () => void } = {}): Promise<Console> {
+export async function openConsole(path: string, answer: (a: Asked) => Answered | Promise<Answered>, { box, before }: { box?: number | ((at: Element) => number); before?: () => void } = {}): Promise<Console> {
   const mount = path.startsWith('/katalog-manage') ? '/katalog-manage' : '/katalog';
   const code = await bundle(mount);
   const win = new Window({ url: `http://console.test${path}`, width: 1400, height: 900 });
@@ -212,15 +213,21 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
   // happy-dom lays nothing out and its ResizeObserver says nothing
   const observer = globalThis.ResizeObserver;
   if (box !== undefined) {
-    Object.defineProperty(win.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => box });
+    const width = typeof box === 'number' ? () => box : box;
+    Object.defineProperty(win.HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: Element) {
+        return width(this);
+      },
+    });
     win.document.documentElement.style.fontSize = '16px';
     globalThis.ResizeObserver = class {
       private readonly say: (entries: { contentRect: { width: number } }[]) => void;
       constructor(say: (entries: { contentRect: { width: number } }[]) => void) {
         this.say = say;
       }
-      observe() {
-        this.say([{ contentRect: { width: box } }]);
+      observe(at: Element) {
+        this.say([{ contentRect: { width: width(at) } }]);
       }
       unobserve() {}
       disconnect() {}
