@@ -22,8 +22,8 @@ test('K.C34: the address holds the search, every filter that is set and the sort
 test('K.C34: each view sorts by its own columns, and a value it doesn’t have is ignored', () => {
   assert.deepEqual(VIEW_SORTS.movies, ['added', 'title', 'year', 'original', 'package']);
   assert.deepEqual(VIEW_SORTS.other, VIEW_SORTS.movies);
-  assert.deepEqual(VIEW_SORTS.series, ['added', 'title', 'year', 'seasons', 'episodes', 'ready', 'gone', 'size']);
-  for (const sort of ['seasons', 'episodes', 'ready', 'gone', 'size']) {
+  assert.deepEqual(VIEW_SORTS.series, ['added', 'title', 'year', 'seasons', 'episodes', 'gaps', 'ready', 'gone', 'size']);
+  for (const sort of ['seasons', 'episodes', 'gaps', 'ready', 'gone', 'size']) {
     assert.equal(titlesSortOf(at(`sort=${sort}`), 'series').sort, sort);
     assert.equal(titlesSortOf(at(`sort=${sort}`), 'movies').sort, 'added', sort);
   }
@@ -54,7 +54,7 @@ test('K.C34: titles is asked with the view, the filters and the sort by the serv
   });
   assert.deepEqual(
     VIEW_SORTS.series.map((sort) => titlesVariables('series', NO_TITLES_FILTER, { sort, dir: 'desc' }).sort),
-    ['ADDED', 'TITLE', 'YEAR', 'SEASONS', 'EPISODES', 'READY_EPISODES', 'GONE_EPISODES', 'EPISODES_SIZE'],
+    ['ADDED', 'TITLE', 'YEAR', 'SEASONS', 'EPISODES', 'GAPS', 'READY_EPISODES', 'GONE_EPISODES', 'EPISODES_SIZE'],
   );
   // every variable asked is one of the query's, and the other way round
   const declared = [...TITLES_Q.slice(0, TITLES_Q.indexOf('{')).matchAll(/\$(\w+)/g)].map((m) => m[1]);

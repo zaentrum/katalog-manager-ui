@@ -115,7 +115,8 @@ test('the rules table’s reason is in the row’s details, not drawn under the 
   assert.doesNotMatch(rules, /kat__status|kat__disclosure|kat__rowdetails/);
   assert.doesNotMatch(read('src/katalog/katalog.css'), /kat__status|kat__disclosure|kat__rowdetails/);
   const list = read('src/katalog/CatalogList.tsx');
-  assert.match(list, /<DataTable\s+columns=\{columns\}\s+rows=\{\[\.\.\.of\]\}[\s\S]*popinBelow=\{TITLES_POPIN\}[\s\S]*empty=\{/);
+  assert.match(list, /<DataTable\s+columns=\{columns\}\s+rows=\{\[\.\.\.of\]\}[\s\S]*popinBelow=\{popin\}[\s\S]*empty=\{/);
+  assert.match(list, /const popin = gaps \? SERIES_GAPS_POPIN : TITLES_POPIN;/);
   assert.doesNotMatch(list, /empty state alone/);
 });
 
@@ -253,7 +254,9 @@ test('a count in a table cell is a number cell: a zero shows 0, an unknown count
 test('a link in a data table’s cell takes the system’s link rule: no class of ours, no rule of ours on it', () => {
   // the system's rule reaches a plain anchor in a data table's cell; a class of ours would override its colours and its underline
   for (const [file, re] of [
-    ['CatalogList.tsx', /<Link className="kat__break" to=\{`\/item\/\$\{r\.id\}`\}/],
+    // (both classes say where a title breaks, neither how a link looks)
+    ['CatalogList.tsx', /<Link className=\{gaps \? wordsClass\(r\.title\) : 'kat__break'\} to=\{`\/item\/\$\{r\.id\}`\}/],
+    ['MissingView.tsx', /<Link className=\{wordsClass\(r\.series\.title\)\} to=\{missingHref\(r\)\}/],
     ['FailedSteps.tsx', /<a className="kat__break" href=\{catalogItemHref\(BASE_NOSLASH, r\.itemId\)\}/],
     ['RulesView.tsx', /<a className="kat__cell-title" href=\{catalogItemHref\(BASE_NOSLASH, r\.itemId\)\}/],
     ['PersonDetail.tsx', /<Link className="kat__break" to=\{`\/item\/\$\{r\.series\.id\}`\}/],

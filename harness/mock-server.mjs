@@ -37,6 +37,7 @@
 // queue in memory; restart it for the seeded state.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { GAPS_CSV_PARAMETERS, gapsAnswer, gapsCsv } from './gaps.mjs';
 
 // MOCK_PORT=0 takes a free port, which the line it logs names (the tests)
 const PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8793;
@@ -490,7 +491,9 @@ function picked(vars) {
     .filter((r) => vars.hasOriginal == null || r.hasOriginal === vars.hasOriginal)
     .filter((r) => vars.missing == null || r.missing === vars.missing)
     .filter((r) => !vars.library || r.library === vars.library)
-    .filter((r) => !vars.match || r.match === vars.match);
+    .filter((r) => !vars.match || r.match === vars.match)
+    // no list of a series is read here, so every number is unknown
+    .filter((r) => !vars.gaps || vars.gaps === 'UNKNOWN');
 }
 
 // ---- titles, a page of items counted and sorted (katalog-manager's titles)
@@ -656,7 +659,7 @@ function titlesPage(vars, scenario) {
 }
 
 // titles.csv: every title the filters match, in the order asked
-const TITLE_PARAMETERS = ['view', 'search', 'type', 'genre', 'year', 'hasOriginal', 'missing', 'library', 'match', 'sort', 'descending'];
+const TITLE_PARAMETERS = ['view', 'search', 'type', 'genre', 'year', 'hasOriginal', 'missing', 'library', 'match', 'gaps', 'sort', 'descending'];
 function titlesCsv(q) {
   const flag = (name) => (q.get(name) ? q.get(name) === 'true' : null);
   const vars = { view: q.get('view'), search: q.get('search'), type: q.get('type'), genre: q.get('genre'), year: q.get('year') ? Number(q.get('year')) : null,
@@ -1267,9 +1270,30 @@ function answer(query, vars, scenario, mode = null) {
   return JSON.parse(JSON.stringify(answered(query, vars, scenario, mode), (key, value) => (UNPLACED.test(key) ? undefined : value)));
 }
 
+// the validation errors of a katalog-manager without the episode lists
+function noLists(query) {
+  const messages = [
+    ...(/\$gaps: GapsFilter/.test(query) ? ['Unknown type "GapsFilter".'] : []),
+    ...(/\bgaps: \$gaps/.test(query) ? ['Unknown argument "gaps" on field "Query.titles".'] : []),
+    ...(/\bgapCount\b/.test(query) ? ['Cannot query field "gapCount" on type "Item".'] : []),
+    ...(/\bepisodeList\b/.test(query) ? ['Cannot query field "episodeList" on type "Item".'] : []),
+    ...(/\bepisodeGaps\b/.test(query) ? ['Cannot query field "episodeGaps" on type "Query".'] : []),
+  ];
+  return { errors: messages.map((message) => ({ message, locations: [{ line: 1, column: 1 }] })) };
+}
+
 function answered(query, vars, scenario, mode) {
   const data = {};
   const oldField = (field, type) => ({ errors: [{ message: `Cannot query field "${field}" on type "${type}".`, locations: [{ line: 2, column: 3 }] }] });
+  // ?mock=nolists: a katalog-manager that keeps no episode lists
+  if (scenario === 'nolists' && /\b(gapCount|episodeList|episodeGaps)\b|\bGapsFilter\b/.test(query)) return noLists(query);
+  // ?mock=gaps and gapsbig: the library of the missing episodes
+  const gaps = gapsAnswer(query, vars, scenario);
+  if (gaps) return gaps;
+  // every other series of the harness has no list read yet
+  if (scenario !== 'old' && /\bepisodeGaps\s*\(/.test(query)) {
+    return { data: { episodeGaps: { total: 0, unknownSeries: scenario === 'empty' ? 0 : SERIES.length, nextCursor: null, rows: [] }, ...(vars.filtered ? { all: { total: 0 } } : {}) } };
+  }
   if (/\bremoveLeftovers\s*\(/.test(query)) return scenario === 'old' ? oldField('removeLeftovers', 'Mutation') : removeLeftovers(vars, scenario, mode);
   if (/\bleftovers\s*\(/.test(query)) return scenario === 'old' ? oldField('leftovers', 'Query') : { data: { leftovers: leftoversPage(vars, scenario) } };
   if (/\bretryFailed\s*\(/.test(query)) {
@@ -1712,6 +1736,21 @@ createServer((req, res) => {
     res.end(titlesCsv(q));
     return;
   }
+  if (path === '/api/manage/gaps.csv' && req.method === 'GET') {
+    const q = new URL(req.url ?? '/', 'http://localhost').searchParams;
+    const unknown = [...q.keys()].find((name) => !GAPS_CSV_PARAMETERS.includes(name));
+    if (scenario === 'down' || scenario === 'old' || scenario === 'nolists' || unknown) {
+      res.writeHead(unknown ? 400 : scenario === 'down' ? 502 : 404).end(unknown ? `${unknown} is no parameter of gaps.csv` : 'no');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8; header=present',
+      'Content-Disposition': `attachment; filename=missing-episodes-${new Date().toISOString().slice(0, 16).replace(':', '')}Z.csv`,
+      'Cache-Control': 'no-store',
+    });
+    res.end(gapsCsv(q, scenario));
+    return;
+  }
   if (path === '/api/portal/launchpad' && req.method === 'GET') {
     if (scenario === 'down') {
       res.writeHead(502).end('bad gateway');
@@ -1732,7 +1771,7 @@ createServer((req, res) => {
         res.writeHead(400).end('bad json');
         return;
       }
-      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|scans|settings|titles)\b/.test(q.query ?? ''))) {
+      if ((scenario === 'previewdown' && /\bremovalPreview\b/.test(q.query ?? '')) || (scenario === 'down' && /\blibraryCompliance\b/.test(q.query ?? '')) || (scenario === 'stepsdown' && /\bprocessingOverview\b/.test(q.query ?? '')) || (scenario === 'episodesdown' && /\bepisodes\s*\(seriesId:/.test(q.query ?? '')) || (scenario === 'listsdown' && /\b(scanJobs|scans|settings|titles|episodeGaps)\b/.test(q.query ?? ''))) {
         res.writeHead(502).end('bad gateway');
         return;
       }

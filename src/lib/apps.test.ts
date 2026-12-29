@@ -39,6 +39,7 @@ test('each view: its app, group, name, icon, address and window title, in the ta
   assert.deepEqual(table, [
     'catalog | work | movies | film | /movies | movies · catalog · zaentrum',
     'catalog | work | series | tv | /series | series · catalog · zaentrum',
+    'catalog | work | missing | circle-dashed | /missing | missing · catalog · zaentrum',
     'catalog | work | collections | layers | /collections | collections · catalog · zaentrum',
     'catalog | work | other | shapes | /other | other · catalog · zaentrum',
     'admin | work | needs attention | triangle-alert | /attention | needs attention · catalog admin · zaentrum',
@@ -54,7 +55,7 @@ test('each view: its app, group, name, icon, address and window title, in the ta
     viewsOf('admin').map((g) => `${g.name}: ${g.views.map((v) => v.name).join(', ')}`),
     ['work: needs attention, scans, activity, processing, rules, leftovers', 'setup: libraries, settings'],
   );
-  assert.deepEqual(viewsOf('catalog').map((g) => `${g.name}: ${g.views.map((v) => v.name).join(', ')}`), ['work: movies, series, collections, other']);
+  assert.deepEqual(viewsOf('catalog').map((g) => `${g.name}: ${g.views.map((v) => v.name).join(', ')}`), ['work: movies, series, missing, collections, other']);
   // a page about one thing names it in the view's place
   assert.equal(windowTitle('catalog', 'Big Buck Bunny'), 'Big Buck Bunny · catalog · zaentrum');
   assert.equal(windowTitle('admin'), 'catalog admin · zaentrum');
@@ -155,7 +156,7 @@ test('K.C34: each view’s filters are in the address, by the section’s names,
   assert.equal(read('movies').length > 0, true);
   assert.equal(titlesParamsOf(titlesFilterOf(new URLSearchParams(), 'movies')).toString(), '');
   // a value that isn't one is all
-  assert.deepEqual(titlesFilterOf(new URLSearchParams('original=maybe&year=soon'), 'movies'), { search: '', type: '', genre: '', year: '', library: '', match: '', hasOriginal: '', file: '' });
+  assert.deepEqual(titlesFilterOf(new URLSearchParams('original=maybe&year=soon'), 'movies'), { search: '', type: '', genre: '', year: '', library: '', match: '', gaps: '', hasOriginal: '', file: '' });
 });
 
 test('a title’s tab is in the address, by the section’s names; the first is left out', () => {

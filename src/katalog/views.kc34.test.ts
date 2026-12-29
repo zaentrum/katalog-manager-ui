@@ -44,14 +44,14 @@ async function open(at = '/katalog/movies', answer: (a: Asked) => Answered | Pro
 test('K.C34: the navigation holds movies, series, collections and other, and each view lists its own', async () => {
   const c = await open();
   await c.until(() => nav(c).includes('other'), 'other, which holds something');
-  assert.deepEqual(nav(c), ['movies', 'series', 'collections', 'other']);
+  assert.deepEqual(nav(c), ['movies', 'series', 'missing', 'collections', 'other']);
   assert.equal(heading(c), 'movies');
   assert.equal(last(c).view, 'MOVIES');
   await navTo(c, 'series');
   await c.until(() => heading(c) === 'series' && rows(c).length === 4, 'the four series');
   assert.equal(path(), '/katalog/series');
   assert.equal(last(c).view, 'SERIES');
-  assert.deepEqual(columns(c), ['title', 'year', 'seasons', 'episodes', 'ready', 'files gone', 'size', 'match', 'status', 'added']);
+  assert.deepEqual(columns(c), ['title', 'year', 'seasons', 'episodes', 'missing', 'ready', 'files gone', 'size', 'match', 'status', 'added']);
   await navTo(c, 'other');
   await c.until(() => heading(c) === 'other' && rows(c).length === 3, 'the three others');
   assert.equal(last(c).view, 'OTHER');
@@ -66,7 +66,7 @@ test('K.C34: other is in the navigation only while it holds something', async ()
   await c.until(() => c.requests(/view: OTHER, first: 1/).length, 'asked how many');
   await sleep(30);
   await c.until(() => true);
-  assert.deepEqual(nav(c), ['movies', 'series', 'collections']);
+  assert.deepEqual(nav(c), ['movies', 'series', 'missing', 'collections']);
   await c.close();
 });
 
@@ -301,7 +301,7 @@ test('K.C34: a katalog-manager without the views: a view says it couldn’t load
 test('K.C34: in a narrow box the views keep their switch, sort and download, and the posters stay', async () => {
   const c = await open('/katalog/series', server.answer, 390);
   assert.ok(c.button('table') && c.button('posters') && c.button(/download/));
-  assert.deepEqual(c.all('option', c.field('sort')).map((o) => c.text(o)), ['added', 'title', 'year', 'seasons', 'episodes', 'ready', 'files gone', 'size']);
+  assert.deepEqual(c.all('option', c.field('sort')).map((o) => c.text(o)), ['added', 'title', 'year', 'seasons', 'episodes', 'missing', 'ready', 'files gone', 'size']);
   await c.click(c.button('posters'));
   await c.until(() => cards(c).length === 4);
   await c.close();
