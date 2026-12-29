@@ -136,7 +136,7 @@ test('the table moves: its columns, each state and reason, the file of one that 
   assert.equal(moveCells(c, 7)[4], 'ended');
   assert.match(moveCells(c, 8)[3], /moved$/);
   assert.equal(titles(c)[9], 'not in catalog');
-  assert.equal(c.find('a', moves(c)[9].children[0] as Element), null, 'no page to link to');
+  assert.ok(!c.find('a', moves(c)[9].children[0] as Element), 'no page to link to');
   assert.equal(c.find('a', moves(c)[0])!.getAttribute('href'), '/katalog/item/m002');
   assert.doesNotMatch(c.text(), /COPYING|NO_ROOM|NOT_MOUNTED|DAMAGED|TO_GO/);
   await c.close();
@@ -192,7 +192,7 @@ test('the table stands there once there is one move or a filter is set', async (
   const c = await open(servers.storages.answer);
   await c.until(() => c.requests(MOVES).length, 'the moves asked');
   await c.note({ type: 'x' });
-  assert.equal(section(c), null);
+  assert.ok(!section(c));
   await c.close();
   const d = await open(servers.storages.answer, `${PATH}?state=waiting`);
   await d.until(() => section(d) && /no matches/.test(d.text(section(d))), 'the table with its filter');
@@ -282,6 +282,24 @@ test('end move refused: the server’s sentence on the page under details, the r
   await busy.close();
 });
 
+test('end move pressed again while the first is out sends once', async () => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const c = await withMoves(async (a) => {
+    if (!END.test(a.query)) return servers.moves.answer(a);
+    await held;
+    return { data: { endMove: true } };
+  });
+  for (let n = 0; n < 2; n++) {
+    await c.click(c.button('actions for Salt and Cinder'));
+    await c.click(c.button('end move'));
+  }
+  assert.equal(c.requests(END).length, 1);
+  release();
+  await c.until(() => /Move ended/.test(toasts(c)), 'ended');
+  await c.close();
+});
+
 // ---- read again
 
 test('read again with the storages, on the catalog’s stream and when the window comes back; menu and filter stay', async () => {
@@ -302,15 +320,22 @@ test('read again with the storages, on the catalog’s stream and when the windo
   was = reads();
   await c.until(() => reads() > was, 'the catalog changed');
   assert.equal(moves(c).length, 4);
-  // out of sight nothing is read by the clock
+  // out of sight nothing is read by the clock; a read still out would hold it
+  // back by itself, so none is
+  await pause(c);
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-  await c.press('Shift');
   was = reads();
   mock.timers.tick(30_000);
-  await c.press('Shift');
+  await pause(c);
   assert.equal(reads(), was);
   await c.close();
 });
+
+// time for what was answered to arrive, and for what would be asked to be
+const pause = (c: Console, ms = 600) => {
+  const end = Date.now() + ms;
+  return c.until(() => Date.now() > end, 'a moment');
+};
 
 // the 30 seconds of every read that is still out, on demand
 function limits(t: TestContext) {
@@ -387,7 +412,7 @@ test('a katalog-manager without moves: the page is as before, without an error o
   await c.until(() => c.requests(LIST).length > lists, 'read again');
   await c.note({ type: 'x' });
   assert.deepEqual(columns(c), ['name', 'state', 'new titles', 'size', 'free', 'promised', 'leaves free', 'when full', 'titles']);
-  assert.equal(section(c), null);
+  assert.ok(!section(c));
   assert.equal(c.requests(PASSING).length, 1);
   assert.equal(c.requests(MOVES).length, 0);
   assert.doesNotMatch(c.text(), /couldn’t|finished titles|not moved|no matches/);
@@ -406,9 +431,24 @@ test('with one storage nothing of the finished titles or the moves shows', async
   await c.until(() => c.find(TABLE) && rows(c).length === 1 && c.requests(PASSING).length, 'the storage');
   await c.note({ type: 'x' });
   assert.ok(!columns(c).includes('finished titles'));
-  assert.equal(section(c), null);
+  assert.ok(!section(c));
   assert.equal(c.requests(MOVES).length, 0);
   await c.close();
+  // and where the one storage is said to keep its titles, a filter in the
+  // address asks for no table either
+  const said = { passing: 0 };
+  const d = await openConsole(`${PATH}?state=waiting`, async (a) => {
+    const r = await servers.storagesone.answer(a);
+    if (!PASSING.test(a.query)) return r;
+    said.passing++;
+    const { storages } = r.data as { storages: Listed[] };
+    return { data: { storages: storages.map((s) => ({ ...s, finishedTo: 'stay' })) } };
+  });
+  await d.until(() => d.find(TABLE) && rows(d).length === 1 && said.passing, 'the storage');
+  await d.note({ type: 'x' });
+  assert.ok(!section(d));
+  assert.equal(d.requests(MOVES).length, 0);
+  await d.close();
 });
 
 // ---- the dialog edit
@@ -435,7 +475,7 @@ test('another storage chosen: titles, size, free and fits yes; fits no is a warn
   await c.type(c.field('finished titles', c.dialog()!), 'large');
   await c.until(() => /fitsyes/.test(factsOf(c, 'finished titles', c.dialog()!)), 'the plan');
   assert.equal(factsOf(c, 'finished titles', c.dialog()!), 'titles49size1.9 TBfree9 TBfitsyes');
-  assert.equal(c.find('.kat__warn', c.dialog()!), null);
+  assert.ok(!c.find('.kat__warn', c.dialog()!));
   await c.click(inDialog(c, 'cancel'));
   await edit(c, 'large');
   await c.type(c.field('finished titles', c.dialog()!), 'media');
@@ -501,31 +541,68 @@ test('a plan that is refused is said as the server says it, what was chosen kept
   const d = await open(async (a) => (PLAN.test(a.query) && down ? { status: 502 } : servers.moves.answer(a)));
   await edit(d, 'fast');
   await d.type(d.field('finished titles', d.dialog()!), 'large');
-  await d.until(() => /couldn’t load the storages/.test(d.text(d.dialog())), 'the failure');
+  await d.until(() => /couldn’t load the finished titles/.test(d.text(d.dialog())), 'the failure');
   down = false;
   await d.click(inDialog(d, 'try again'));
   await d.until(() => /fitsyes/.test(d.text(d.dialog())), 'the plan');
   await d.close();
 });
 
-test('a storage that went meanwhile leaves finished titles at stay', async () => {
-  let gone = false;
-  const c = await open(async (a) => {
+type Listed = { name: string; whenFull?: string | null; finishedTo?: string | null };
+
+// the moves stand-in with its storages as change has them
+const changed =
+  (change: (storages: Listed[]) => Listed[]) =>
+  async (a: Asked): Promise<Answered> => {
     const answered = await servers.moves.answer(a);
-    if (!gone || !(LIST.test(a.query) || PASSING.test(a.query))) return answered;
-    const { storages } = answered.data as { storages: { name: string; finishedTo?: string }[] };
-    return { data: { storages: storages.filter((s) => s.name !== 'large') } };
-  });
+    if (!(LIST.test(a.query) || PASSING.test(a.query))) return answered;
+    const { storages } = answered.data as { storages: Listed[] };
+    return { data: { storages: change(storages) } };
+  };
+// fast opens with new titles going to media while it is full
+const fullToMedia = (s: Listed) => (s.name === 'fast' && s.whenFull !== undefined ? { ...s, whenFull: 'media' } : s);
+
+test('a chosen storage that is no choice any more goes back to what the dialog opened with, and nothing is sent', async () => {
+  // large goes; and large starts passing its own titles on
+  const cases = [
+    (all: Listed[]) => all.filter((s) => s.name !== 'large'),
+    (all: Listed[]) => all.map((s) => (s.name === 'large' && s.finishedTo !== undefined ? { ...s, finishedTo: 'media' } : s)),
+  ];
+  for (const [n, meanwhile] of cases.entries()) {
+    let gone = false;
+    const c = await open(changed((all) => (gone ? meanwhile(all) : all).map(fullToMedia)));
+    await edit(c, 'fast');
+    const full = c.field('when full', c.dialog()!);
+    const to = c.field('finished titles', c.dialog()!);
+    assert.deepEqual([full.value, to.value], ['media', 'media']);
+    await c.type(to, 'large');
+    if (n === 0) await c.type(full, 'large');
+    gone = true;
+    back();
+    await c.until(() => to.value === 'media', 'what it opened with');
+    assert.equal(full.value, 'media');
+    assert.deepEqual(options(c, to), ['stay', 'media']);
+    await c.click(inDialog(c, 'save changes'));
+    await c.until(() => !c.dialog(), 'closed');
+    assert.equal(c.requests(SAVE).length, 0, 'nothing is sent');
+    await c.close();
+  }
+});
+
+test('where what the dialog opened with is no choice either, new titles wait and finished ones stay', async () => {
+  let gone = false;
+  const c = await open(changed((all) => (gone ? all.filter((s) => s.name === 'fast') : all).map(fullToMedia)));
   await edit(c, 'fast');
+  const full = c.field('when full', c.dialog()!);
   const to = c.field('finished titles', c.dialog()!);
+  await c.type(full, 'large');
   await c.type(to, 'large');
   gone = true;
   back();
-  await c.until(() => to.value === 'stay', 'stay again');
-  assert.deepEqual(options(c, to), ['stay', 'media']);
+  await c.until(() => to.value === 'stay' && full.value === 'wait', 'stay and wait');
   await c.click(inDialog(c, 'save changes'));
   await c.until(() => c.requests(SAVE).length, 'sent');
-  assert.deepEqual(c.requests(SAVE)[0].variables, { name: 'fast', finishedTo: 'stay' });
+  assert.deepEqual(c.requests(SAVE)[0].variables, { name: 'fast', whenFull: 'wait', finishedTo: 'stay' });
   await c.close();
 });
 
@@ -575,7 +652,7 @@ test('a movie, an episode and a series have the button move beside storage', asy
     await c.until(() => moveButton(c), at);
     assert.equal(moveButton(c)!.disabled, false, at);
     assert.match(c.text(c.find('[aria-label="overview"]')), /storagefastmove/, at);
-    assert.equal(head(c), null, at);
+    assert.ok(!head(c), at);
     await c.close();
   }
 });
@@ -595,8 +672,8 @@ test('one storage, a katalog-manager without moves or without storages: no butto
     await c.press('Shift');
     mock.timers.tick(30_000);
     await c.press('Shift');
-    assert.equal(moveButton(c), null, state);
-    assert.equal(head(c), null, state);
+    assert.ok(!moveButton(c), state);
+    assert.ok(!head(c), state);
     assert.doesNotMatch(c.text(), /couldn’t|moves to/, state);
     if (state === 'oldmoves') assert.match(c.text(c.find('[aria-label="overview"]')), /storagefast/);
     if (state === 'oldmoves' || state === 'old') assert.equal(c.requests(MOVING).length, 1, state);
@@ -640,6 +717,63 @@ test('a series says moves to while any episode moves, asked in three questions o
   assert.deepEqual(asked.variables, { id: 's1' });
   assert.equal(asked.query.match(/storageMoves\(itemId: \$id, state: \w+, first: 1\)/g)?.length, 3);
   assert.equal(c.requests(MOVES).length, 0, 'not the whole list');
+  await c.close();
+});
+
+test('a series asks again for a note of one of its episodes, a movie not for another title’s', async () => {
+  const c = await title(servers.moves.answer, '/katalog/item/s1');
+  await c.until(() => moveButton(c), 'asked');
+  await c.note({ type: 'item', itemId: 's1e3' });
+  await c.until(() => c.requests(MOVING).length === 2, 'asked again');
+  await c.close();
+  const m = await title(servers.moves.answer);
+  await m.until(() => moveButton(m), 'asked');
+  await m.note({ type: 'item', itemId: 'm002' });
+  // past the 800 ms a note's read is put off
+  await pause(m, 1000);
+  assert.equal(m.requests(MOVING).length, 1);
+  await m.close();
+});
+
+test('whether a title moves is asked every 10 s until it was answered once, without a word; then it is at rest', async () => {
+  let down = true;
+  const c = await title(async (a) => (MOVING.test(a.query) && down ? { status: 503 } : servers.moves.answer(a)));
+  const asked = () => c.requests(MOVING).length;
+  await c.until(() => asked() === 1, 'asked');
+  await pause(c);
+  assert.ok(!moveButton(c));
+  mock.timers.tick(10_000);
+  await c.until(() => asked() === 2, 'asked again');
+  await pause(c);
+  assert.doesNotMatch(c.text(), /couldn’t/);
+  // out of sight it is not asked
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  mock.timers.tick(10_000);
+  await pause(c);
+  assert.equal(asked(), 2, 'hidden');
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+  down = false;
+  mock.timers.tick(10_000);
+  await c.until(() => moveButton(c), 'the button comes');
+  assert.equal(asked(), 3);
+  // answered that it doesn't move: nothing more is asked
+  mock.timers.tick(10_000);
+  await pause(c);
+  assert.equal(asked(), 3, 'at rest');
+  await c.close();
+});
+
+test('a first question that is not answered in 30 s is asked again too', async (t) => {
+  const thirtySeconds = limits(t);
+  let hangs = true;
+  const c = await title((a) => (MOVING.test(a.query) && hangs ? new Promise<Answered>(() => {}) : servers.moves.answer(a)));
+  await c.until(() => c.requests(MOVING).length === 1, 'asked');
+  thirtySeconds();
+  await pause(c);
+  hangs = false;
+  mock.timers.tick(10_000);
+  await c.until(() => moveButton(c), 'the button comes');
+  assert.doesNotMatch(c.text(), /couldn’t/);
   await c.close();
 });
 
@@ -719,6 +853,93 @@ test('move title says “Move added”, the head says where to, and the button c
   assert.equal(c.text(head(c)), 'moves tolarge');
   // the button that is closed now can't hold the focus: what it says does
   await c.until(() => head(c)!.parentElement === focused(), 'the focus');
+  await c.close();
+});
+
+test('the storage stays closed while the move is sent', async () => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const c = await title(async (a) => {
+    if (!MOVE.test(a.query)) return servers.moves.answer(a);
+    await held;
+    return { data: { moveTitle: [{ id: 'x' }] } };
+  });
+  await moveDialog(c);
+  await sizeSaid(c);
+  const storage = c.field('storage', c.dialog()!) as unknown as HTMLSelectElement;
+  assert.equal(storage.disabled, false);
+  await c.click(inDialog(c, 'move title'));
+  assert.equal(storage.disabled, true);
+  release();
+  await c.until(() => !c.dialog(), 'closed');
+  await c.close();
+});
+
+test('the dialog opens without what the page said before', async () => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const c = await title(async (a) => {
+    if (!MOVE.test(a.query)) return servers.moves.answer(a);
+    await held;
+    return { errors: [{ message: 'The title is larger than the storage takes.', extensions: { code: 'STORAGE_FULL' } }] };
+  });
+  await moveDialog(c);
+  await sizeSaid(c);
+  await c.click(inDialog(c, 'move title'));
+  // left while it is sent: what it is answered is the page's to say
+  await c.click(inDialog(c, 'cancel'));
+  release();
+  await c.until(() => /couldn’t move the title/.test(c.text()), 'said on the page');
+  await moveDialog(c);
+  assert.doesNotMatch(c.text(), /couldn’t move the title/);
+  await c.close();
+});
+
+test('a move that finds the title there already adds none: no toast, and the storage is read anew', async () => {
+  let moved = false;
+  const c = await title(async (a) => {
+    if (MOVE.test(a.query)) {
+      moved = true;
+      return { data: { moveTitle: [] } };
+    }
+    if (moved && /query ItemStorage\b/.test(a.query)) return { data: { item: { storage: 'large' } } };
+    return servers.moves.answer(a);
+  });
+  await moveDialog(c);
+  await sizeSaid(c);
+  await c.type(c.field('storage', c.dialog()!), 'large');
+  await sizeSaid(c);
+  const reads = c.requests(/query Item\(/).length;
+  await c.click(inDialog(c, 'move title'));
+  await c.until(() => !c.dialog(), 'closed');
+  await c.until(() => /storagelargemove/.test(c.text(c.find('[aria-label="overview"]'))), 'where it lies');
+  await c.until(() => c.requests(/query Item\(/).length > reads, 'the title read again');
+  assert.doesNotMatch(toasts(c), /Move added/);
+  assert.ok(!head(c));
+  await c.close();
+});
+
+test('what a dialog asked and didn’t get is named: the storages, the size', async () => {
+  for (const [what, asked] of [['the storages', /query MoveStorages\b/], ['the size', MOVE_PLAN]] as const) {
+    let down = true;
+    const c = await title(async (a) => (asked.test(a.query) && down ? { status: 502 } : servers.moves.answer(a)));
+    await moveDialog(c);
+    await c.until(() => c.text(c.dialog()).includes(`couldn’t load ${what}`), what);
+    down = false;
+    await c.click(inDialog(c, 'try again'));
+    await sizeSaid(c);
+    await c.close();
+  }
+});
+
+test('a plan that does not come in 30 s has failed, with try again', async (t) => {
+  const thirtySeconds = limits(t);
+  const c = await title((a) => (MOVE_PLAN.test(a.query) ? new Promise<Answered>(() => {}) : servers.moves.answer(a)));
+  await moveDialog(c);
+  await c.until(() => c.requests(MOVE_PLAN).length, 'asked');
+  thirtySeconds();
+  await c.until(() => /couldn’t load the size/.test(c.text(c.dialog())), 'failed');
+  assert.ok(inDialog(c, 'try again'));
   await c.close();
 });
 
