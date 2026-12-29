@@ -78,7 +78,8 @@ docker run -e BASE_PATH=/katalog/ -p 8080:8080 katalog-manager-ui
   harness's stand-in; `src/katalog/views.*.test.ts` drive what they name. The DOM lays nothing
   out and moves no focus on Tab, so widths, pop-ins and the look are seen in the harness, by
   hand, but for the missing episodes, which `browser/missing.spec.ts` holds at five widths,
-  and the storages, which `browser/storages.spec.ts` holds at four and by the keyboard.
+  and the storages and their moves, which `browser/storages.spec.ts` and `browser/moves.spec.ts`
+  hold at four and by the keyboard.
 - The queries: nothing holds the console's GraphQL against katalog-manager's schema. The
   stand-in answers what the console asks; a field katalog-manager lacks shows only against it.
 - Sign-in and the admin check meet a real sign-in service only on a platform; the harness

@@ -378,6 +378,23 @@ table does not wait for them. No read begins while one is out, and one without
 an answer after 30 seconds has failed. While there is more than one storage, a
 title's overview says which it lies on.
 
+With more than one storage the table also says where a storage's **finished
+titles** go (`stay` or a storage), how many are **to go** and how many are **not
+moved**; a number above 0 sets the filters of the table **moves** and brings it
+into view. **edit** chooses finished titles, and says for another storage than
+before how many **titles** would go, their **size**, what is **free** there and
+whether it **fits** (`passPlan`). The table **moves** (`storageMoves`) stands
+under the storages once there is a move or a filter is set: title, from, to,
+state, waits for, size and done, with the filters **storage** and **state** in
+the address, 50 rows at a time, read again as the storages are. **end move** in
+a row's menu ends the move of a title that isn't switched over (`endMove`).
+
+A movie's, an episode's and a series' overview has **move** beside storage: it
+asks for another storage and says the move's size, and a series' episodes
+(`movePlan`), before **move title** (`moveTitle`). While the title moves, its
+head says **moves to** with the storage and the button is closed. A
+katalog-manager without moves shows none of this; the console asks it once.
+
 ## Leftovers
 
 Catalog admin's **leftovers** view lists the folders of titles the catalog no
@@ -500,7 +517,10 @@ view with `?mock=storages` (`storagesfull`, `storagesaway`, `storagesnosize`,
 `storagesbare`, `storagesone`, `storagesunmounted`, `storagesdown`); `storageslegacy`,
 `storagesnovolume` and `old` have no such view, and
 `mock-fail=removeStorage=STORAGE_HOLDS_TITLES` (or another refusal's code, for
-`addStorage` and `updateStorage` too) refuses. `?mock=noplaces` is a katalog-manager that does
+`addStorage`, `updateStorage`, `moveTitle` and `endMove` too) refuses.
+`?mock=moves` has titles that move, `movesmany` 1,200 of them, `movesdown` moves
+that can't be read, and `oldmoves` is a katalog-manager without moves; a title's
+page moves with them too (`item/m002` is being copied). `?mock=noplaces` is a katalog-manager that does
 not say a file's storage and the path within it, nor what is in it, on a title's
 page and in the leftovers. On a title's files, `?mock=manytracks` has eleven
 sound tracks and thirty subtitles, and `norecord` files without a record.
