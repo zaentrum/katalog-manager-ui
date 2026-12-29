@@ -296,3 +296,84 @@ test('K.C41: the view missing reads on past 50 rows', async () => {
   await c.until(() => names(c).length === 100, 'the next page');
   await c.close();
 });
+
+const reads = (c: Console) => c.requests(/query Missing\b/);
+
+test('K.C41: where the server refuses the cursor, the view missing reads from the top', async () => {
+  const c = await list('/katalog/missing', (a) =>
+    /query Missing\b/.test(a.query) && a.variables.after ? { errors: [{ message: 'after is a cursor of another order', extensions: { code: 'BAD_CURSOR' } }] } : big.answer(a),
+  );
+  await c.click(c.button('show 50 more'));
+  await c.until(() => names(c).length === 100, 'the next rows');
+  await c.close();
+});
+
+test('K.C41: a library in the address is asked once the libraries say it is one; one the catalog doesn’t have is none', async () => {
+  const c = await list('/katalog/missing?library=nosuch');
+  assert.equal(names(c).length, 31);
+  assert.deepEqual(reads(c).map((a) => a.variables.library), [null]);
+  await c.close();
+});
+
+test('K.C41: series unknown leads to them in the library that is picked', async () => {
+  const c = await list('/katalog/missing?library=shows');
+  assert.equal(c.find('.kat__unknown a')!.getAttribute('href'), '/katalog/series?library=shows&gaps=unknown');
+  await c.close();
+});
+
+test('K.C41: the view missing asks for a search once the typing stops, and its CSV carries it', async () => {
+  const c = await list('/katalog/missing');
+  const searches = () => reads(c).map((a) => a.variables.search).filter(Boolean);
+  const input = c.find('.nc-filterbar input') as HTMLInputElement;
+  await c.type(input, 'wei');
+  await (c.exports.act as (f: () => unknown) => Promise<void>)(() => new Promise((r) => setTimeout(r, 50)));
+  assert.deepEqual(searches(), [], 'not while it is typed');
+  await c.type(input, 'weir');
+  await c.until(() => names(c).length === 1, 'the one found');
+  assert.deepEqual(searches(), ['weir']);
+  await c.click(c.button('download CSV'));
+  await c.until(() => c.fetched.length, 'the download');
+  assert.match(c.fetched.at(-1)!, /gaps\.csv\?search=weir&sort=AIRED&descending=true$/);
+  await c.close();
+});
+
+test('K.C41: a catalog event reads the view missing again', async () => {
+  const c = await list('/katalog/missing');
+  await c.until(() => c.streams(), 'the live stream');
+  const before = reads(c).length;
+  await c.note({ type: 'catalog.updated' });
+  await c.until(() => reads(c).length > before, 'read again');
+  await c.close();
+});
+
+test('K.C41: a series with nothing missing has “missing 0” in its head', async () => {
+  const c = await seriesPage('g2');
+  assert.ok(facts(c).includes('missing: 0'), facts(c).join());
+  await c.close();
+});
+
+test('K.C41: without the episode lists a sort by missing in the address is the sort by added, none is offered, and the refusal is remembered', async () => {
+  const c = await list('/katalog/series?sort=gaps', nolists.answer);
+  assert.equal(c.text(c.find('.kat__listbox thead th[aria-sort="descending"]')), 'added');
+  await c.click(header(c, 'title'));
+  await c.until(() => c.requests(/query Titles\b/).some((a) => a.variables.sort === 'TITLE'), 'by title');
+  assert.equal(c.requests(/\bgapCount\b/).length, 1, 'the lists are asked for once');
+  await c.close();
+  const n = await list('/katalog/series', nolists.answer, 400);
+  const offered = Array.from(n.field('sort').querySelectorAll('option')).map((o) => o.textContent);
+  assert.ok(offered.includes('title') && !offered.includes('missing'), offered.join());
+  await n.close();
+});
+
+test('K.C41: a series without an episode, opened with a season named, has that season brought into view', async () => {
+  const seen: (string | null)[] = [];
+  const c = await openConsole('/katalog/item/b4?season=2', big.answer, {
+    before: () => {
+      window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+        seen.push(this.getAttribute('data-season'));
+      };
+    },
+  });
+  await c.until(() => seen.includes('2'), 'season 2 in view');
+  await c.close();
+});
