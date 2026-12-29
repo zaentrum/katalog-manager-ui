@@ -11,6 +11,18 @@ export type State = 'neutral' | 'information' | 'success' | 'warning' | 'error';
 // browser's: no US form, and no "Sept" in one browser and "Sep" in another.
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] as const;
 
+// Formats a day, "27 Dec 2026": a calendar day as it is written, a timestamp
+// by its day in the browser's time zone; '—' when absent, the text itself
+// when it isn't a day.
+export function fmtDay(s: string | null | undefined): string {
+  if (!s) return '—';
+  const written = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const d = written ? new Date(+written[1], +written[2] - 1, +written[3]) : new Date(s);
+  if (isNaN(d.getTime())) return s;
+  const month = MONTHS[d.getMonth()];
+  return `${d.getDate()} ${month[0].toUpperCase()}${month.slice(1)} ${d.getFullYear()}`;
+}
+
 // Formats an ISO timestamp in the browser's time zone; '—' when absent, the
 // text itself when it isn't a time.
 export function fmtTime(s: string | null | undefined): string {

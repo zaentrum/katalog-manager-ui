@@ -1,7 +1,7 @@
 // The seasons of a series' page (section A series' page): each opens and
 // closes, and lists its episodes, each row one link to the episode's page.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button, Spinner, Status, Text } from '@nalet/design-system';
+import { Badge, Button, Spinner, Status, Text } from '@nalet/design-system';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { ListHandOver } from '../lib/apps';
@@ -11,21 +11,28 @@ import { debounced, useCatalogStream } from '../lib/stream';
 import { statusShown } from './catalogStatus';
 import { fmtCount } from './numbers';
 import { keepSeriesPlace, seriesPlaceOf } from './listPlace';
-import { EPISODES_Q, openAtFirst, readEpisodes, seasonsOf, type Episode, type Season } from './series';
+import { EPISODES_Q, openAtFirst, readEpisodes, rowsOf, seasonFacts, seasonsOf, type AbsentEpisode, type Episode, type Season } from './series';
+import { fmtDay } from './status';
 import { Nothing } from './States';
 import { CouldNot, Stale, useAfter } from './ViewStates';
-import { SERIES_WORDS as W } from './words';
+import { MISSING_WORDS as M, SERIES_WORDS as W } from './words';
 
 export function SeriesSeasons({
   seriesId,
   named,
   from,
   total,
+  absent,
+  unlisted,
   returning,
   atTop,
   onStand,
 }: {
   seriesId: string;
+  /** the episodes its list has and the library lacks */
+  absent: readonly AbsentEpisode[];
+  /** the episodes there that its list doesn't have, by id */
+  unlisted: readonly string[];
   /** the season the address names */
   named: string | null;
   /** what an episode's page needs to lead on and back */
@@ -84,7 +91,7 @@ export function SeriesSeasons({
   const refresh = useMemo(() => debounced(() => void load(), 1200), [load]);
   useCatalogStream(refresh);
 
-  const seasons = useMemo(() => seasonsOf(episodes ?? []), [episodes]);
+  const seasons = useMemo(() => seasonsOf(episodes ?? [], absent), [episodes, absent]);
   const loadingShown = useAfter(loading && !episodes);
 
   useEffect(() => {
@@ -102,7 +109,7 @@ export function SeriesSeasons({
   openNow.current = open;
   const scrolled = useRef(0);
   const opened = useRef<string | null>(back?.opened ?? null);
-  const standing = !!episodes?.length && open !== null;
+  const standing = !!episodes && seasons.length > 0 && open !== null;
   useLayoutEffect(() => {
     if (!standing) return;
     const content = list.current?.closest<HTMLElement>('.nc-applayout__content');
@@ -164,6 +171,7 @@ export function SeriesSeasons({
           <SeasonPart
             key={s.key}
             season={s}
+            unlisted={unlisted}
             open={!!open?.has(s.key)}
             onToggle={() => toggle(s.key)}
             from={from}
@@ -179,24 +187,21 @@ export function SeriesSeasons({
 
 function SeasonPart({
   season,
+  unlisted,
   open,
   onToggle,
   from,
   onOpen,
 }: {
   season: Season;
+  unlisted: readonly string[];
   open: boolean;
   onToggle: () => void;
   from: ListHandOver | null;
   onOpen: (id: string) => void;
 }) {
   const id = `season-${season.key}`;
-  const facts = [
-    [W.episodes, season.episodes.length],
-    [W.ready, season.ready],
-    [W.failed, season.failed],
-    [W.filesGone, season.gone],
-  ] as const;
+  const facts = seasonFacts(season);
   return (
     <section className="kat__season" data-season={season.key}>
       <h3 className="kat__season-head">
@@ -208,7 +213,7 @@ function SeasonPart({
           <span className="kat__season-facts">
             {facts.map(([name, n]) => (
               <span key={name} className="kat__season-fact">
-                <span className="kat__muted">{name}</span> <span>{fmtCount(n)}</span>{' '}
+                <span className="kat__muted">{name}</span> <span>{n}</span>{' '}
               </span>
             ))}
           </span>
@@ -217,9 +222,13 @@ function SeasonPart({
       <div id={id} hidden={!open}>
         {open && (
           <ul className="kat__episodes" aria-label={season.label}>
-            {season.episodes.map((e) => (
-              <EpisodeLine key={e.id} episode={e} from={from} onOpen={onOpen} />
-            ))}
+            {rowsOf(season).map((row) =>
+              row.episode ? (
+                <EpisodeLine key={row.episode.id} episode={row.episode} unlisted={unlisted.includes(row.episode.id)} from={from} onOpen={onOpen} />
+              ) : (
+                <AbsentLine key={`absent-${row.absent.episodeNumber}`} episode={row.absent} />
+              ),
+            )}
           </ul>
         )}
       </div>
@@ -227,7 +236,26 @@ function SeasonPart({
   );
 }
 
-function EpisodeLine({ episode, from, onOpen }: { episode: Episode; from: ListHandOver | null; onOpen: (id: string) => void }) {
+// An episode the library lacks, or one not aired: its number, an empty frame,
+// the title and the day the list names, and which it is. No link: there is
+// nothing to open, and no picture to ask for.
+function AbsentLine({ episode }: { episode: AbsentEpisode }) {
+  return (
+    <li>
+      <div className="kat__episode kat__episode--absent">
+        <span className="kat__episode-number">{episode.episodeNumber}</span>{' '}
+        <span className="kat__episode-picture kat__episode-picture--absent" />
+        <span className="kat__episode-title">{episode.title || '—'}</span>{' '}
+        <span className="kat__episode-length">{episode.airDate ? fmtDay(episode.airDate) : ''}</span>{' '}
+        <span className="kat__episode-status">
+          {episode.aired ? <Status state="warning" text={M.missing} /> : <Status state="neutral" text={M.notAired} />}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function EpisodeLine({ episode, unlisted, from, onOpen }: { episode: Episode; unlisted: boolean; from: ListHandOver | null; onOpen: (id: string) => void }) {
   const status = statusShown(episode.catalogStatus, 'episode');
   const frame = useRef<HTMLSpanElement>(null);
   // the episode's frame or still; without one katalog-manager answers the
@@ -240,7 +268,15 @@ function EpisodeLine({ episode, from, onOpen }: { episode: Episode; from: ListHa
         <span ref={frame} className="kat__episode-picture">
           {src && <img src={src} alt="" onError={(e) => ((e.target as HTMLImageElement).style.visibility = 'hidden')} />}
         </span>
-        <span className="kat__episode-title">{episode.title}</span>{' '}
+        <span className="kat__episode-title">
+          {episode.title}
+          {unlisted && (
+            <>
+              {' '}
+              <Badge tone="amber">{M.notListed}</Badge>
+            </>
+          )}
+        </span>{' '}
         <span className="kat__episode-length">{episode.runtimeMin != null ? W.minutes(fmtCount(Math.round(episode.runtimeMin))) : ''}</span>{' '}
         <span className="kat__episode-status">
           <Status state={status.state} text={status.text} />

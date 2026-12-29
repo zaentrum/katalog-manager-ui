@@ -3,8 +3,10 @@
 // open at first, and the words of a place. Pure, so npm test runs it under
 // node.
 import type { CatalogStatus } from './catalogStatus.ts';
+import { fmtCount } from './numbers.ts';
 import { episodeLabel } from './people.ts';
-import { SERIES_WORDS as W } from './words.ts';
+import { fmtDay } from './status.ts';
+import { MISSING_WORDS as M, SERIES_WORDS as W, UNKNOWN_STATUS } from './words.ts';
 
 /** The most katalog-manager answers at once. */
 export const EPISODE_PAGE = 200;
@@ -27,6 +29,50 @@ export interface Episode {
   fileGone: boolean | null;
 }
 
+/** An episode the series' list has and the library lacks: missing where its
+ *  day has passed (aired), else not aired. */
+export interface AbsentEpisode {
+  seasonNumber: number;
+  episodeNumber: number;
+  title: string | null;
+  airDate: string | null;
+  aired: boolean;
+}
+
+/** What a series' page asks of its episode list (section Missing episodes):
+ *  its state, the day it was last read, the episodes that aren't there and
+ *  those there that the list doesn't have. */
+export interface EpisodeList {
+  state: string;
+  readAt: string | null;
+  absent: AbsentEpisode[];
+  unlisted: string[];
+}
+
+/** The fact "episode list": the day the list was last read, or why there is
+ *  no number. */
+export function episodeListText(list: Pick<EpisodeList, 'state' | 'readAt'>): string {
+  switch (list.state) {
+    case 'READ':
+      return fmtDay(list.readAt);
+    case 'NOT_MATCHED':
+      return M.notMatched;
+    case 'MATCHED_TWICE':
+      return M.matchedTwice;
+    case 'NOT_READ':
+      return M.notRead;
+    case 'NO_LIST':
+      return M.noList;
+    case 'NUMBERS_DIFFER':
+      return M.numbersDiffer;
+    default:
+      return UNKNOWN_STATUS;
+  }
+}
+
+/** A row of a season: an episode that is there, or one that isn't. */
+export type SeasonRow = { episode: Episode; absent: null } | { episode: null; absent: AbsentEpisode };
+
 export interface Season {
   /** the season's name in the address: its number, "0" for the specials, or
    *  "none" */
@@ -34,6 +80,8 @@ export interface Season {
   number: number | null;
   label: string;
   episodes: Episode[];
+  /** those the series' list has here and the library lacks */
+  absent: AbsentEpisode[];
   ready: number;
   failed: number;
   gone: number;
@@ -69,21 +117,29 @@ const LAST = Number.MAX_SAFE_INTEGER;
 
 /** The seasons in the order they are listed: the numbered ones, then the
  *  episodes without a season, the specials last; each season's episodes by
- *  number, those without one last. */
-export function seasonsOf(episodes: readonly Episode[]): Season[] {
+ *  number, those without one last. A season only the series' list has
+ *  (absent) stands among them. */
+export function seasonsOf(episodes: readonly Episode[], absent: readonly AbsentEpisode[] = []): Season[] {
   const by = new Map<string, Season>();
-  for (const e of episodes) {
-    const key = seasonKey(e.seasonNumber);
+  const of = (number: number | null) => {
+    const key = seasonKey(number);
     let s = by.get(key);
     if (!s) {
-      s = { key, number: e.seasonNumber, label: seasonLabel(e.seasonNumber), episodes: [], ready: 0, failed: 0, gone: 0 };
+      s = { key, number, label: seasonLabel(number), episodes: [], absent: [], ready: 0, failed: 0, gone: 0 };
       by.set(key, s);
     }
+    return s;
+  };
+  for (const e of episodes) {
+    const s = of(e.seasonNumber);
     s.episodes.push(e);
     if (e.ready) s.ready++;
     if (e.catalogStatus === 'FAILED' || e.catalogStatus === 'PARTLY_FAILED') s.failed++;
     if (e.fileGone) s.gone++;
   }
+  // one that has arrived since the list was asked stands once, as there
+  const there = new Set(episodes.map((e) => `${e.seasonNumber}:${e.episodeNumber}`));
+  for (const a of absent) if (!there.has(`${a.seasonNumber}:${a.episodeNumber}`)) of(a.seasonNumber).absent.push(a);
   const rank = (s: Season) => (s.number === 0 ? LAST : s.number == null ? LAST - 1 : s.number);
   const seasons = [...by.values()].sort((a, b) => rank(a) - rank(b));
   for (const s of seasons) {
@@ -92,14 +148,41 @@ export function seasonsOf(episodes: readonly Episode[]): Season[] {
   return seasons;
 }
 
+/** A season's rows by number, those there and those not. */
+export function rowsOf(s: Season): SeasonRow[] {
+  const rows: SeasonRow[] = [
+    ...s.episodes.map((episode) => ({ episode, absent: null })),
+    ...s.absent.map((absent) => ({ episode: null, absent })),
+  ];
+  const at = (r: SeasonRow) => (r.episode ? (r.episode.episodeNumber ?? LAST) : r.absent.episodeNumber);
+  // a stable sort: the episodes keep their order among themselves
+  return rows.sort((a, b) => at(a) - at(b));
+}
+
+/** A season's facts, each a name and its value. "8 of 10" where it lacks
+ *  some: those there, of those there and those missing; episodes not aired
+ *  are in neither. A season the library has nothing of has the one fact. */
+export function seasonFacts(s: Season): (readonly [string, string])[] {
+  const there = s.episodes.length;
+  const missing = s.absent.filter((a) => a.aired).length;
+  const count = missing ? M.of(fmtCount(there), fmtCount(there + missing)) : fmtCount(there);
+  if (!there) return [[W.episodes, missing ? count : M.notAired]];
+  return [
+    [W.episodes, count],
+    [W.ready, fmtCount(s.ready)],
+    [W.failed, fmtCount(s.failed)],
+    [W.filesGone, fmtCount(s.gone)],
+  ];
+}
+
 /** The one season open at first: the one the address names; else the first with
  *  an episode that failed, in part or whole, or whose file is gone; else the
- *  newest, the highest season number; else the first. */
+ *  newest, the highest season number with an episode there; else the first. */
 export function openAtFirst(seasons: readonly Season[], named: string | null): string | null {
   if (named !== null && seasons.some((s) => s.key === named)) return named;
   const wrong = seasons.find((s) => s.failed > 0 || s.gone > 0);
   if (wrong) return wrong.key;
-  const numbered = seasons.filter((s) => s.number != null && s.number >= 1);
+  const numbered = seasons.filter((s) => s.number != null && s.number >= 1 && s.episodes.length > 0);
   return (numbered[numbered.length - 1] ?? seasons[0])?.key ?? null;
 }
 

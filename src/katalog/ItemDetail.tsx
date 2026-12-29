@@ -32,7 +32,8 @@ import { useQuery } from '../lib/useQuery';
 import { useGql } from '../lib/gql';
 import { statusState } from './status';
 import { statusShown, type CatalogStatus } from './catalogStatus';
-import { placeName, seasonKey, seasonLabel } from './series';
+import { episodeListText, placeName, seasonKey, seasonLabel, type AbsentEpisode, type EpisodeList } from './series';
+import { noGaps, wordsClass } from './titles';
 import { sizeText } from './compliance';
 import { Deleted } from './CatalogList';
 import { fmtCount } from './numbers';
@@ -54,7 +55,7 @@ import { Nothing } from './States';
 import { CouldNot, PageLoading } from './ViewStates';
 import { PathText } from './PathText';
 import { noPlaces, oneText, placeOf, withoutPlaces } from './files';
-import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, SERIES_WORDS as SW, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, MISSING_WORDS as MW, SERIES_WORDS as SW, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { FieldsDialog } from './FieldsDialog';
 import { FIELDS, FIELDS_SELECTION, fieldName, sourceWord, valueOf, withoutFields, type Sources } from './fields';
@@ -157,6 +158,9 @@ interface Item {
   series?: { id: string; title: string } | null;
   previousEpisode?: Neighbour | null;
   nextEpisode?: Neighbour | null;
+  // a series' missing episodes, from a katalog-manager that keeps the lists
+  gapCount?: number | null;
+  episodeList?: EpisodeList | null;
 }
 interface Neighbour {
   id: string;
@@ -168,6 +172,13 @@ const VIEWS_SELECTION = `catalogStatus seasonCount readyEpisodeCount goneEpisode
 // a katalog-manager older than them refuses the title that asks for them
 const withoutViews = (error: string | null | undefined) =>
   !!error && /Cannot query field "(catalogStatus|seasonCount|readyEpisodeCount|goneEpisodeCount|episodeBytes|series|previousEpisode|nextEpisode)" on type "Item"/.test(error);
+
+// a series' missing episodes, which a katalog-manager older than the episode
+// lists refuses (noGaps)
+const LISTS_SELECTION = `gapCount episodeList { state readAt absent { seasonNumber episodeNumber title airDate aired } unlisted }`;
+// one empty list each, so that the seasons are not worked out again each draw
+const NO_ABSENT: AbsentEpisode[] = [];
+const NO_UNLISTED: string[] = [];
 
 const ITEM_Q = `query Item($id: ID!) {
   item(id: $id) {
@@ -185,12 +196,14 @@ const ITEM_Q = `query Item($id: ID!) {
     episodeCount trackCount
     backdropUrl seasonNumber episodeNumber ageRating { effectiveMinAge }
     ${VIEWS_SELECTION}
+    ${LISTS_SELECTION}
   }
 }`;
 // the query as a katalog-manager takes it that is older than the counts, than
-// the fields' sources, or than a file's storage
-function itemQuery(counted: boolean, sourced: boolean, viewed: boolean, placed: boolean): string {
-  const asked = placed ? ITEM_Q : withoutPlaces(ITEM_Q);
+// the fields' sources, than a file's storage, or than the episode lists
+function itemQuery(counted: boolean, sourced: boolean, viewed: boolean, placed: boolean, listed: boolean): string {
+  const whole = listed ? ITEM_Q : ITEM_Q.replace(LISTS_SELECTION, '');
+  const asked = placed ? whole : withoutPlaces(whole);
   const known = viewed ? asked : asked.replace(VIEWS_SELECTION, '');
   const q = counted ? known : known.replace('episodeCount trackCount', '');
   return sourced ? q : q.replace(FIELDS_SELECTION, 'title year tagline description genres { name } tags');
@@ -236,21 +249,27 @@ function ItemPage({ id }: { id: string }) {
   // as is one older than a file's storage and the path within it, as each of
   // the older ones above is too
   const [unplaced, setUnplaced] = useState(false);
+  // and one older than the episode lists: the page then has no missing
+  // episodes. It is older than none of the above without being older than this.
+  const [unlisted, setUnlisted] = useState(false);
+  const newest = !unplaced && !unviewed && !uncounted && !unsourced;
   // A count that can't be read leaves its tab without one, not the page
   // without the title.
-  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced, !unviewed && !uncounted && !unsourced, !unplaced && !unviewed && !uncounted && !unsourced), { id }, [id], countUnread);
+  const { data, loading, error, refetch, amend } = useQuery<{ item: Item | null }>(itemQuery(!uncounted, !unsourced, !unviewed && !uncounted && !unsourced, newest, !unlisted && newest), { id }, [id], countUnread);
   // the refusal is no error to show
   const uncountable = withoutCounts(error);
   const unsourceable = withoutFields(error);
   const unviewable = withoutViews(error);
   const unplaceable = noPlaces(error);
-  const refused = uncountable || unsourceable || unviewable || unplaceable;
+  const unlistable = noGaps(error);
+  const refused = uncountable || unsourceable || unviewable || unplaceable || unlistable;
   useEffect(() => {
     if (unplaceable) setUnplaced(true);
     if (unviewable) setUnviewed(true);
     if (uncountable) setUncounted(true);
     if (unsourceable) setUnsourced(true);
-  }, [uncountable, unsourceable, unviewable, unplaceable]);
+    if (unlistable) setUnlisted(true);
+  }, [uncountable, unsourceable, unviewable, unplaceable, unlistable]);
   const [busy, setBusy] = useState<string | null>(null);
   // the page's own outcome; each dialog has its own, so a failure shows inside it
   const outcome = useOutcome();
@@ -583,16 +602,20 @@ function ItemPage({ id }: { id: string }) {
   const overall = item.overallStatus?.overallStatus;
   const deleted = isSeries ? noticeFrom(loc.state) : null;
   const age = item.ageRating?.effectiveMinAge;
-  // a series' numbers, as its table has them; what is not known is left out
+  // a series' numbers, as its table has them; what is not known is left out,
+  // but the missing episodes read "—" where unknown, and the last fact says why
+  const episodeList = item.episodeList;
   const numbers: Fact[] = isSeries
     ? [
         [SW.seasons, item.seasonCount == null ? null : fmtCount(item.seasonCount)],
         [SW.episodes, item.episodeCount == null ? null : fmtCount(item.episodeCount)],
+        [MW.missing, !episodeList ? null : item.gapCount == null ? '—' : fmtCount(item.gapCount)],
         [SW.ready, item.readyEpisodeCount == null ? null : fmtCount(item.readyEpisodeCount)],
         [SW.filesGone, item.goneEpisodeCount == null ? null : fmtCount(item.goneEpisodeCount)],
         [SW.size, item.episodeBytes == null ? null : sizeText(item.episodeBytes)],
         [SW.genres, item.genres.length ? item.genres.map((g) => g.name).join(', ') : null],
         [SW.age, age == null ? null : String(age)],
+        [MW.episodeList, episodeList ? episodeListText(episodeList) : null],
       ].flatMap(([name, value]) => (value === null ? [] : [{ name: name as string, value: value as string }]))
     : [];
   // the episode before or after, a button named by its place
@@ -655,7 +678,9 @@ function ItemPage({ id }: { id: string }) {
           </div>
         )}
         <div className="kat__obj-meta">
-          <Heading level={1} chevron>
+          {/* a series' title of one very long word breaks inside it rather
+              than widen the page */}
+          <Heading level={1} chevron className={isSeries ? wordsClass(item.title) : undefined}>
             {item.title}
           </Heading>
           <div className="kat__obj-actions">
@@ -977,6 +1002,8 @@ function ItemPage({ id }: { id: string }) {
             named={params.get('season')}
             from={onward}
             total={item.episodeCount ?? null}
+            absent={item.episodeList?.absent ?? NO_ABSENT}
+            unlisted={item.episodeList?.unlisted ?? NO_UNLISTED}
             returning={returning}
             atTop={!!deleted}
             onStand={seasonsStand}
