@@ -10,6 +10,7 @@ import { CONTENT_ID, LAUNCHPAD_URL, deniedFacts, PORTAL_HOME, PORTAL_SETTINGS, S
 import { KatalogLayout, NotYet, OpensOnAttention } from './katalog/KatalogLayout';
 import { CatalogList } from './katalog/CatalogList';
 import { ItemDetail } from './katalog/ItemDetail';
+import { MissingView } from './katalog/MissingView';
 import { PersonDetail } from './katalog/PersonDetail';
 import { NeedsAttention } from './katalog/NeedsAttention';
 import { ScanView } from './katalog/ScanView';
@@ -163,6 +164,7 @@ function Console() {
             <Route index element={<ToList />} />
             <Route path="movies" element={<CatalogList key="movies" view="movies" />} />
             <Route path="series" element={<CatalogList key="series" view="series" />} />
+            <Route path="missing" element={<MissingView />} />
             <Route path="other" element={<CatalogList key="other" view="other" />} />
             <Route
               path="collections"

@@ -50,6 +50,7 @@ export interface View {
 export const VIEWS: readonly View[] = [
   { key: 'movies', app: 'catalog', name: 'movies', icon: 'film', path: 'movies', group: 'work' },
   { key: 'series', app: 'catalog', name: 'series', icon: 'tv', path: 'series', group: 'work' },
+  { key: 'missing', app: 'catalog', name: 'missing', icon: 'circle-dashed', path: 'missing', group: 'work' },
   { key: 'collections', app: 'catalog', name: 'collections', icon: 'layers', path: 'collections', group: 'work' },
   { key: 'other', app: 'catalog', name: 'other', icon: 'shapes', path: 'other', group: 'work' },
   { key: 'attention', app: 'admin', name: 'needs attention', icon: 'triangle-alert', path: 'attention', group: 'work' },
