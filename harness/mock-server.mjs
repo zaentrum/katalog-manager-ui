@@ -29,6 +29,7 @@
 //               nor what is in it
 //   manytracks  a title's files with eleven sound tracks and thirty subtitles
 //   norecord    a title's files the library has no record of
+//   storages…   the storages titles are kept on (storages.mjs)
 // Every state but empty and never has failed processing steps.
 // GET /api/portal/launchpad answers made-up spaces and tiles, for the top
 // bar's search; 502 in the state down.
@@ -38,6 +39,7 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { GAPS_CSV_PARAMETERS, gapsAnswer, gapsCsv } from './gaps.mjs';
+import { storagesAnswer } from './storages.mjs';
 
 // MOCK_PORT=0 takes a free port, which the line it logs names (the tests)
 const PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8793;
@@ -1052,7 +1054,7 @@ const ACTIVITY = [
 // 400, 403 and 404 answer that HTTP status; notdone answers what the server
 // says when it did not do it; partly answers some done, some not; slow502
 // waits three seconds, then answers 502 (the page can be left meanwhile).
-const MUTATIONS = ['removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
+const MUTATIONS = ['addStorage', 'updateStorage', 'removeStorage', 'removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
 function mutationOf(query) {
   return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*[({]`).test(query)) ?? null;
 }
@@ -1124,6 +1126,11 @@ const WAITS = {
   waits: [['package', 'pending', 'waits_for=storage subtitle_file=The Glass Orchard (2011).de.srt']],
   waitsrecord: [['package', 'pending', 'waits_for=permission record=item.json']],
   waitstranscode: [['transcode', 'in_progress', 'waiting=storage why=source not there']],
+  // a storage: no room, away (on a step that reads the original, what it said
+  // before follows), and a volume the step's worker has not mounted
+  waitsroom: [['transcode', 'pending', 'waits_for=no-room']],
+  waitsaway: [['takein', 'pending', 'waits_for=storage-away; the source was replaced'], ['transcode', 'pending', 'waits_for=storage-away']],
+  waitsmount: [['transcode', 'pending', 'waits_for=not-mounted:fast']],
   waitsodd: [
     ['package', 'pending', 'waits_for=moonlight subtitle_file=a.srt'],
     ['transcode', 'in_progress', 'waiting=gpu why=busy'],
@@ -1285,6 +1292,8 @@ function noLists(query) {
 function answered(query, vars, scenario, mode) {
   const data = {};
   const oldField = (field, type) => ({ errors: [{ message: `Cannot query field "${field}" on type "${type}".`, locations: [{ line: 2, column: 3 }] }] });
+  const storages = storagesAnswer(query, vars, scenario, mode, SETTINGS);
+  if (storages) return storages;
   // ?mock=nolists: a katalog-manager that keeps no episode lists
   if (scenario === 'nolists' && /\b(gapCount|episodeList|episodeGaps)\b|\bGapsFilter\b/.test(query)) return noLists(query);
   // ?mock=gaps and gapsbig: the library of the missing episodes

@@ -1,0 +1,156 @@
+// The storages of the stand-in (section Storages): katalog-manager's storages,
+// the volumes folderChoices lists, the library's layout and a title's storage,
+// with addStorage, updateStorage and removeStorage, kept in memory.
+//
+// The page's ?mock= picks the state:
+//   (none)          one storage, no further volume, layout legacy: no page
+//   storages        media nearly full and taking no new titles, fast taking
+//                   them; the volume archive is mounted and no storage
+//   storagesfull    fast full, new titles going to media meanwhile
+//   storagesaway    fast away
+//   storagesnosize  fast away and never said its size
+//   storagesbare    fast holds no title, and can be removed
+//   storagesone     one storage, the volume fast mounted, layout v2
+//   storageslegacy  the volume fast mounted, layout legacy: no page
+//   storagesnovolume  layout v2 and no further volume: no page
+//   storagesdown    the storages can't be read
+//   old             a katalog-manager that knows no storages
+// Cookie mock-fail: addStorage, updateStorage and removeStorage =<the code of a
+// refusal>.
+const TB = 1e12;
+const GB = 1e9;
+
+const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
+const since = hoursAgo(5);
+
+// what a refusal says, as katalog-manager's sentences
+export const REFUSALS = {
+  VOLUME_UNKNOWN: 'No volume with this name is mounted.',
+  LAYOUT_LEGACY: 'Storages need the library layout v2.',
+  STORAGE_IN_USE: 'The volume holds a library\'s folder or files of titles.',
+  STORAGE_MARKED: 'The volume is a storage of another platform.',
+  STORAGE_UNFIT: 'The volume can\'t be a storage: it can\'t be written to.',
+  STORAGE_AWAY: 'The storage “fast” is away. Nothing was changed.',
+  STORAGE_HOLDS_TITLES: '46 titles lie on this storage.',
+  NOT_FOUND: 'unknown storage: fast',
+  UNAVAILABLE: 'The catalog\'s storages can\'t be changed until its database is updated.',
+};
+
+const storage = (name, more) => ({
+  name, newTitles: false, leaveFree: 5, whenFull: 'wait', state: 'CONNECTED', since, sizeBytes: 2 * TB, freeBytes: 1.4 * TB,
+  promisedBytes: 0, movies: 0, series: 0, episodes: 0, ...more,
+});
+// the one storage of an installation that has no other: it has no fields
+const only = () => storage('media', {
+  newTitles: null, leaveFree: null, whenFull: null, state: null, since: null, promisedBytes: null,
+  sizeBytes: 8 * TB, freeBytes: 2.2 * TB, movies: 2410, series: 190, episodes: 8204,
+});
+const media = (more) => storage('media', {
+  leaveFree: 1, state: 'NEARLY_FULL', sizeBytes: 8 * TB, freeBytes: 130 * GB, movies: 2410, series: 190, episodes: 8204, ...more,
+});
+const fast = (more) => storage('fast', { newTitles: true, promisedBytes: 42 * GB, movies: 12, series: 3, episodes: 34, ...more });
+
+function seeded(scenario) {
+  switch (scenario) {
+    case 'storages':
+    case 'storagesdown':
+      return [media(), fast()];
+    case 'storagesfull':
+      return [media(), fast({ state: 'FULL', freeBytes: 60 * GB, whenFull: 'media' })];
+    case 'storagesaway':
+      return [media(), fast({ state: 'AWAY' })];
+    case 'storagesnosize':
+      return [media(), fast({ state: 'AWAY', sizeBytes: null, freeBytes: null })];
+    case 'storagesbare':
+      return [media({ newTitles: true, state: 'CONNECTED', freeBytes: 2 * TB }), fast({ newTitles: false, promisedBytes: 0, movies: 0, series: 0, episodes: 0 })];
+    default:
+      return [only()];
+  }
+}
+
+const VOLUMES = {
+  storages: ['media', 'fast', 'archive'],
+  storagesfull: ['media', 'fast'],
+  storagesaway: ['media', 'fast'],
+  storagesnosize: ['media', 'fast'],
+  storagesbare: ['media', 'fast'],
+  storagesdown: ['media', 'fast'],
+  storagesone: ['media', 'fast'],
+  storageslegacy: ['media', 'fast'],
+};
+const volumesOf = (scenario) => ({ folders: (VOLUMES[scenario] ?? ['media']).map((volume) => ({ volume })) });
+const V2 = ['storages', 'storagesfull', 'storagesaway', 'storagesnosize', 'storagesbare', 'storagesdown', 'storagesone', 'storagesnovolume'];
+const layoutRows = (scenario) => (V2.includes(scenario) ? [{ id: 'l1', key: 'library.layout', valueText: 'v2' }] : []);
+
+const held = new Map();
+const storagesOf = (scenario) => {
+  if (!held.has(scenario)) held.set(scenario, seeded(scenario));
+  return held.get(scenario);
+};
+const shown = (s) => ({ ...s, titles: s.movies + s.series + s.episodes });
+
+const refusal = (op, code, message = REFUSALS[code]) => ({ errors: [{ message, path: [op], extensions: { code } }] });
+const unknownField = (field, type) => ({ errors: [{ message: `Cannot query field "${field}" on type "${type}".`, locations: [{ line: 2, column: 3 }] }] });
+
+/** The answer to a query or mutation about storages; null for any other.
+ *  settings: the stand-in's other settings. */
+export function storagesAnswer(query, vars, scenario, mode, settings) {
+  const old = scenario === 'old';
+  if (/\bitem\s*\(id: \$id\)\s*\{\s*storage\s*\}/.test(query)) {
+    if (old) return unknownField('storage', 'Item');
+    return { data: { item: { storage: storagesOf(scenario).length > 1 ? 'fast' : null } } };
+  }
+  const mutation = /\b(addStorage|updateStorage|removeStorage)\s*\(/.exec(query)?.[1];
+  if (mutation) {
+    if (old) return unknownField(mutation, 'Mutation');
+    if (mode && REFUSALS[mode]) return refusal(mutation, mode);
+    return { addStorage, updateStorage, removeStorage }[mutation](vars, scenario);
+  }
+  if (!/\bstorages\s*\{/.test(query)) return null;
+  if (old) return unknownField('storages', 'Query');
+  const probe = /\bsettings\s*\{/.test(query);
+  if (scenario === 'storagesdown' && !probe) return { errors: [{ message: 'the storages could not be read: connection refused', path: ['storages'] }] };
+  return {
+    data: {
+      storages: storagesOf(scenario).map(shown),
+      folderChoices: volumesOf(scenario),
+      ...(probe ? { settings: [...settings, ...layoutRows(scenario)] } : {}),
+    },
+  };
+}
+
+function addStorage({ volume }, scenario) {
+  const all = storagesOf(scenario);
+  if (!volumesOf(scenario).folders.some((f) => f.volume === volume)) return refusal('addStorage', 'VOLUME_UNKNOWN');
+  if (all.some((s) => s.name === volume)) return refusal('addStorage', 'STORAGE_IN_USE');
+  // the first storage gets its fields with the second one
+  if (all.length === 1) Object.assign(all[0], media({ newTitles: true, state: 'CONNECTED', freeBytes: all[0].freeBytes }));
+  all.push(storage(volume, {}));
+  return { data: { addStorage: { name: volume } } };
+}
+
+function updateStorage({ name, newTitles, leaveFree, whenFull }, scenario) {
+  const all = storagesOf(scenario);
+  const s = all.find((x) => x.name === name);
+  if (!s || s.newTitles === null) return refusal('updateStorage', 'NOT_FOUND', `unknown storage: ${name}`);
+  if (leaveFree != null && (leaveFree < 1 || leaveFree > 50)) return refusal('updateStorage', 'BAD_INPUT', 'leaveFree is a number from 1 to 50, in per cent.');
+  if (newTitles && s.state === 'AWAY') return refusal('updateStorage', 'STORAGE_AWAY');
+  if (newTitles) for (const x of all) x.newTitles = x === s;
+  if (leaveFree != null) s.leaveFree = leaveFree;
+  if (whenFull != null) s.whenFull = whenFull;
+  return { data: { updateStorage: { name } } };
+}
+
+function removeStorage({ name }, scenario) {
+  const all = storagesOf(scenario);
+  const at = all.findIndex((x) => x.name === name);
+  if (at < 0) return refusal('removeStorage', 'NOT_FOUND', `unknown storage: ${name}`);
+  if (at === 0) return refusal('removeStorage', 'STORAGE_IN_USE');
+  const s = all[at];
+  const titles = s.movies + s.series + s.episodes;
+  if (titles > 0) return refusal('removeStorage', 'STORAGE_HOLDS_TITLES', titles === 1 ? '1 title lies on this storage.' : `${titles} titles lie on this storage.`);
+  all.splice(at, 1);
+  if (s.newTitles) all[0].newTitles = true;
+  if (all.length === 1) Object.assign(all[0], { newTitles: null, leaveFree: null, whenFull: null, state: null, since: null, promisedBytes: null });
+  return { data: { removeStorage: true } };
+}
