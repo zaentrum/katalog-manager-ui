@@ -68,11 +68,28 @@ test('with a further volume and layout v2 the navigation has storages after libr
   }
 });
 
+// the server's answers, counted as they come in: what a page leaves out can be
+// told only once the answer it would be drawn from is there
+const counting = (answer: (a: Asked) => Answered | Promise<Answered>, what: RegExp) => {
+  const seen = { answers: 0 };
+  return {
+    seen,
+    answer: async (a: Asked) => {
+      try {
+        return await answer(a);
+      } finally {
+        if (what.test(a.query)) seen.answers++;
+      }
+    },
+  };
+};
+
 test('with one storage, layout legacy, no further volume or an older katalog-manager the navigation is as before', async () => {
   for (const state of ['', 'storageslegacy', 'storagesnovolume', 'old']) {
-    const c = await openConsole('/katalog-manage/settings', servers[state].answer);
-    await c.until(() => c.requests(PROBE).length && c.text().includes('new setting'), `settled (${state})`);
-    await new Promise((r) => setTimeout(r, 50));
+    const probed = counting(servers[state].answer, PROBE);
+    const c = await openConsole('/katalog-manage/settings', probed.answer);
+    await c.until(() => probed.seen.answers && c.text().includes('new setting'), `settled (${state})`);
+    // the answer is in: give the page its turn to draw it
     await c.note({ type: 'x' });
     assert.deepEqual(nav(c), ['needs attention', 'scans', 'activity', 'processing', 'rules', 'leftovers', 'libraries', 'settings'], state || 'one storage');
     await c.close();
@@ -107,11 +124,13 @@ test('while it is not known yet the address waits; where it can’t be asked it 
 
 test('a later read of what the page is decided from that fails keeps the page', async () => {
   let down = false;
-  const c = await open(async (a) => (PROBE.test(a.query) && down ? { status: 502 } : servers.storages.answer(a)));
-  const asked = c.requests(PROBE).length;
+  const probed = counting(async (a) => (PROBE.test(a.query) && down ? { status: 502 } : servers.storages.answer(a)), PROBE);
+  const c = await open(probed.answer);
+  await c.until(() => probed.seen.answers, 'the first answer');
+  const answers = probed.seen.answers;
   down = true;
   document.dispatchEvent(new window.Event('visibilitychange'));
-  await c.until(() => c.requests(PROBE).length > asked, 'asked again');
+  await c.until(() => probed.seen.answers > answers, 'asked again, and answered');
   await c.note({ type: 'x' });
   assert.ok(nav(c).includes('storages'));
   assert.equal(path(), PATH);
@@ -200,6 +219,8 @@ test('read again when the window comes back, every 30 seconds while in sight and
   state = 'hidden';
   was = reads();
   mock.timers.tick(30_000);
+  // a key that does nothing, for the page's turn: a read would have gone out
+  await c.press('Shift');
   assert.equal(reads(), was, 'out of sight');
   state = 'visible';
   // the stream's note is read once the burst is over
@@ -405,10 +426,12 @@ test('a title’s tab details has storage while there is more than one', async (
 
 test('with one storage, or an older katalog-manager, a title’s page has no storage and says no error', async () => {
   for (const state of ['', 'storagesone', 'old']) {
-    const c = await openConsole('/katalog/item/m001', servers[state].answer);
-    await c.until(() => c.find('[aria-label="overview"]') && c.requests(/query ItemStorage\b/).length, `the title (${state})`);
-    await new Promise((r) => setTimeout(r, 30));
+    const asked = counting(servers[state].answer, /query ItemStorage\b/);
+    const c = await openConsole('/katalog/item/m001', asked.answer);
+    await c.until(() => asked.seen.answers && c.find('[aria-label="overview"]'), `the title and its storage’s answer (${state})`);
+    // the answer is in: give the page its turn to draw it
     await c.note({ type: 'x' });
+    assert.ok(c.find('[aria-label="overview"]'), state);
     assert.doesNotMatch(detailsOf(c), /storage/, state);
     assert.doesNotMatch(c.text(), /couldn’t/, state);
     await c.close();
