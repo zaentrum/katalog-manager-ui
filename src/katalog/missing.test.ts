@@ -79,6 +79,14 @@ test('K.C41: a season says “8 of 10” where it lacks some, one not aired in n
   assert.deepEqual(seasonFacts(unaired), [['episodes', 'not aired']]);
 });
 
+test('K.C41: “N of M” counts each number once, as the server does; a season that lacks none counts its items', () => {
+  const twice = [ep('a', 1, 1), ep('b', 1, 2), ep('b2', 1, 2)];
+  const [lacking] = seasonsOf(twice, [gone(1, 3), gone(1, 3)]);
+  assert.deepEqual(seasonFacts(lacking)[0], ['episodes', '2 of 3']);
+  const [whole] = seasonsOf(twice);
+  assert.deepEqual(seasonFacts(whole)[0], ['episodes', '3']);
+});
+
 test('K.C41: the newest season open at first is the highest with an episode there; a named one opens, there or not', () => {
   const seasons = seasonsOf([ep('a', 1, 1), ep('b', 3, 1)], [gone(2, 1), gone(4, 1, false)]);
   assert.equal(openAtFirst(seasons, null), '3');
@@ -101,6 +109,7 @@ test('K.C41: the view missing’s address holds the search, the library and the 
   assert.deepEqual(missingOf(new URLSearchParams('')), { search: '', library: '', sort: 'aired', dir: 'desc' });
   assert.deepEqual(missingOf(new URLSearchParams('sort=series&q=weir&library=shows')), { search: 'weir', library: 'shows', sort: 'series', dir: 'asc' });
   assert.equal(missingOf(new URLSearchParams('sort=size&dir=up')).sort, 'aired');
+  assert.equal(missingOf(new URLSearchParams('q=we%00ir')).search, 'weir', 'without the NUL, which the server refuses');
   assert.equal(missingParamsOf({ search: '', library: '', sort: 'aired', dir: 'desc' }).toString(), '');
   assert.equal(missingParamsOf({ search: 'weir', library: 'shows', sort: 'series', dir: 'desc' }).toString(), 'q=weir&library=shows&sort=series&dir=desc');
   assert.deepEqual(missingVariables({ search: '  ', library: '', sort: 'series', dir: 'asc' }), { search: null, library: null, sort: 'SERIES', descending: false });

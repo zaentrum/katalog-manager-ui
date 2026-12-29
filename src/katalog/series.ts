@@ -159,13 +159,21 @@ export function rowsOf(s: Season): SeasonRow[] {
   return rows.sort((a, b) => at(a) - at(b));
 }
 
+/** How many episode numbers these carry, each once. */
+function numbers(of: readonly { episodeNumber: number | null }[]): number {
+  return new Set(of.flatMap((e) => (e.episodeNumber == null ? [] : [e.episodeNumber]))).size;
+}
+
 /** A season's facts, each a name and its value. "8 of 10" where it lacks
- *  some: those there, of those there and those missing; episodes not aired
- *  are in neither. A season the library has nothing of has the one fact. */
+ *  some: the numbers there, of those there and those missing, each number
+ *  once as the server counts them (two items of one episode are one);
+ *  episodes not aired are in neither. Where it lacks none, its items. A
+ *  season the library has nothing of has the one fact. */
 export function seasonFacts(s: Season): (readonly [string, string])[] {
   const there = s.episodes.length;
-  const missing = s.absent.filter((a) => a.aired).length;
-  const count = missing ? M.of(fmtCount(there), fmtCount(there + missing)) : fmtCount(there);
+  const missing = numbers(s.absent.filter((a) => a.aired));
+  const held = numbers(s.episodes);
+  const count = missing ? M.of(fmtCount(held), fmtCount(held + missing)) : fmtCount(there);
   if (!there) return [[W.episodes, missing ? count : M.notAired]];
   return [
     [W.episodes, count],
