@@ -3,7 +3,7 @@ import { Button, Checkbox, Facts, Field, Input, KeepCase, Modal, Select } from '
 import { Trash2 } from 'lucide-react';
 import { sendsOnEnter } from './keys';
 import { changesOf, formOf, leaveFreeOf, type Storage, type StorageChange, type StorageForm } from './storages';
-import { FIELD_ACTIONS, STORAGE_WORDS as W } from './words';
+import { STORAGE_WORDS as W } from './words';
 
 // The dialogs of the view storages. What is typed lives here for as long as a
 // dialog is open; a refusal stands in it, what was typed kept.
@@ -73,7 +73,7 @@ export function EditStorageDialog({
           disabled={!!was.newTitles || busy}
           onChange={(e) => setForm({ ...form, newTitles: e.target.checked })}
         />
-        <Field label={W.leavesFree} error={bad ? FIELD_ACTIONS.notANumber : undefined}>
+        <Field label={W.leavesFree} error={bad ? W.leaveFreeRange : undefined}>
           {/* text, not a number field: that one reads 2,5 as 25 */}
           <Input
             inputMode="numeric"

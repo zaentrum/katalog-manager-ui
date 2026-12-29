@@ -478,6 +478,8 @@ export const STORAGE_WORDS = {
   removed: 'Storage removed',
   storage: 'storage',
   none: 'none',
+  // at the field leaves free, for anything it can't take
+  leaveFreeRange: 'a whole number from 1 to 50',
 } as const;
 
 // A title's files: the columns, the kinds, and the diagnostics' two facts of

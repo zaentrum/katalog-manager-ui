@@ -190,7 +190,7 @@ test('K.C37: edit, by the keyboard alone', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('2,5');
   await page.keyboard.press('Enter');
-  await expect(dialog(page)).toContainText('not a whole number');
+  await expect(dialog(page)).toContainText('a whole number from 1 to 50');
   await expect(leaves).toHaveValue('2,5');
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('9');

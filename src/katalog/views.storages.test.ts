@@ -300,7 +300,7 @@ test('edit: nothing changed sends nothing; Enter in leaves free saves; a number 
   await c.type(free, '');
   free.focus();
   await c.press('Enter');
-  await c.until(() => /not a whole number/.test(c.text(c.dialog())), 'the field’s error');
+  await c.until(() => /a whole number from 1 to 50/.test(c.text(c.dialog())), 'the field’s error');
   assert.equal(c.requests(SEND).length, 0);
   await c.close();
 });
@@ -558,11 +558,13 @@ test('leaves free takes a whole number from 1 to 50 as typed; anything else is s
   // a number field reads 2,5 as 25
   assert.notEqual(free.getAttribute('type'), 'number');
   assert.equal(free.getAttribute('inputmode'), 'numeric');
-  for (const typed of ['2,5', '1,0', '7.0', '+7', '1 0', '0', '51', '-5', '']) {
+  // the message is true of each: 60 and 0 are whole numbers
+  for (const typed of ['2,5', '60', '0', '', '1,0', '7.0', '+7', '1 0', '51', '-5']) {
     await c.type(free, typed);
     assert.equal(free.value, typed);
     await c.click(inDialog(c, 'save changes'));
-    assert.match(c.text(c.dialog()), /not a whole number/, typed);
+    assert.match(c.text(c.dialog()), /a whole number from 1 to 50/, typed);
+    assert.doesNotMatch(c.text(c.dialog()), /not a whole number/, typed);
   }
   assert.equal(c.requests(SEND).length, 0);
   await c.close();
