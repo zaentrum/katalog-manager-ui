@@ -61,10 +61,14 @@ export function EditStorageDialog({
   const [was] = useState(storage);
   const [form, setForm] = useState<StorageForm>(() => formOf(storage));
   const [bad, setBad] = useState(false);
-  // a storage that went meanwhile is chosen no longer: new titles wait, and
-  // finished ones stay
-  if (form.whenFull !== 'wait' && !others.includes(form.whenFull)) setForm({ ...form, whenFull: 'wait' });
-  else if (form.finishedTo && form.finishedTo !== STAY && !targets.includes(form.finishedTo)) setForm({ ...form, finishedTo: STAY });
+  // a chosen value that is no choice any more goes back to the one the dialog
+  // opened with, so that nothing is sent of it; where that one is no choice
+  // either, new titles wait and finished ones stay
+  const opened = formOf(was);
+  const waits = ['wait', ...others];
+  const goes = [STAY, ...targets];
+  if (!waits.includes(form.whenFull)) setForm({ ...form, whenFull: waits.includes(opened.whenFull) ? opened.whenFull : 'wait' });
+  else if (form.finishedTo && !goes.includes(form.finishedTo)) setForm({ ...form, finishedTo: opened.finishedTo && goes.includes(opened.finishedTo) ? opened.finishedTo : STAY });
 
   function save() {
     const whole = leaveFreeOf(form.leaveFree) !== null;
