@@ -39,10 +39,11 @@ export function useGql() {
   const auth = useAuth();
   const token = auth.user?.access_token;
   return useCallback(
-    async function gql<T>(query: string, variables?: Record<string, unknown>, tolerated?: Tolerated): Promise<T> {
+    async function gql<T>(query: string, variables?: Record<string, unknown>, tolerated?: Tolerated, signal?: AbortSignal): Promise<T> {
       const res = await reaching(
         fetch(KATALOG_GQL, {
           method: 'POST',
+          signal,
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
