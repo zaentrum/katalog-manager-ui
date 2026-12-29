@@ -55,7 +55,8 @@ import { Nothing } from './States';
 import { CouldNot, PageLoading } from './ViewStates';
 import { PathText } from './PathText';
 import { noPlaces, oneText, placeOf, withoutPlaces } from './files';
-import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, MISSING_WORDS as MW, SERIES_WORDS as SW, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { ITEM_STORAGE_Q } from './storages';
+import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, MISSING_WORDS as MW, SERIES_WORDS as SW, STORAGE_WORDS, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { FieldsDialog } from './FieldsDialog';
 import { FIELDS, FIELDS_SELECTION, fieldName, sourceWord, valueOf, withoutFields, type Sources } from './fields';
@@ -1057,10 +1058,19 @@ function overviewFacts(item: Item): Fact[] {
 }
 
 function Overview({ item }: { item: Item }) {
+  // The storage the title is kept on, under the fields: asked apart from the
+  // title, and only the movies, series and episodes have one. It is null while
+  // the catalog has one storage; a katalog-manager that knows none refuses the
+  // question: either way there is nothing to say.
+  const { data } = useQuery<{ item: { storage: string | null } | null }>(ITEM_STORAGE_Q, { id: item.id }, [item.id]);
+  const storage = data?.item?.storage;
   return (
     <div className="kat__view">
       {item.fieldSources && <FieldsTable item={item} />}
-      <Facts items={overviewFacts(item)} aria-label="overview" />
+      <Facts
+        items={[...(storage ? [{ name: STORAGE_WORDS.storage, value: <KeepCase>{storage}</KeepCase> }] : []), ...overviewFacts(item)]}
+        aria-label="overview"
+      />
     </div>
   );
 }
