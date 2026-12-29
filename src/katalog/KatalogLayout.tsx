@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppLayout, EmptyState, Heading, Icon, Spinner, Text } from '@nalet/design-system';
 import type { SideNavGroup } from '@nalet/design-system';
-import { Activity, CircleDashed, Film,FolderSearch, FolderX, Folders, Layers, ListChecks, Settings, Shapes, TriangleAlert, Tv, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, CircleDashed, Film,FolderSearch, FolderX, Folders, HardDrive, Layers, ListChecks, Settings, Shapes, TriangleAlert, Tv, Workflow, type LucideIcon } from 'lucide-react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { APPS, VIEWS, attentionCount, attentionNav, handOverOf, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type ListView, type View } from '../lib/apps';
 import { debounced, useCatalogStream } from '../lib/stream';
@@ -12,6 +12,7 @@ import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
 import { aboveFollows } from './outcome';
 import { OTHER_COUNT_Q } from './titles';
 import { AboveViews, useOutcome } from './useOutcome';
+import { useStoragesPage, type StoragesPageState } from './useStoragesPage';
 import './katalog.css';
 
 const ICONS: Record<View['icon'], LucideIcon> = {
@@ -27,6 +28,7 @@ const ICONS: Record<View['icon'], LucideIcon> = {
   'list-checks': ListChecks,
   'folder-x': FolderX,
   folders: Folders,
+  'hard-drive': HardDrive,
   settings: Settings,
 };
 
@@ -38,8 +40,16 @@ interface LayoutContext {
   counts: Counts | undefined;
   // reads the counts again now, after an action that can change them
   rereadCounts: () => void;
+  // whether catalog admin has the page storages
+  storages: StoragesPageState;
 }
-const Context = createContext<LayoutContext>({ setThing: () => {}, setPageView: () => {}, counts: undefined, rereadCounts: () => {} });
+const NO_STORAGES: StoragesPageState = { page: 'off', error: '', again: () => {} };
+const Context = createContext<LayoutContext>({ setThing: () => {}, setPageView: () => {}, counts: undefined, rereadCounts: () => {}, storages: NO_STORAGES });
+
+// useStorages is whether the console has the page storages.
+export function useStorages(): StoragesPageState {
+  return useContext(Context).storages;
+}
 
 // useRereadCounts is how a view tells the layout that what it just did can
 // change needs attention's number (a retry): the side navigation reads it
@@ -142,6 +152,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   const shownView = at?.inside && !at.view ? VIEWS.find((v) => v.key === (pageView ?? handOverOf(loc.state)?.view)) : at?.view;
   const others = useOtherCount(app === 'catalog');
   const { counts, reread } = useAttentionCounts(app === 'admin');
+  const storages = useStoragesPage(app === 'admin');
   const [thing, setThing] = useState<string | null>(null);
   const setThingStable = useCallback((name: string | null) => setThing(name), []);
   // the outcome that lives above the views: a failure whose view was left
@@ -164,7 +175,8 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   const n = attentionCount(counts?.failed, counts?.breaking);
   const groups: SideNavGroup[] = viewsOf(app).map((g) => ({
     name: g.name,
-    views: g.views.filter((v) => v.key !== 'other' || others > 0 || shownView?.key === 'other').map((v) => ({
+    // storages only while a further volume is mounted and the layout is v2
+    views: g.views.filter((v) => (v.key !== 'other' || others > 0 || shownView?.key === 'other') && (v.key !== 'storages' || storages.page === 'on')).map((v) => ({
       href: full(v),
       name: v.name,
       icon: <Icon icon={ICONS[v.icon]} />,
@@ -196,7 +208,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
           </div>
         )}
         <div className="kat__body">
-          <Context.Provider value={{ setThing: setThingStable, setPageView, counts, rereadCounts: reread }}>
+          <Context.Provider value={{ setThing: setThingStable, setPageView, counts, rereadCounts: reread, storages }}>
             <AboveViews.Provider value={above.sink}>
               {/* where a failure shows once the view that sent it was left */}
               {above.banner}

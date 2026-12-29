@@ -28,6 +28,13 @@ export const SCANS_POPIN: Popin = { low: 720, medium: 480 };
  *  which the table is wider than a phone. */
 export const LEFTOVERS_POPIN: Popin = { low: 720, medium: 480 };
 
+/** storages: name, state, new titles, size, free, promised, leaves free, when
+ *  full, titles and the row's menu need 726 px; without the columns marked
+ *  first (all but name, state, free and the menu), 303 px (name and the menu
+ *  alone, 140 px, since when an away storage is gone under the name). The
+ *  second edge is the specification's. */
+export const STORAGES_POPIN: Popin = { low: 727, medium: 480 };
+
 /** scans of an older katalog-manager: when, state, files, inserted, updated.
  *  Measured with the widest rows of the view as it was, which had these and a
  *  column more. */

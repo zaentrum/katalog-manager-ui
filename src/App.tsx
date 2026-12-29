@@ -19,6 +19,7 @@ import { ProcessingView } from './katalog/ProcessingView';
 import { RulesView } from './katalog/RulesView';
 import { SettingsView } from './katalog/SettingsView';
 import { LeftoversView } from './katalog/LeftoversView';
+import { StoragesRoute } from './katalog/StoragesView';
 import { BASE, BASE_NOSLASH } from './lib/basepath';
 import { Splash } from './Splash';
 import './shell.css';
@@ -157,6 +158,7 @@ function Console() {
                 <NotYet title="no libraries yet" />
               }
             />
+            <Route path="storages" element={<StoragesRoute />} />
             <Route path="settings" element={<SettingsView />} />
           </>
         ) : (

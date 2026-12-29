@@ -1,0 +1,260 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ActionMenu, DataTable, DateCell, Heading, KeepCase, Status, Toolbar } from '@nalet/design-system';
+import type { DataTableColumn } from '@nalet/design-system';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Navigate } from 'react-router-dom';
+import { codeOf } from '../lib/errors';
+import { useGql } from '../lib/gql';
+import { debounced, useCatalogStream } from '../lib/stream';
+import { useQuery } from '../lib/useQuery';
+import { hidden, useBackToFront } from '../lib/visible';
+import { useStorages } from './KatalogLayout';
+import { AddStorageDialog, EditStorageDialog, RemoveStorageDialog } from './StorageDialogs';
+import {
+  ADD_STORAGE,
+  REMOVE_STORAGE,
+  STORAGES_Q,
+  UPDATE_STORAGE,
+  bytesText,
+  editable,
+  freeVolumes,
+  heldText,
+  leaveFreeText,
+  newTitlesText,
+  removable,
+  saidByServer,
+  stateOf,
+  whenFullText,
+  type Storage,
+  type StorageChange,
+  type StoragesData,
+} from './storages';
+import { CouldntLoad, Loading, Nothing, ReadFailed } from './States';
+import { STORAGES_POPIN } from './tables';
+import { useDialog, useOutcome } from './useOutcome';
+import { STORAGE_WORDS as W, TOASTS, actionsFor, couldnt } from './words';
+
+/** How often the open view is read again: what is free and whether a storage
+ *  is there change without the catalog saying so. */
+export const STORAGES_REREAD_MS = 30_000;
+
+// StoragesRoute is the view at its address: only where the console has the
+// page. Elsewhere the address answers as an unknown one does.
+export function StoragesRoute() {
+  const { page, error, again } = useStorages();
+  if (page === 'off') return <Navigate to="/" replace />;
+  if (page === 'asking') return <Loading what={W.loading} />;
+  if (page === 'failed') {
+    return (
+      <div className="kat__view">
+        <Heading level={2}>{W.heading}</Heading>
+        <CouldntLoad what={W.what} error={error} onRetry={again} />
+      </div>
+    );
+  }
+  return <StoragesView />;
+}
+
+// StoragesView is the table of the storages titles are kept on, a row each,
+// with edit, remove and add storage.
+export function StoragesView() {
+  const gql = useGql();
+  const { data, error, refetch } = useQuery<StoragesData>(STORAGES_Q);
+  const refresh = useMemo(() => debounced(refetch, 1200), [refetch]);
+  useCatalogStream(refresh);
+  useBackToFront(refetch);
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!hidden()) refetch();
+    }, STORAGES_REREAD_MS);
+    return () => clearInterval(t);
+  }, [refetch]);
+
+  // the page's own banner: where a dialog's send fails after the dialog was left
+  const page = useOutcome();
+  const [editing, setEditing] = useState<Storage | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<Storage | null>(null);
+  const editDialog = useDialog(!!editing, page.sink, `edit storage ${editing?.name ?? ''}`, () => {
+    setEditing(null);
+    refetch();
+  });
+  const addDialog = useDialog(adding, page.sink, 'add storage', () => {
+    setAdding(false);
+    refetch();
+  });
+  const removeDialog = useDialog(!!removing, page.sink, `remove storage ${removing?.name ?? ''}`, () => {
+    setRemoving(null);
+    refetch();
+  });
+
+  // One change, sent from its dialog. The catalog's refusal stands in the
+  // dialog, and the list is read again as what it was refused for may show.
+  async function send(dialog: ReturnType<typeof useDialog>, asked: string, done: string, query: string, vars: Record<string, unknown>, close: () => void) {
+    await dialog.send(
+      asked,
+      async () => {
+        try {
+          await gql(query, vars);
+        } catch (e) {
+          refetch();
+          if (!saidByServer(codeOf(e))) throw e;
+          return { done: false, text: '', details: e instanceof Error ? e.message : String(e) };
+        }
+        refetch();
+        return { done: true, text: done };
+      },
+      close,
+    );
+  }
+
+  function save(change: StorageChange | null) {
+    const close = () => setEditing(null);
+    if (!change) {
+      void editDialog.send(couldnt('save', 'the storage'), async () => ({ done: true, text: TOASTS.noChanges }), close);
+      return;
+    }
+    void send(editDialog, couldnt('save', 'the storage'), W.saved, UPDATE_STORAGE, { ...change }, close);
+  }
+
+  const storages = data?.storages ?? [];
+  const free = data ? freeVolumes(data.folderChoices, storages) : [];
+
+  const columns: DataTableColumn<Storage>[] = [
+    { id: 'name', header: W.name, importance: 'high', cell: (s) => <span className="kat__nowrap"><KeepCase>{s.name}</KeepCase></span> },
+    {
+      id: 'state',
+      header: W.state,
+      importance: 'medium',
+      cell: (s) => {
+        const state = stateOf(s);
+        if (!state) return '—';
+        return (
+          <span className="kat__state-cell">
+            <Status {...state} />
+            {/* since when it is away, in the line under it */}
+            {s.state === 'AWAY' && <DateCell value={s.since} />}
+          </span>
+        );
+      },
+    },
+    { id: 'newTitles', header: W.newTitles, importance: 'low', cell: newTitlesText },
+    { id: 'size', header: W.size, importance: 'low', align: 'right', cell: (s) => <span className="kat__num">{bytesText(s.sizeBytes)}</span> },
+    { id: 'free', header: W.free, importance: 'medium', align: 'right', cell: (s) => <span className="kat__num">{bytesText(s.freeBytes)}</span> },
+    { id: 'promised', header: W.promised, importance: 'low', align: 'right', cell: (s) => <span className="kat__num">{bytesText(s.promisedBytes)}</span> },
+    { id: 'leaveFree', header: W.leavesFree, importance: 'low', align: 'right', cell: (s) => <span className="kat__num">{leaveFreeText(s)}</span> },
+    { id: 'whenFull', header: W.whenFull, importance: 'low', cell: (s) => <KeepCase>{whenFullText(s)}</KeepCase> },
+    { id: 'titles', header: W.titles, importance: 'low', align: 'right', cell: (s) => <span className="kat__num">{heldText(s)}</span> },
+    {
+      id: 'action',
+      header: '',
+      align: 'right',
+      importance: 'high',
+      cell: (s) =>
+        editable(s) ? (
+          <ActionMenu
+            size="sm"
+            label={actionsFor(s.name)}
+            items={[
+              {
+                id: 'edit',
+                label: W.edit,
+                icon: <Pencil size={13} />,
+                onSelect: () => {
+                  page.clear();
+                  editDialog.clear();
+                  setEditing(s);
+                },
+              },
+              ...(removable(s)
+                ? [
+                    {
+                      id: 'remove',
+                      label: W.remove,
+                      icon: <Trash2 size={13} />,
+                      danger: true,
+                      onSelect: () => {
+                        page.clear();
+                        removeDialog.clear();
+                        setRemoving(s);
+                      },
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        ) : null,
+    },
+  ];
+
+  return (
+    <div className="kat__view">
+      <Heading level={2}>{W.heading}</Heading>
+      {/* only while a mounted volume is left to be made a storage */}
+      {free.length > 0 && (
+        <Toolbar
+          label={W.heading}
+          actions={[
+            {
+              id: 'add',
+              label: W.addStorage,
+              icon: <Plus size={15} />,
+              emphasized: true,
+              onSelect: () => {
+                page.clear();
+                addDialog.clear();
+                setAdding(true);
+              },
+            },
+          ]}
+        />
+      )}
+      {page.banner}
+      {error && data && <ReadFailed what={W.what} error={error} onRetry={refetch} />}
+      {error && !data ? (
+        <CouldntLoad what={W.what} error={error} onRetry={refetch} />
+      ) : !data ? (
+        <Loading what={W.loading} />
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={storages}
+          rowKey={(s) => s.name}
+          aria-label={W.heading}
+          popinBelow={STORAGES_POPIN}
+          dense
+          empty={<Nothing title={W.none} />}
+        />
+      )}
+
+      {editing && (
+        <EditStorageDialog
+          storage={editing}
+          others={storages.filter((s) => s.name !== editing.name).map((s) => s.name)}
+          busy={editDialog.busy}
+          banner={editDialog.banner}
+          onClose={() => setEditing(null)}
+          onSave={save}
+        />
+      )}
+      {adding && (
+        <AddStorageDialog
+          volumes={free}
+          busy={addDialog.busy}
+          banner={addDialog.banner}
+          onClose={() => setAdding(false)}
+          onAdd={(volume) => void send(addDialog, couldnt('add', 'the storage'), W.added, ADD_STORAGE, { volume }, () => setAdding(false))}
+        />
+      )}
+      {removing && (
+        <RemoveStorageDialog
+          storage={removing}
+          busy={removeDialog.busy}
+          banner={removeDialog.banner}
+          onClose={() => setRemoving(null)}
+          onRemove={() => void send(removeDialog, couldnt('remove', 'the storage'), W.removed, REMOVE_STORAGE, { name: removing.name }, () => setRemoving(null))}
+        />
+      )}
+    </div>
+  );
+}

@@ -17,6 +17,7 @@ import {
   MISSING_POPIN,
   TITLES_POPIN,
   TRACKS_POPIN,
+  STORAGES_POPIN,
   resultsPopin,
   TITLES_NARROW_REM,
   TITLES_POSTER_REM,
@@ -25,7 +26,7 @@ import {
 import { FAILED_POPIN, STEPS_POPIN } from './processing.ts';
 
 test('every table’s popin widths are widths: the low columns drop no later than the medium ones', () => {
-  const all = { SCANS_POPIN, OLDER_SCANS_POPIN, SETTINGS_POPIN, SERIES_GAPS_POPIN, MISSING_POPIN, TITLES_POPIN,ASSETS_POPIN, BY_RULE_POPIN, TRACKS_POPIN, CREDITS_POPIN, FIELDS_POPIN, RESULTS_POPIN, FAILED_POPIN, STEPS_POPIN };
+  const all = { SCANS_POPIN, OLDER_SCANS_POPIN, SETTINGS_POPIN, SERIES_GAPS_POPIN, MISSING_POPIN, TITLES_POPIN,ASSETS_POPIN, BY_RULE_POPIN, TRACKS_POPIN, CREDITS_POPIN, FIELDS_POPIN, RESULTS_POPIN, FAILED_POPIN, STEPS_POPIN, STORAGES_POPIN };
   for (const [name, p] of Object.entries(all)) {
     assert.ok(Number.isInteger(p.low) && Number.isInteger(p.medium), name);
     assert.ok(p.medium > 0 && p.low >= p.medium, name);
@@ -76,6 +77,7 @@ test('every table’s popin widths are the measured need plus one', () => {
   assert.deepEqual(CREDITS_POPIN, { low: 484, medium: 223 });
   assert.deepEqual(FAILED_POPIN, { low: 700, medium: 500 });
   assert.deepEqual(STEPS_POPIN, { low: 626, medium: 455 });
+  assert.deepEqual(STORAGES_POPIN, { low: 727, medium: 480 });
 });
 
 test('the rules’ titles drop their columns under the row at the data table’s own widths', () => {

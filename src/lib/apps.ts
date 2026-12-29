@@ -28,7 +28,7 @@ export function appKeyOf(base: string): AppKey {
   return base.toLowerCase().includes('manage') ? 'admin' : 'catalog';
 }
 
-export type ViewKey = 'movies' | 'series' | 'missing' | 'collections' | 'other' | 'attention' | 'scans' | 'activity' | 'processing' | 'rules' | 'leftovers' | 'libraries' | 'settings';
+export type ViewKey = 'movies' | 'series' | 'missing' | 'collections' | 'other' | 'attention' | 'scans' | 'activity' | 'processing' | 'rules' | 'leftovers' | 'libraries' | 'storages' | 'settings';
 
 // The catalog's three lists of titles (section Movies, series and other).
 export type ListView = 'movies' | 'series' | 'other';
@@ -40,7 +40,7 @@ export interface View {
   // window's title
   name: string;
   // icon: the name of its line icon in the design system's set
-  icon: 'film' | 'tv' | 'circle-dashed' | 'shapes' | 'layers' | 'triangle-alert' | 'folder-search' | 'activity' | 'workflow' | 'list-checks' | 'folder-x' | 'folders' | 'settings';
+  icon: 'film' | 'tv' | 'circle-dashed' | 'shapes' | 'layers' | 'triangle-alert' | 'folder-search' | 'activity' | 'workflow' | 'list-checks' | 'folder-x' | 'folders' | 'hard-drive' | 'settings';
   // path: its address under the app's, '' for the app's own
   path: string;
   group: 'work' | 'setup';
@@ -60,6 +60,9 @@ export const VIEWS: readonly View[] = [
   { key: 'rules', app: 'admin', name: 'rules', icon: 'list-checks', path: 'rules', group: 'work' },
   { key: 'leftovers', app: 'admin', name: 'leftovers', icon: 'folder-x', path: 'leftovers', group: 'work' },
   { key: 'libraries', app: 'admin', name: 'libraries', icon: 'folders', path: 'libraries', group: 'setup' },
+  // in the navigation only while the platform mounts a further volume and the
+  // library's layout is v2 (section Storages)
+  { key: 'storages', app: 'admin', name: 'storages', icon: 'hard-drive', path: 'storages', group: 'setup' },
   { key: 'settings', app: 'admin', name: 'settings', icon: 'settings', path: 'settings', group: 'setup' },
 ];
 

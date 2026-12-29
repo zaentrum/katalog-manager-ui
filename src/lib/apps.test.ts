@@ -49,11 +49,12 @@ test('each view: its app, group, name, icon, address and window title, in the ta
     'admin | work | rules | list-checks | /rules | rules · catalog admin · zaentrum',
     'admin | work | leftovers | folder-x | /leftovers | leftovers · catalog admin · zaentrum',
     'admin | setup | libraries | folders | /libraries | libraries · catalog admin · zaentrum',
+    'admin | setup | storages | hard-drive | /storages | storages · catalog admin · zaentrum',
     'admin | setup | settings | settings | /settings | settings · catalog admin · zaentrum',
   ]);
   assert.deepEqual(
     viewsOf('admin').map((g) => `${g.name}: ${g.views.map((v) => v.name).join(', ')}`),
-    ['work: needs attention, scans, activity, processing, rules, leftovers', 'setup: libraries, settings'],
+    ['work: needs attention, scans, activity, processing, rules, leftovers', 'setup: libraries, storages, settings'],
   );
   assert.deepEqual(viewsOf('catalog').map((g) => `${g.name}: ${g.views.map((v) => v.name).join(', ')}`), ['work: movies, series, missing, collections, other']);
   // a page about one thing names it in the view's place
