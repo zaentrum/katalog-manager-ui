@@ -43,12 +43,12 @@ export const STORAGES_REREAD_MS = 30_000;
 export function StoragesRoute() {
   const { page, error, again } = useStorages();
   if (page === 'off') return <Navigate to="/" replace />;
-  if (page === 'asking') return <Loading what={W.loading} />;
+  if (page === 'asking') return <Loading what="Loading the storages" />;
   if (page === 'failed') {
     return (
       <div className="kat__view">
         <Heading level={2}>{W.heading}</Heading>
-        <CouldntLoad what={W.what} error={error} onRetry={again} />
+        <CouldntLoad what="the storages" error={error} onRetry={again} />
       </div>
     );
   }
@@ -210,11 +210,11 @@ export function StoragesView() {
         />
       )}
       {page.banner}
-      {error && data && <ReadFailed what={W.what} error={error} onRetry={refetch} />}
+      {error && data && <ReadFailed what="the storages" error={error} onRetry={refetch} />}
       {error && !data ? (
-        <CouldntLoad what={W.what} error={error} onRetry={refetch} />
+        <CouldntLoad what="the storages" error={error} onRetry={refetch} />
       ) : !data ? (
-        <Loading what={W.loading} />
+        <Loading what="Loading the storages" />
       ) : (
         <DataTable
           columns={columns}

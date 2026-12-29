@@ -1037,9 +1037,11 @@ function ItemPage({ id }: { id: string }) {
 // What the overview says of a title, each a name and its value; a dash where
 // there is none. The steps done are a fact of their own, not part of the
 // status.
-function overviewFacts(item: Item): Fact[] {
+function overviewFacts(item: Item, storage?: string | null): Fact[] {
   const steps = item.overallStatus?.overallStatus ? item.overallStatus : null;
   return [
+    // the storage it is kept on, only while there is more than one
+    ...(storage ? [{ name: STORAGE_WORDS.storage, value: <KeepCase>{storage}</KeepCase> }] : []),
     // a title with sources has these in the table of its fields
     ...(item.fieldSources ? [] : [{ name: 'description', value: item.description || null }]),
     { name: 'runtime', value: item.runtimeMin != null ? `${fmtCount(item.runtimeMin)} min` : null },
@@ -1067,10 +1069,7 @@ function Overview({ item }: { item: Item }) {
   return (
     <div className="kat__view">
       {item.fieldSources && <FieldsTable item={item} />}
-      <Facts
-        items={[...(storage ? [{ name: STORAGE_WORDS.storage, value: <KeepCase>{storage}</KeepCase> }] : []), ...overviewFacts(item)]}
-        aria-label="overview"
-      />
+      <Facts items={overviewFacts(item, storage)} aria-label="overview" />
     </div>
   );
 }

@@ -478,8 +478,6 @@ export const STORAGE_WORDS = {
   removed: 'Storage removed',
   storage: 'storage',
   none: 'none',
-  what: 'the storages',
-  loading: 'Loading the storages',
 } as const;
 
 // A title's files: the columns, the kinds, and the diagnostics' two facts of

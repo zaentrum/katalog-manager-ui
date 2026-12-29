@@ -95,7 +95,7 @@ test('the console draws no name and value of its own: the design system’s Fact
   }
   const item = read('src/katalog/ItemDetail.tsx');
   assert.doesNotMatch(item, /<dl|<dt>/);
-  assert.match(item, /<Facts items=\{overviewFacts\(item\)\}/);
+  assert.match(item, /<Facts items=\{overviewFacts\(item, storage\)\}/);
   // the worker's rules, too
   assert.match(read('src/katalog/RulesView.tsx'), /<Facts\s+className="kat__settings"/);
 });
