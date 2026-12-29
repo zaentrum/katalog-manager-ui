@@ -43,8 +43,9 @@ export const STORAGES_PASSING_POPIN: Popin = { low: 903, medium: 480 };
 /** the table moves: title, from, to, state, waits for, size, done and the
  *  row's menu. A file's path wraps where it must, so the edges are not a
  *  measured need: they are those of the leftovers. With the widest rows the
- *  mock holds it needs 514 px with every column, 345 px without from, size and
- *  done, and 220 px with title, state and the menu alone. */
+ *  mock holds it needs 514 px with every column and 345 px without from, size
+ *  and done; at the second edge title and the menu stand alone, as with the
+ *  text at 200 % the state has no room beside them on a phone. */
 export const MOVES_POPIN: Popin = { low: 720, medium: 480 };
 
 /** scans of an older katalog-manager: when, state, files, inserted, updated.

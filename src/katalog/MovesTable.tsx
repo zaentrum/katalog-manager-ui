@@ -178,7 +178,9 @@ export function MovesTable({
     },
     { id: 'from', header: W.from, importance: 'low', cell: (r) => <KeepCase>{r.from ?? '—'}</KeepCase> },
     { id: 'to', header: W.to, importance: 'medium', cell: (r) => <KeepCase>{r.to ?? '—'}</KeepCase> },
-    { id: 'state', header: W.state, importance: 'high', cell: (r) => <Status {...moveStateOf(r.state)} /> },
+    // under the title on a phone: beside it and the row's menu there is no room
+    // for it with large text
+    { id: 'state', header: W.state, importance: 'medium', cell: (r) => <Status {...moveStateOf(r.state)} /> },
     {
       id: 'waitsFor',
       header: W.waitsFor,
