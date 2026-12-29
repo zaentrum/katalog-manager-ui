@@ -242,7 +242,10 @@ test('K.C38: move a title, by the keyboard alone', async ({ page }) => {
   await tabTo(page, storage);
   await page.keyboard.type('l');
   await expect(storage).toHaveValue('large');
-  await tabTo(page, dialog(page).getByRole('button', { name: 'move title', exact: true }));
+  // closed until the plan of the new choice is said: Tab passes it till then
+  const order = dialog(page).getByRole('button', { name: 'move title', exact: true });
+  await expect(order).toBeEnabled();
+  await tabTo(page, order);
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText('Move added')).toBeVisible();
