@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppLayout, EmptyState, Heading, Icon, Spinner, Text } from '@nalet/design-system';
 import type { SideNavGroup } from '@nalet/design-system';
-import { Activity, Film, FolderSearch, FolderX, Folders, Layers, ListChecks, Settings, Shapes, TriangleAlert, Tv, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, CircleDashed, Film,FolderSearch, FolderX, Folders, Layers, ListChecks, Settings, Shapes, TriangleAlert, Tv, Workflow, type LucideIcon } from 'lucide-react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { APPS, VIEWS, attentionCount, attentionNav, handOverOf, hrefOf, openingView, viewAt, viewsOf, windowTitle, type AppKey, type ListView, type View } from '../lib/apps';
 import { debounced, useCatalogStream } from '../lib/stream';
@@ -17,6 +17,7 @@ import './katalog.css';
 const ICONS: Record<View['icon'], LucideIcon> = {
   film: Film,
   tv: Tv,
+  'circle-dashed': CircleDashed,
   shapes: Shapes,
   layers: Layers,
   'triangle-alert': TriangleAlert,

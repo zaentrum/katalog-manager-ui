@@ -618,6 +618,11 @@
 .kat__break {
   overflow-wrap: anywhere;
 }
+/* a series' title beside its numbers breaks between words, also where the
+   narrow table would break it anywhere */
+.kat__words {
+  overflow-wrap: normal;
+}
 /* a title's files in one column: kind, storage and path, each on its line */
 .kat__file > span {
   display: block;
@@ -944,6 +949,12 @@
   }
 }
 
+/* the view missing: the series whose number is unknown, under the filter bar */
+.kat__unknown {
+  margin: var(--s-2) 0;
+  font-size: 0.8125rem;
+}
+
 /* the switch between table and posters: the one in use marked, as it is said
    (aria-pressed) */
 .nc-btn.kat__switch--on,
@@ -1182,6 +1193,17 @@
 .kat__episode:hover {
   background: var(--surface);
 }
+/* an episode that isn't there: no link, so nothing says it can be opened */
+.kat__episode--absent:hover {
+  background: none;
+}
+.kat__episode--absent .kat__episode-title {
+  color: var(--fg-muted);
+}
+.kat__episode > .kat__episode-picture--absent {
+  background: none;
+  border: 1px dashed var(--border-2);
+}
 .kat__episode-number {
   grid-area: number;
   text-align: right;
@@ -1229,6 +1251,10 @@
       'number picture status';
     padding-inline: var(--s-1);
     row-gap: 0;
+  }
+  /* the badge "not listed" stands under the title */
+  .kat__episode-title .nc-badge {
+    display: table;
   }
   /* a season's four numbers stay on one line on a phone */
   .kat__season-button {

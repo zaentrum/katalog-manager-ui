@@ -7,7 +7,9 @@ import { Link } from 'react-router-dom';
 import type { ListHandOver } from '../lib/apps';
 import { useArtwork, useSeen } from '../lib/artwork';
 import { statusShown } from './catalogStatus';
+import { fmtCount } from './numbers';
 import type { TitleRow } from './titles';
+import { MISSING_WORDS } from './words';
 
 export function Posters({
   rows,
@@ -34,7 +36,9 @@ export function Posters({
 
 function Card({ row, from, onOpen }: { row: TitleRow; from: ListHandOver; onOpen: (id: string) => void }) {
   const status = statusShown(row.catalogStatus, row.type);
-  const mark = status.mark ? status : null;
+  // one mark: a status that is to be seen to, else a series' missing episodes
+  const missing = row.gapCount ? { state: 'warning' as const, text: MISSING_WORDS.marked(fmtCount(row.gapCount)) } : null;
+  const mark = status.mark ? status : missing;
   // the frame stands, empty, until it comes near the viewport and without a
   // picture
   const frame = useRef<HTMLSpanElement>(null);

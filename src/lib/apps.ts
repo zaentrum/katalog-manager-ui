@@ -28,7 +28,7 @@ export function appKeyOf(base: string): AppKey {
   return base.toLowerCase().includes('manage') ? 'admin' : 'catalog';
 }
 
-export type ViewKey = 'movies' | 'series' | 'collections' | 'other' | 'attention' | 'scans' | 'activity' | 'processing' | 'rules' | 'leftovers' | 'libraries' | 'settings';
+export type ViewKey = 'movies' | 'series' | 'missing' | 'collections' | 'other' | 'attention' | 'scans' | 'activity' | 'processing' | 'rules' | 'leftovers' | 'libraries' | 'settings';
 
 // The catalog's three lists of titles (section Movies, series and other).
 export type ListView = 'movies' | 'series' | 'other';
@@ -40,7 +40,7 @@ export interface View {
   // window's title
   name: string;
   // icon: the name of its line icon in the design system's set
-  icon: 'film' | 'tv' | 'shapes' | 'layers' | 'triangle-alert' | 'folder-search' | 'activity' | 'workflow' | 'list-checks' | 'folder-x' | 'folders' | 'settings';
+  icon: 'film' | 'tv' | 'circle-dashed' | 'shapes' | 'layers' | 'triangle-alert' | 'folder-search' | 'activity' | 'workflow' | 'list-checks' | 'folder-x' | 'folders' | 'settings';
   // path: its address under the app's, '' for the app's own
   path: string;
   group: 'work' | 'setup';
@@ -180,11 +180,12 @@ export interface TitlesFilter {
   year: string;
   library: string;
   match: string;
+  gaps: string;
   hasOriginal: string;
   file: string;
 }
 
-export const NO_TITLES_FILTER: Readonly<TitlesFilter> = { search: '', type: '', genre: '', year: '', library: '', match: '', hasOriginal: '', file: '' };
+export const NO_TITLES_FILTER: Readonly<TitlesFilter> = { search: '', type: '', genre: '', year: '', library: '', match: '', gaps: '', hasOriginal: '', file: '' };
 
 const TITLES_PARAMS: readonly [keyof TitlesFilter, string][] = [
   ['search', 'q'],
@@ -193,6 +194,7 @@ const TITLES_PARAMS: readonly [keyof TitlesFilter, string][] = [
   ['year', 'year'],
   ['library', 'library'],
   ['match', 'match'],
+  ['gaps', 'gaps'],
   ['hasOriginal', 'original'],
   ['file', 'file'],
 ];
@@ -200,9 +202,13 @@ const TITLES_PARAMS: readonly [keyof TitlesFilter, string][] = [
 // The values of the filters that have a fixed list; '' is all of them.
 export const TITLE_TYPES = ['episode', 'album', 'track'] as const;
 export const TITLE_MATCHES = ['matched', 'not-matched', 'by-hand'] as const;
+// the series with a missing episode, those with none, and those whose number
+// is unknown (section Missing episodes)
+export const TITLE_GAPS = ['some', 'none', 'unknown'] as const;
 const FIXED: Partial<Record<keyof TitlesFilter, readonly string[]>> = {
   type: TITLE_TYPES,
   match: TITLE_MATCHES,
+  gaps: TITLE_GAPS,
   hasOriginal: ['yes', 'no'],
   file: ['gone'],
 };
@@ -210,7 +216,7 @@ const FIXED: Partial<Record<keyof TitlesFilter, readonly string[]>> = {
 // The filters each view has; a parameter a view doesn't have is left aside.
 export const VIEW_FILTERS: Record<ListView, readonly (keyof TitlesFilter)[]> = {
   movies: ['search', 'genre', 'year', 'library', 'match', 'hasOriginal', 'file'],
-  series: ['search', 'genre', 'year', 'library', 'match', 'file'],
+  series: ['search', 'genre', 'year', 'library', 'match', 'gaps', 'file'],
   other: ['search', 'type', 'genre', 'year', 'library', 'hasOriginal', 'file'],
 };
 
@@ -240,10 +246,10 @@ export function filtered(f: TitlesFilter): boolean {
 
 // The sorts of each view: the columns that sort, in the columns' order after
 // added, the one the views open in.
-export type TitleSortKey = 'added' | 'title' | 'year' | 'original' | 'package' | 'seasons' | 'episodes' | 'ready' | 'gone' | 'size';
+export type TitleSortKey = 'added' | 'title' | 'year' | 'original' | 'package' | 'seasons' | 'episodes' | 'gaps' | 'ready' | 'gone' | 'size';
 export const VIEW_SORTS: Record<ListView, readonly TitleSortKey[]> = {
   movies: ['added', 'title', 'year', 'original', 'package'],
-  series: ['added', 'title', 'year', 'seasons', 'episodes', 'ready', 'gone', 'size'],
+  series: ['added', 'title', 'year', 'seasons', 'episodes', 'gaps', 'ready', 'gone', 'size'],
   other: ['added', 'title', 'year', 'original', 'package'],
 };
 export type SortDir = 'asc' | 'desc';

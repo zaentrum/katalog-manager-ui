@@ -43,13 +43,17 @@ export interface Place<R> {
   opened: string | null;
 }
 
-const places = new Map<ListView, Place<unknown>>();
+/** The lists that keep their place: the three of titles and the view
+ *  missing. */
+export type PlaceKey = ListView | 'missing';
 
-export function keepPlace<R>(view: ListView, place: Place<R>): void {
+const places = new Map<PlaceKey, Place<unknown>>();
+
+export function keepPlace<R>(view: PlaceKey, place: Place<R>): void {
   places.set(view, place);
 }
 
-export function placeOf<R>(view: ListView): Place<R> | null {
+export function placeOf<R>(view: PlaceKey): Place<R> | null {
   return (places.get(view) as Place<R> | undefined) ?? null;
 }
 

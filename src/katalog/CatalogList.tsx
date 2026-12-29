@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DataTable, Badge, Banner, Button, DateCell, EmptyState, FilterBar, Heading, KeepCase, Spinner, Status, TextLink, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn, DataTableSort, FilterDef } from '@nalet/design-system';
 import { Download, LayoutGrid, Rows3 } from 'lucide-react';
-import { TITLES_NARROW_REM, TITLES_POPIN, TITLES_POSTER_REM } from './tables';
+import { SERIES_GAPS_POPIN, TITLES_NARROW_REM, TITLES_POPIN, TITLES_POSTER_REM } from './tables';
 import { useNarrow } from '../lib/useNarrow';
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import {
+  DEFAULT_SORT,
   NO_TITLES_FILTER,
   TITLE_TYPES,
   VIEW_FILTERS,
@@ -27,7 +28,20 @@ import { KATALOG_BASE, useGql } from '../lib/gql';
 import { codeOf } from '../lib/errors';
 import { useDownload } from '../lib/download';
 import { HAS_ORIGINAL_OPTIONS, yearOptions } from './catalog';
-import { LIBRARIES_Q, TITLES_Q, effectiveFilter, matchText, noLibraries, titlesCsvUrl, titlesVariables, type TitleRow } from './titles';
+import {
+  LIBRARIES_Q,
+  SERIES_TITLES_Q,
+  TITLES_Q,
+  effectiveFilter,
+  matchText,
+  noGaps,
+  noLibraries,
+  titlesCsvUrl,
+  titlesVariables,
+  withoutGaps,
+  wordsClass,
+  type TitleRow,
+} from './titles';
 import type { ReadPage } from './paged';
 import { listNumbers } from './lists';
 import { usePagedList } from './usePagedList';
@@ -42,8 +56,9 @@ import { BASE_NOSLASH } from '../lib/basepath';
 import { CouldNot, Stale, useAfter } from './ViewStates';
 import { useOutcome } from './useOutcome';
 import { Posters } from './Posters';
-import { comesBack, keepLayout, keepPlace, layoutOf, placeOf, type Layout } from './listPlace';
-import { TITLES_WORDS as W, VIEW_WORDS, couldnt } from './words';
+import { comesBack, keepLayout, layoutOf, placeOf, type Layout } from './listPlace';
+import { useListPlace } from './useListPlace';
+import { MISSING_WORDS as M, TITLES_WORDS as W, VIEW_WORDS, couldnt } from './words';
 
 const GENRES_Q = `{ genres { name } }`;
 
@@ -51,6 +66,7 @@ const all = { label: W.all, value: '' };
 const TYPE_OPTIONS = [all, ...TITLE_TYPES.map((t) => ({ label: t as string, value: t as string }))];
 const MATCH_OPTIONS = [all, { label: W.matched, value: 'matched' }, { label: W.notMatched, value: 'not-matched' }, { label: W.byHand, value: 'by-hand' }];
 const FILE_OPTIONS = [all, { label: W.gone, value: 'gone' }];
+const GAPS_OPTIONS = [all, { label: M.yes, value: 'some' }, { label: M.no, value: 'none' }, { label: M.unknown, value: 'unknown' }];
 
 // the columns that sort on the server, by the name each has in the address,
 // and the word the select of a narrow box and of the posters has for it
@@ -65,6 +81,7 @@ const SORT_COLUMNS: Record<TitleSortKey, string> = {
   ready: 'ready',
   gone: 'gone',
   size: 'size',
+  gaps: 'gaps',
 };
 const SORT_WORDS: Record<TitleSortKey, string> = {
   added: W.added,
@@ -77,6 +94,7 @@ const SORT_WORDS: Record<TitleSortKey, string> = {
   ready: W.ready,
   gone: W.filesGone,
   size: W.size,
+  gaps: M.missing,
 };
 
 // a number of a series, and '—' where katalog-manager says none
@@ -101,12 +119,14 @@ const sizeColumn = (id: string, header: string, of: (r: TitleRow) => number | nu
   cell: (r) => <span className="kat__num">{sizeText(of(r))}</span>,
 });
 
-// What a series has: its numbers, and what its episodes take on disk.
-const seriesColumns: DataTableColumn<TitleRow>[] = [
+// What a series has: its numbers, how many of its episodes are missing where
+// katalog-manager keeps the lists (gaps), and what its episodes take on disk.
+const seriesColumns = (gaps: boolean): DataTableColumn<TitleRow>[] => [
   numberColumn('seasons', W.seasons, (r) => r.seasonCount),
   numberColumn('episodes', W.episodes, (r) => r.episodeCount),
+  ...(gaps ? [numberColumn('gaps', M.missing, (r) => r.gapCount ?? null)] : []),
   numberColumn('ready', W.ready, (r) => r.readyEpisodeCount),
-  numberColumn('gone', W.filesGone, (r) => r.goneEpisodeCount),
+  { ...numberColumn('gone', W.filesGone, (r) => r.goneEpisodeCount), wrapHeader: gaps },
   sizeColumn('size', W.size, (r) => r.episodeBytes),
 ];
 
@@ -176,7 +196,14 @@ export function CatalogList({ view }: { view: ListView }) {
   // replaces the address, it adds no step to the history
   const [params, setParams] = useSearchParams();
   const asked = titlesFilterOf(params, view);
-  const sort = titlesSortOf(params, view);
+  const named = titlesSortOf(params, view);
+  // A katalog-manager that keeps no episode lists refuses a series' missing
+  // episodes: the view is then as it was, without the column, the filter and
+  // the mark. Its first answer says so.
+  const [gapless, setGapless] = useState(false);
+  const gaplessRef = useRef(false);
+  const gaps = view === 'series' && !gapless;
+  const sort = gapless && named.sort === 'gaps' ? DEFAULT_SORT : named;
 
   const [layout, setLayout] = useState<Layout>(() => (view === 'other' ? 'table' : layoutOf(view)));
   const posters = layout === 'posters';
@@ -193,7 +220,8 @@ export function CatalogList({ view }: { view: ListView }) {
   const { genres, libraries } = known;
 
   // what the address asks for that the catalog has
-  const filter = effectiveFilter(asked, { genres, libraries });
+  const effective = effectiveFilter(asked, { genres, libraries });
+  const filter = gapless ? { ...effective, gaps: '' } : effective;
   // the column and the filter library, and the filter file, show once the
   // catalog has libraries
   const withLibraries = !!libraries?.length;
@@ -219,12 +247,23 @@ export function CatalogList({ view }: { view: ListView }) {
   const refetchLibraries = librariesData.refetch;
 
   const reader: ReadPage<TitleRow> = async ({ first, after }) => {
-    const d = await gqlRef.current<{ titles: { total: number; nextCursor: string | null; rows: TitleRow[] }; all?: { total: number } }>(TITLES_Q, {
-      ...vars,
-      first,
-      after,
-      filtered: filtering && !after,
-    });
+    const ask = (lists: boolean) =>
+      gqlRef.current<{ titles: { total: number; nextCursor: string | null; rows: TitleRow[] }; all?: { total: number } }>(lists ? SERIES_TITLES_Q : TITLES_Q, {
+        ...(lists ? vars : withoutGaps(vars)),
+        first,
+        after,
+        filtered: filtering && !after,
+      });
+    const lists = view === 'series' && !gaplessRef.current;
+    let d;
+    try {
+      d = await ask(lists);
+    } catch (e) {
+      if (!lists || !noGaps(e instanceof Error ? e.message : null)) throw e;
+      gaplessRef.current = true;
+      setGapless(true);
+      d = await ask(false);
+    }
     return { rows: d.titles.rows, total: d.titles.total, nextCursor: d.titles.nextCursor, all: after ? undefined : (d.all?.total ?? null) };
   };
 
@@ -249,40 +288,7 @@ export function CatalogList({ view }: { view: ListView }) {
 
   const root = useRef<HTMLDivElement>(null);
   // a list that says what was deleted starts at its top, where it says so
-  const [atTop] = useState(() => !!deleted);
-  const scrolled = useRef(atTop ? 0 : (back?.scroll ?? 0));
-  const opened = useRef<string | null>(null);
-  const open = (id: string) => {
-    opened.current = id;
-  };
-  useLayoutEffect(() => {
-    // the app's content scrolls by itself, not the page
-    const content = root.current?.closest<HTMLElement>('.nc-applayout__content');
-    if (!content) return;
-    const note = () => {
-      scrolled.current = content.scrollTop;
-    };
-    content.addEventListener('scroll', note, { passive: true });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    if (back) {
-      // after the layout's own scroll to the top, where its view changed
-      timer = setTimeout(() => {
-        content.scrollTop = scrolled.current;
-        const link = !atTop && back.opened ? root.current?.querySelector<HTMLElement>(`a[data-title="${CSS.escape(back.opened)}"]`) : null;
-        link?.focus({ preventScroll: true });
-      }, 0);
-    }
-    return () => {
-      clearTimeout(timer);
-      content.removeEventListener('scroll', note);
-      const s = list.snapshot();
-      if (s.read && s.of !== null) {
-        keepPlace<TitleRow>(view, { key: s.of, rows: s.rows, total: s.total, all: s.all, next: s.next, scroll: scrolled.current, opened: opened.current });
-      }
-    };
-    // the view's own, for as long as it is open
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const open = useListPlace<TitleRow>(view, list, root, back, !!deleted);
 
   // when the rows on the screen were last read
   const loadedAt = useRef(Date.now());
@@ -296,7 +302,8 @@ export function CatalogList({ view }: { view: ListView }) {
   const [columnBox, narrow] = useNarrow(TITLES_NARROW_REM);
   // a box in which the columns that move first, and sort, are folded: the
   // table's edge, as the design system rounds it
-  const [sortBox, folded] = useNarrow((TITLES_POPIN.low + 0.5) / 16);
+  const popin = gaps ? SERIES_GAPS_POPIN : TITLES_POPIN;
+  const [sortBox, folded] = useNarrow((popin.low + 0.5) / 16);
   const tableRef = useCallback(
     (el: HTMLDivElement | null) => {
       table.current = el;
@@ -346,7 +353,7 @@ export function CatalogList({ view }: { view: ListView }) {
       cell: (r) => (
         <span className="kat__titlewithposter">
           {!posterless && <Thumb url={r.posterUrl} />}
-          <Link className="kat__break" to={`/item/${r.id}`} state={from} data-title={r.id} onClick={() => open(r.id)}>
+          <Link className={gaps ? wordsClass(r.title) : 'kat__break'} to={`/item/${r.id}`} state={from} data-title={r.id} onClick={() => open(r.id)}>
             {r.title}
           </Link>
         </span>
@@ -357,7 +364,7 @@ export function CatalogList({ view }: { view: ListView }) {
     ...(withLibraries && view !== 'series'
       ? [{ id: 'library', header: W.library, importance: 'medium' as const, sortable: false, cell: (r: TitleRow) => <span className="kat__break">{r.inLibrary?.name ?? '—'}</span> }]
       : []),
-    ...(view === 'series' ? seriesColumns : []),
+    ...(view === 'series' ? seriesColumns(gaps) : []),
     ...(view === 'other' ? [] : [{ id: 'match', header: W.match, importance: 'medium' as const, sortable: false, cell: (r: TitleRow) => <span className="kat__nowrap">{matchText(r.match)}</span> }]),
     ...(view === 'series' ? [] : diskColumns),
     {
@@ -381,13 +388,14 @@ export function CatalogList({ view }: { view: ListView }) {
     onChange: set(id),
     options,
   });
-  const has = (id: keyof TitlesFilter) => VIEW_FILTERS[view].includes(id);
+  const has = (id: keyof TitlesFilter) => VIEW_FILTERS[view].includes(id) && (id !== 'gaps' || gaps);
   const filters: FilterDef[] = [
     ...(has('type') ? [select('type', W.type, TYPE_OPTIONS)] : []),
     select('genre', W.genre, [all, ...(genres ?? []).map((g) => ({ label: g, value: g }))]),
     select('year', W.year, yearOptions(filter.year)),
     ...(withLibraries ? [select('library', W.library, [all, ...libraries!.map((l) => ({ label: l.name, value: l.id }))])] : []),
     ...(has('match') ? [select('match', W.match, MATCH_OPTIONS)] : []),
+    ...(has('gaps') ? [select('gaps', M.missing, GAPS_OPTIONS)] : []),
     ...(has('hasOriginal') ? [select('hasOriginal', W.hasOriginal, HAS_ORIGINAL_OPTIONS, 'original')] : []),
     ...(withLibraries ? [select('file', W.file, FILE_OPTIONS)] : []),
   ];
@@ -431,7 +439,7 @@ export function CatalogList({ view }: { view: ListView }) {
       rows={[...of]}
       rowKey={(r) => r.id}
       aria-label={words.heading}
-      popinBelow={TITLES_POPIN}
+      popinBelow={popin}
       dense
       manualSort
       sort={{ columnId: SORT_COLUMNS[sort.sort], direction: sort.dir === 'asc' ? 'ascending' : 'descending' }}
@@ -470,7 +478,11 @@ export function CatalogList({ view }: { view: ListView }) {
           stop, and a select takes the arrow keys that would leave it */}
       <div className="kat__tools">
         {(posters || folded) && (
-          <SortSelect value={sort.sort} options={VIEW_SORTS[view].map((value) => ({ value, label: SORT_WORDS[value] }))} onPick={(by) => change(filter, { sort: by, dir: firstDir(by) })} />
+          <SortSelect
+            value={sort.sort}
+            options={VIEW_SORTS[view].filter((s) => s !== 'gaps' || gaps).map((value) => ({ value, label: SORT_WORDS[value] }))}
+            onPick={(by) => change(filter, { sort: by, dir: firstDir(by) })}
+          />
         )}
         <Toolbar label={words.heading}>
           {view !== 'other' && switchButton('table', W.table, Rows3)}

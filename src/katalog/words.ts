@@ -202,6 +202,38 @@ export const TITLES_WORDS = {
   noAccess: 'you don’t have access to this',
 } as const;
 
+// The missing episodes (section Missing episodes): the column and the filter
+// of the view series, a poster's mark, a series' page and the view missing.
+export const MISSING_WORDS = {
+  ...LIST_WORDS,
+  missing: 'missing',
+  yes: 'yes',
+  no: 'no',
+  unknown: 'unknown',
+  marked: (n: string) => `missing ${n}`,
+  of: (there: string, all: string) => `${there} of ${all}`,
+  notAired: 'not aired',
+  notListed: 'not listed',
+  episodeList: 'episode list',
+  notMatched: 'not matched',
+  matchedTwice: 'matched twice',
+  notRead: 'not read',
+  noList: 'no list',
+  numbersDiffer: 'numbers differ',
+  search: 'search missing episodes',
+  searchName: 'search',
+  library: 'library',
+  seriesUnknown: 'series unknown',
+  series: 'series',
+  episode: 'episode',
+  title: 'title',
+  aired: 'aired',
+  download: 'download',
+  none: 'no missing episodes',
+  what: 'the missing episodes',
+  loading: 'Loading the missing episodes',
+} as const;
+
 // What each of the three views says of itself: its heading, the search's
 // words, what it loads and what an empty one says.
 export const VIEW_WORDS = {

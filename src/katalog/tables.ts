@@ -49,6 +49,16 @@ export const SETTINGS_POPIN: Popin = { low: 323, medium: 230 };
  *  452 that the table needs. Measured with the design system's 0.11.8. */
 export const TITLES_POPIN: Popin = { low: 871, medium: 480 };
 
+/** the view series with its column missing: with every column it needs 960 px,
+ *  the header "files gone" on two lines where it must (at 1280 the box has
+ *  976), so its columns marked first move at 961 px or less; the second ones
+ *  at the specification's 480 px. */
+export const SERIES_GAPS_POPIN: Popin = { low: 961, medium: 480 };
+
+/** the view missing: series, episode, title and aired. None moves first;
+ *  title and aired move at the specification's 480 px. */
+export const MISSING_POPIN: Popin = { low: 480, medium: 480 };
+
 /** The view titles' narrow boxes, in root font sizes, where a title would
  *  break in the middle of its words. Below the first the poster goes: a 320 px
  *  phone's box is 278 px, 17 of them. Below the second type and status drop
