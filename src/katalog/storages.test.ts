@@ -28,18 +28,25 @@ const storage = (more: Partial<Storage> = {}): Storage => ({
 // as the one storage of an installation answers: without its fields
 const only = storage({ name: 'media', newTitles: null, leaveFree: null, whenFull: null, state: null, since: null, promisedBytes: null });
 
-const probe = (volumes: string[], layout: string | null): Probe => ({
-  storages: [{ name: 'media' }],
-  folderChoices: { folders: volumes.map((volume) => ({ volume })) },
+const probe = (layout: string | null, names = ['media']): Probe => ({
+  storages: names.map((name) => ({ name })),
   settings: layout === null ? [] : [{ id: 'l', key: 'library.layout', valueText: layout }],
 });
+const mounted = (...volumes: string[]) => ({ folders: volumes.map((volume) => ({ volume })) });
 
-test('the page is there only while a further volume is mounted and the layout is v2', () => {
-  assert.equal(hasStoragesPage(probe(['media', 'fast'], 'v2')), true);
-  assert.equal(hasStoragesPage(probe(['media'], 'v2')), false);
-  assert.equal(hasStoragesPage(probe(['media', 'fast'], 'legacy')), false);
-  assert.equal(hasStoragesPage(probe(['media', 'fast'], null)), false);
-  assert.equal(hasStoragesPage(probe(['fast'], 'v2')), true);
+test('the page is there with layout v2 while a further volume is mounted or more than one storage is known', () => {
+  assert.equal(hasStoragesPage(probe('v2'), mounted('media', 'fast')), true);
+  assert.equal(hasStoragesPage(probe('v2'), mounted('media')), false);
+  assert.equal(hasStoragesPage(probe('v2'), mounted('fast')), true);
+  // two storages: the page stays when a dead one's volume was taken out, and
+  // the volumes are not asked for it
+  assert.equal(hasStoragesPage(probe('v2', ['media', 'fast']), mounted('media')), true);
+  assert.equal(hasStoragesPage(probe('v2', ['media', 'fast']), null), true);
+  for (const layout of ['legacy', null]) {
+    assert.equal(hasStoragesPage(probe(layout), mounted('media', 'fast')), false, String(layout));
+    assert.equal(hasStoragesPage(probe(layout, ['media', 'fast']), null), false, String(layout));
+  }
+  assert.equal(hasStoragesPage(probe('v2'), null), null, 'one storage: the volumes tell');
 });
 
 test('the layout is read as the catalog reads it: trimmed, any case, the lowest id of a key held twice, else legacy', () => {
@@ -113,11 +120,17 @@ test('a save sends what differs alone; new titles only when ticked anew', () => 
   assert.deepEqual(changesOf(taking, { ...formOf(taking), leaveFree: '6' }), { name: 'fast', leaveFree: 6 });
 });
 
-test('the per cent is a whole number', () => {
+test('the per cent is a whole number from 1 to 50', () => {
+  assert.equal(leaveFreeOf('1'), 1);
   assert.equal(leaveFreeOf('5'), 5);
   assert.equal(leaveFreeOf(' 50 '), 50);
-  assert.equal(leaveFreeOf('0'), 0);
-  for (const text of ['', '5.5', '-1', '5 %', 'five', '1e2']) assert.equal(leaveFreeOf(text), null, text);
+  for (const text of ['', '5.5', '2,5', '1,0', '7.0', '+7', '1 0', '-1', '-5', '0', '51', '100', '5 %', 'five', '1e2']) assert.equal(leaveFreeOf(text), null, text);
+});
+
+test('when full is compared with what it was, not with wait', () => {
+  const was = storage({ newTitles: true, whenFull: 'media' });
+  assert.equal(changesOf(was, formOf(was)), null);
+  assert.deepEqual(changesOf(was, { ...formOf(was), whenFull: 'wait' }), { name: 'fast', whenFull: 'wait' });
 });
 
 test('the catalog’s own refusals are its answer; a busy or failed catalog and a failed request are not', () => {

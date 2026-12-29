@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { after, afterEach, before, beforeEach, mock, test } from 'node:test';
+import { after, afterEach, before, beforeEach, mock, test, type TestContext } from 'node:test';
 import { openConsole, standIn, type Answered, type Asked, type Console } from '../../test/dom.ts';
+import { READ_LIMIT_MS } from './steady.ts';
 
 // K.C37: the view storages, the storage on a title's tab details and what a
 // title waits for on a storage, driven against the harness's stand-in. A
@@ -9,13 +10,13 @@ import { openConsole, standIn, type Answered, type Asked, type Console } from '.
 // its own fetch in node's place.
 
 type Server = Awaited<ReturnType<typeof standIn>>;
-const STATES = ['', 'storages', 'storagesfull', 'storagesaway', 'storagesnosize', 'storagesbare', 'storagesone', 'storageslegacy', 'storagesnovolume', 'storagesdown', 'old', 'waitsroom', 'waitsaway', 'waitsmount'] as const;
+const STATES = ['', 'storages', 'storagesfull', 'storagesaway', 'storagesnosize', 'storagesbare', 'storagesone', 'storageslegacy', 'storagesnovolume', 'storagesunmounted', 'storagesdown', 'old', 'waitsroom', 'waitsaway', 'waitsmount'] as const;
 const servers: Record<string, Server> = {};
 // the tests that change the stand-in, each its own
 const own: Record<string, Server> = {};
 before(async () => {
   for (const state of STATES) servers[state] = await standIn(state);
-  for (const [name, state] of [['add', 'storages'], ['edit', 'storages'], ['remove', 'storagesbare'], ['first', 'storagesone']]) own[name] = await standIn(state);
+  for (const [name, state] of [['add', 'storages'], ['edit', 'storages'], ['remove', 'storagesbare'], ['first', 'storagesone'], ['focus', 'storages'], ['stays', 'storages']]) own[name] = await standIn(state);
 });
 after(() => [...Object.values(servers), ...Object.values(own)].forEach((s) => s.stop()));
 // the re-read comes only when a test says so
@@ -86,9 +87,11 @@ const counting = (answer: (a: Asked) => Answered | Promise<Answered>, what: RegE
 
 test('with one storage, layout legacy, no further volume or an older katalog-manager the navigation is as before', async () => {
   for (const state of ['', 'storageslegacy', 'storagesnovolume', 'old']) {
-    const probed = counting(servers[state].answer, PROBE);
+    const probed = counting(servers[state].answer, /query (StoragesPage|StorageVolumes)\b/);
     const c = await openConsole('/katalog-manage/settings', probed.answer);
-    await c.until(() => probed.seen.answers && c.text().includes('new setting'), `settled (${state})`);
+    // one storage and layout v2: the volumes are asked too
+    const answers = state === 'storagesnovolume' ? 2 : 1;
+    await c.until(() => probed.seen.answers === answers && c.text().includes('new setting'), `settled (${state})`);
     // the answer is in: give the page its turn to draw it
     await c.note({ type: 'x' });
     assert.deepEqual(nav(c), ['needs attention', 'scans', 'activity', 'processing', 'rules', 'leftovers', 'libraries', 'settings'], state || 'one storage');
@@ -203,13 +206,16 @@ test('add storage is offered only while a mounted volume is no storage', async (
 });
 
 test('read again when the window comes back, every 30 seconds while in sight and on the catalog’s stream', async () => {
-  const c = await open(servers.storages.answer);
+  const read = counting(servers.storages.answer, LIST);
+  const c = await open(read.answer);
   let state: 'visible' | 'hidden' = 'visible';
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
   const reads = () => c.requests(LIST).length;
   let was = reads();
   document.dispatchEvent(new window.Event('visibilitychange'));
-  await c.until(() => reads() === was + 1, 'back to the front');
+  // answered, not only asked: the clock starts no read while one is out
+  await c.until(() => reads() === was + 1 && read.seen.answers === reads(), 'back to the front');
+  await c.press('Shift');
   was = reads();
   mock.timers.tick(29_999);
   await c.note({ type: 'x', itemId: 'm001' });
@@ -365,7 +371,7 @@ async function refused(c: Console, send: string, said: string, message: string) 
   const reads = c.requests(LIST).length;
   await c.click(inDialog(c, send));
   await c.until(() => c.dialog() && c.text(c.dialog()).includes(said), 'the refusal in the dialog');
-  const banner = c.find('.nc-banner', c.dialog()!)!;
+  const banner = c.find('.nc-strip', c.dialog()!)!;
   assert.ok(c.text(banner).includes(said));
   // the server's sentence stands under details
   const details = c.button(/details/, banner);
@@ -412,6 +418,304 @@ test('a send that gets no answer says the server is not reachable, the dialog an
   await c.until(() => /couldn’t save the storage/.test(c.text(c.dialog())), 'the failure');
   assert.equal(c.field('leaves free', c.dialog()!).value, '9');
   await c.close();
+});
+
+// ---- what changes while the view is open, and what hangs
+
+const VOLUMES = /query StorageVolumes\b/;
+const never = () => new Promise<Answered>(() => {});
+const mounted = (...names: string[]): Answered => ({ data: { folderChoices: { folders: names.map((volume) => ({ volume })) } } });
+const back = () => document.dispatchEvent(new window.Event('visibilitychange'));
+type Listed = { name: string } & Record<string, unknown>;
+// the stand-in, its list as another admin's change would show it
+const listing = (server: Server, change: (storages: Listed[]) => Listed[]) => async (a: Asked): Promise<Answered> => {
+  const answered = await server.answer(a);
+  if (!LIST.test(a.query)) return answered;
+  return { ...answered, data: { storages: change((answered.data as { storages: Listed[] }).storages) } };
+};
+// The limit of a read is a timeout of 30 s: a test of it holds those and runs
+// them when it says so; every other timeout is node's own. steady's own test
+// holds the 30 s to the millisecond.
+function limits(t: TestContext) {
+  const real = globalThis.setTimeout;
+  let held: (() => void)[] = [];
+  globalThis.setTimeout = ((run: () => void, ms?: number, ...args: unknown[]) => {
+    if (ms !== READ_LIMIT_MS) return real(run, ms, ...args);
+    held.push(run);
+    return real(() => {}, 0);
+  }) as typeof setTimeout;
+  t.after(() => void (globalThis.setTimeout = real));
+  return () => held.splice(0).forEach((run) => run());
+}
+
+test('the page stays where a storage’s volume is no longer mounted, and asks no volumes to say so', async () => {
+  const c = await openConsole('/katalog-manage/settings', (a) => (VOLUMES.test(a.query) ? never() : servers.storagesunmounted.answer(a)));
+  await c.until(() => nav(c).includes('storages'), 'storages in the navigation');
+  assert.equal(c.requests(VOLUMES).length, 0);
+  await c.close();
+  const d = await open(servers.storagesunmounted.answer);
+  assert.equal(rows(d).length, 2);
+  assert.ok(!d.button('add storage'));
+  await d.close();
+});
+
+test('the table does not wait for the volumes; without them there is no add storage', async () => {
+  const c = await open((a) => (VOLUMES.test(a.query) ? never() : servers.storages.answer(a)));
+  assert.equal(rows(c).length, 2);
+  assert.ok(!c.button('add storage'));
+  // and none is asked for while one is out, though the storages are read on
+  const lists = c.requests(LIST).length;
+  mock.timers.tick(30_000);
+  await c.until(() => c.requests(LIST).length === lists + 1, 'the storages again');
+  assert.equal(c.requests(VOLUMES).length, 1);
+  await c.close();
+});
+
+test('no read begins while one is out, and a slow answer is shown', async () => {
+  let release: (() => void) | null = null;
+  const c = await openConsole(PATH, async (a) => {
+    if (LIST.test(a.query)) await new Promise<void>((r) => (release = r));
+    return servers.storages.answer(a);
+  });
+  await c.until(() => release, 'the first read');
+  mock.timers.tick(30_000);
+  mock.timers.tick(30_000);
+  back();
+  await c.note({ type: 'x' });
+  assert.equal(c.requests(LIST).length, 1);
+  release!();
+  await c.until(() => c.find(TABLE) && rows(c).length === 2, 'the slow answer');
+  // what was asked for meanwhile is read once, after it
+  await c.until(() => c.requests(LIST).length === 2, 'the read that was owed');
+  await c.close();
+});
+
+test('30 s without an answer is a failed read with try again; the last table stays', async (t) => {
+  const thirtySeconds = limits(t);
+  let hangs = true;
+  const c = await openConsole(PATH, (a) => (LIST.test(a.query) && hangs ? never() : servers.storages.answer(a)));
+  await c.until(() => c.requests(LIST).length, 'asked');
+  await c.press('Shift');
+  assert.doesNotMatch(c.text(), /couldn’t/);
+  thirtySeconds();
+  await c.until(() => /couldn’t load the storages/.test(c.text()), 'the failed state');
+  hangs = false;
+  await c.click(c.button('try again'));
+  await c.until(() => c.find(TABLE) && rows(c).length === 2, 'the storages');
+  hangs = true;
+  const lists = c.requests(LIST).length;
+  mock.timers.tick(30_000);
+  await c.until(() => c.requests(LIST).length === lists + 1, 'read again');
+  thirtySeconds();
+  await c.until(() => /couldn’t refresh the storages/.test(c.text()), 'the warning');
+  assert.equal(rows(c).length, 2, 'the rows stay');
+  // the next read by the clock leaves the warning and its try again standing
+  mock.timers.tick(30_000);
+  await c.until(() => c.requests(LIST).length === lists + 2, 'read once more');
+  assert.match(c.text(), /couldn’t refresh the storages/);
+  assert.ok(c.button('try again'));
+  await c.close();
+});
+
+test('volumes that have no answer in 30 s are a failed read too: no add storage, try again', async (t) => {
+  const thirtySeconds = limits(t);
+  let hangs = false;
+  const c = await open((a) => (VOLUMES.test(a.query) && hangs ? never() : servers.storages.answer(a)));
+  await c.until(() => c.button('add storage'), 'add storage');
+  hangs = true;
+  const asked = c.requests(VOLUMES).length;
+  back();
+  await c.until(() => c.requests(VOLUMES).length === asked + 1, 'asked again');
+  thirtySeconds();
+  await c.until(() => /couldn’t refresh the storages/.test(c.text()), 'the warning');
+  assert.ok(!c.button('add storage'));
+  assert.equal(rows(c).length, 2);
+  hangs = false;
+  await c.click(c.button('try again'));
+  await c.until(() => c.button('add storage') && !/couldn’t/.test(c.text()), 'add storage again');
+  await c.close();
+});
+
+test('what the page is decided from has 30 s to answer too', async (t) => {
+  const thirtySeconds = limits(t);
+  for (const [state, what] of [['storages', PROBE], ['storagesone', VOLUMES]] as const) {
+    let hangs = true;
+    const c = await openConsole(PATH, (a) => (what.test(a.query) && hangs ? never() : servers[state].answer(a)));
+    await c.until(() => c.requests(what).length, 'asked');
+    thirtySeconds();
+    await c.until(() => /couldn’t load the storages/.test(c.text()), `the failed state (${state})`);
+    hangs = false;
+    await c.click(c.button('try again'));
+    await c.until(() => c.find(TABLE) && rows(c).length, 'the storages');
+    await c.close();
+  }
+});
+
+test('leaves free takes a whole number from 1 to 50 as typed; anything else is said at the field and not sent', async () => {
+  const c = await open(servers.storages.answer);
+  await menu(c, 'fast', 'edit');
+  const free = c.field('leaves free', c.dialog()!);
+  // a number field reads 2,5 as 25
+  assert.notEqual(free.getAttribute('type'), 'number');
+  assert.equal(free.getAttribute('inputmode'), 'numeric');
+  for (const typed of ['2,5', '1,0', '7.0', '+7', '1 0', '0', '51', '-5', '']) {
+    await c.type(free, typed);
+    assert.equal(free.value, typed);
+    await c.click(inDialog(c, 'save changes'));
+    assert.match(c.text(c.dialog()), /not a whole number/, typed);
+  }
+  assert.equal(c.requests(SEND).length, 0);
+  await c.close();
+});
+
+test('edit compares what is typed with the storage as the dialog opened, not as it is now', async () => {
+  let changedMeanwhile = false;
+  const c = await open(listing(servers.storages, (all) => (changedMeanwhile ? all.map((s) => (s.name === 'fast' ? { ...s, leaveFree: 9 } : s)) : all)));
+  await menu(c, 'fast', 'edit');
+  changedMeanwhile = true;
+  back();
+  await c.until(() => cells(c, 1)[6] === '9 %', 'the other change');
+  await c.click(inDialog(c, 'save changes'));
+  await c.until(() => !c.dialog(), 'closed');
+  assert.equal(c.requests(SEND).length, 0);
+  await c.close();
+});
+
+test('when full: a storage that goes meanwhile leaves wait chosen, and wait is what is sent', async () => {
+  for (const before of ['wait', 'fast']) {
+    let gone = false;
+    const c = await open(async (a) => {
+      if (SEND.test(a.query)) return { data: { updateStorage: { name: 'media' } } };
+      return listing(servers.storages, (all) => all.map((s) => (s.name === 'media' ? { ...s, newTitles: true, whenFull: before } : s)).filter((s) => !gone || s.name !== 'fast'))(a);
+    });
+    await menu(c, 'media', 'edit');
+    const when = c.field('when full', c.dialog()!);
+    await c.type(when, 'fast');
+    gone = true;
+    back();
+    await c.until(() => rows(c).length === 1 && when.value === 'wait', 'wait again');
+    // and it does not come back by itself
+    gone = false;
+    back();
+    await c.until(() => rows(c).length === 2, 'the storage is back');
+    assert.equal(when.value, 'wait');
+    await c.type(c.field('leaves free', c.dialog()!), '3');
+    await c.click(inDialog(c, 'save changes'));
+    await c.until(() => !c.dialog(), 'closed');
+    assert.deepEqual(c.requests(SEND).map((a) => a.variables), [{ name: 'media', leaveFree: 3, ...(before === 'fast' ? { whenFull: 'wait' } : {}) }], before);
+    await c.close();
+  }
+});
+
+test('add storage: a chosen volume that is gone leaves none chosen and the button closed', async () => {
+  let names = ['media', 'fast', 'archive', 'scratch'];
+  const c = await open(async (a) => (VOLUMES.test(a.query) ? mounted(...names) : servers.storages.answer(a)));
+  await c.until(() => c.button('add storage'), 'add storage');
+  await addDialog(c);
+  const volume = c.field('volume', c.dialog()!);
+  assert.equal(volume.value, 'archive', 'the first one as the dialog opens');
+  await c.type(volume, 'scratch');
+  names = ['media', 'fast', 'archive'];
+  back();
+  await c.until(() => volume.value === '', 'nothing chosen');
+  assert.equal(inDialog(c, 'add storage').disabled, true);
+  await c.click(inDialog(c, 'add storage'));
+  assert.equal(c.requests(SEND).length, 0);
+  // the admin chooses
+  await c.type(volume, 'archive');
+  assert.equal(inDialog(c, 'add storage').disabled, false);
+  await c.close();
+});
+
+const focused = () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim();
+
+test('after the last free volume was added the focus is on the new row’s menu', async () => {
+  const c = await open(own.focus.answer);
+  await c.until(() => c.button('add storage'), 'add storage');
+  c.button('add storage')!.focus();
+  await addDialog(c);
+  await c.click(inDialog(c, 'add storage'));
+  await c.until(() => !c.dialog() && rows(c).length === 3 && !c.button('add storage'), 'added');
+  await c.until(() => focused() === 'actions for archive', 'the focus');
+  await c.close();
+});
+
+test('while a volume is left the focus goes back to add storage', async () => {
+  const c = await open(async (a) => (VOLUMES.test(a.query) ? mounted('media', 'fast', 'archive', 'scratch') : own.stays.answer(a)));
+  await c.until(() => c.button('add storage'), 'add storage');
+  c.button('add storage')!.focus();
+  await addDialog(c);
+  await c.click(inDialog(c, 'add storage'));
+  await c.until(() => !c.dialog() && rows(c).length === 3, 'added');
+  await c.note({ type: 'x' });
+  assert.equal(focused(), 'add storage');
+  await c.close();
+});
+
+test('a dialog opened again does not show the last refusal', async () => {
+  const c = await open(refusing(servers.storagesbare, 'STORAGE_AWAY', 'The storage is away.'));
+  for (const [name, send, said] of [['edit', 'save changes', 'save'], ['remove', 'remove', 'remove']] as const) {
+    await menu(c, 'fast', name);
+    if (name === 'edit') await c.type(c.field('leaves free', c.dialog()!), '7');
+    await c.click(inDialog(c, send));
+    await c.until(() => c.text(c.dialog()).includes(`couldn’t ${said} the storage`), 'refused');
+    await c.click(inDialog(c, 'cancel'));
+    await menu(c, 'fast', name);
+    assert.doesNotMatch(c.text(c.dialog()), /couldn’t/, name);
+    await c.click(inDialog(c, 'cancel'));
+  }
+  await c.close();
+  const d = await open(refusing(servers.storages, 'STORAGE_UNFIT', 'It can’t be written to.'));
+  await d.until(() => d.button('add storage'), 'add storage');
+  await addDialog(d);
+  await d.click(inDialog(d, 'add storage'));
+  await d.until(() => d.text(d.dialog()).includes('couldn’t add the storage'), 'refused');
+  await d.click(inDialog(d, 'cancel'));
+  await addDialog(d);
+  assert.doesNotMatch(d.text(d.dialog()), /couldn’t/);
+  await d.close();
+});
+
+test('Enter held, composing or with a modifier saves nothing; while a save is out the fields are closed', async () => {
+  const c = await open((a) => (SEND.test(a.query) ? never() : servers.storages.answer(a)));
+  await menu(c, 'media', 'edit');
+  const free = c.field('leaves free', c.dialog()!);
+  await c.type(free, '7');
+  for (const held of [{ ctrlKey: true }, { shiftKey: true }, { metaKey: true }, { repeat: true }, { isComposing: true }]) {
+    free.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...held }));
+    await c.note({ type: 'x' });
+    assert.equal(c.requests(SEND).length, 0, JSON.stringify(held));
+  }
+  free.focus();
+  await c.press('Enter');
+  await c.until(() => c.requests(SEND).length === 1, 'sent');
+  assert.equal(free.disabled, true);
+  assert.equal(boxOf(c).disabled, true);
+  assert.equal(c.field('when full', c.dialog()!).disabled, true);
+  await c.close();
+});
+
+test('a catalog that is busy or not reachable is no refusal: its cause is said as everywhere', async () => {
+  const cases = [
+    ['CATALOG_BUSY', /catalog busy/],
+    ['CATALOG_FAILED', /catalog failed/],
+    [null, /couldn’t save the storage.*server not reachable/],
+  ] as const;
+  for (const [code, said] of cases) {
+    const c = await open(async (a) => {
+      if (!SEND.test(a.query)) return servers.storages.answer(a);
+      if (!code) throw new TypeError('failed to fetch');
+      return { errors: [{ message: 'the catalog is busy', path: ['updateStorage'], extensions: { code } }] };
+    });
+    await menu(c, 'fast', 'edit');
+    await c.type(c.field('leaves free', c.dialog()!), '7');
+    await c.click(inDialog(c, 'save changes'));
+    const banner = await c.until(() => c.find('.nc-strip', c.dialog()!), 'the failure');
+    const details = c.button(/details/, banner);
+    if (details) await c.click(details);
+    assert.match(c.text(banner), said, String(code));
+    await c.close();
+  }
 });
 
 // ---- a title

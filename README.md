@@ -363,17 +363,20 @@ title waits it is read again every 10 seconds, and on the catalog's events.
 ## Storages
 
 Catalog admin's **storages** view is in the navigation, after libraries, only
-while a volume beyond `media` is mounted and the library's layout is `v2`
-(`library.layout`); elsewhere, and against a katalog-manager without
-`storages`, its address leads where an unknown one does. It lists the storages
-(name, state, new titles, size, free, promised, leaves free, when full,
-titles), with **edit** and, for a storage that holds no title, **remove** in a
-row's menu, and **add storage** while a mounted volume is no storage yet. A
-storage that never said its size shows a dash. What katalog-manager refuses
-stands in the dialog that asked, its sentence under **details**. The list is
-read again every 30 seconds, on the catalog's events and when the window comes
-back to the front. While there is more than one storage, a title's overview
-says which it lies on.
+while the library's layout is `v2` (`library.layout`) and a volume beyond
+`media` is mounted or the catalog knows more than one storage; elsewhere, and
+against a katalog-manager without `storages`, its address leads where an
+unknown one does. It lists the storages (name, state, new titles, size, free,
+promised, leaves free, when full, titles), with **edit** and, for a storage
+that holds no title, **remove** in a row's menu, and **add storage** while a
+mounted volume is no storage yet. A storage that never said its size shows a
+dash. **leaves free** takes a whole number from 1 to 50. What katalog-manager
+refuses stands in the dialog that asked, its sentence under **details**. The
+list is read again every 30 seconds, on the catalog's events and when the
+window comes back to the front, and the volumes with it, apart from it: the
+table does not wait for them. No read begins while one is out, and one without
+an answer after 30 seconds has failed. While there is more than one storage, a
+title's overview says which it lies on.
 
 ## Leftovers
 
@@ -494,7 +497,7 @@ removal's. A title's page waits with `?mock=waits` (`waitsrecord`,
 `waitstranscode`, `waitsodd`, and for a storage `waitsroom`, `waitsaway`,
 `waitsmount`). http://localhost:8794/katalog-manage/storages is the storages
 view with `?mock=storages` (`storagesfull`, `storagesaway`, `storagesnosize`,
-`storagesbare`, `storagesone`, `storagesdown`); `storageslegacy`,
+`storagesbare`, `storagesone`, `storagesunmounted`, `storagesdown`); `storageslegacy`,
 `storagesnovolume` and `old` have no such view, and
 `mock-fail=removeStorage=STORAGE_HOLDS_TITLES` (or another refusal's code, for
 `addStorage` and `updateStorage` too) refuses. `?mock=noplaces` is a katalog-manager that does

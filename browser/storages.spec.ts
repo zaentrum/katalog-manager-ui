@@ -184,8 +184,14 @@ async function choose(page: Page, name: string, item: string) {
 test('K.C37: edit, by the keyboard alone', async ({ page }) => {
   await open(page, `${admin}storages`, 'storages');
   await choose(page, 'fast', 'edit');
-  const leaves = dialog(page).getByRole('spinbutton');
+  const leaves = dialog(page).getByRole('textbox', { name: /leaves free/ });
   await tabTo(page, leaves);
+  // what a number field would read as 25 stays as typed, and is not sent
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('2,5');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toContainText('not a whole number');
+  await expect(leaves).toHaveValue('2,5');
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('9');
   await page.keyboard.press('Enter');
@@ -206,6 +212,10 @@ test('K.C37: add storage, by the keyboard alone', async ({ page }) => {
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText('Storage added')).toBeVisible();
   await expect(row(page, 'archive')).toBeVisible();
+  // that was the last free volume: its button is gone, the new row's menu has
+  // the focus
+  await expect(page.getByRole('button', { name: 'add storage' })).toHaveCount(0);
+  await expect(menuButton(page, 'archive')).toBeFocused();
 });
 
 test('K.C37: remove storage, by the keyboard alone', async ({ page }) => {

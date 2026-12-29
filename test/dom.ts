@@ -164,6 +164,9 @@ export async function standIn(state = ''): Promise<{ answer: (a: Asked) => Promi
   };
 }
 
+// node's own timer: the page's turns go on where a test mocks setTimeout
+const wait = globalThis.setTimeout;
+
 /** Opens the console at path ("/katalog-manage/processing"), its GraphQL
  *  answered by answer. box: a width every box has and says it has, so what
  *  goes by a box's width (the columns a table folds) is as on such a screen,
@@ -250,7 +253,7 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
   const nameOf = (el: Element) => el.getAttribute('aria-label') ?? text(el);
   const button = (name: string | RegExp, within?: Element) =>
     all('button, [role="menuitem"], [role="tab"]', within).find((b) => (typeof name === 'string' ? nameOf(b) === name : name.test(nameOf(b)))) ?? null;
-  const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
+  const settle = () => act(() => new Promise<void>((r) => wait(r, 5)));
 
   const close = async () => {
     still.delete(close);
@@ -324,7 +327,7 @@ export async function openConsole(path: string, answer: (a: Asked) => Answered |
     async note(event) {
       await act(async () => {
         for (const stream of streams) stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
-        await new Promise<void>((r) => setTimeout(r, 5));
+        await new Promise<void>((r) => wait(r, 5));
       });
     },
     close,
