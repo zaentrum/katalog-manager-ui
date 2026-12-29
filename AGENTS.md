@@ -32,7 +32,7 @@ The design system comes from the tarball in `vendor/`. Build-time variables:
 ```sh
 npm ci
 npm test        # node --test 'src/**/*.test.ts'
-npx playwright install chromium && npm run test:browser     # browser/*.spec.ts, the built console
+npx playwright install chromium && npm run test:browser     # browser/*.spec.ts, in Chromium
 ```
 
 `.github/workflows/build.yml` runs `npm ci`, `npm run build`, `npm test`, `npm run test:browser`
@@ -77,7 +77,7 @@ docker run -e BASE_PATH=/katalog/ -p 8080:8080 katalog-manager-ui
 - The views only in part. `test/dom.ts` mounts the app in a DOM (happy-dom) against the
   harness's stand-in; `src/katalog/views.*.test.ts` drive what they name. The DOM lays nothing
   out and moves no focus on Tab, so widths, pop-ins and the look are seen in the harness, by
-  hand.
+  hand, but for the missing episodes, which `browser/missing.spec.ts` holds at five widths.
 - The queries: nothing holds the console's GraphQL against katalog-manager's schema. The
   stand-in answers what the console asks; a field katalog-manager lacks shows only against it.
 - Sign-in and the admin check meet a real sign-in service only on a platform; the harness
