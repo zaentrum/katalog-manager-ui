@@ -49,8 +49,9 @@ export function useTitleMove(itemId: string, type: string | null | undefined, pa
   const note = (n: CatalogNote) => {
     if (ask && (type === 'series' || !n.itemId || n.itemId === itemId || n.type === 'reconnected')) refresh();
   };
-  // what moves is read again: a move that ends may say nothing on the stream
-  useRereadWhileWaiting(!!on, tick);
+  // what moves is read again: a move that ends may say nothing on the stream.
+  // So is a question not answered yet: the button comes with its answer
+  useRereadWhileWaiting(!!on || (ask && !moving.data), tick);
 
   // a move that is over changed where the title lies
   const [over, setOver] = useState(0);
