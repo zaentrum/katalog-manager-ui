@@ -35,6 +35,8 @@ export function EditStorageDialog({
   const [was] = useState(storage);
   const [form, setForm] = useState<StorageForm>(() => formOf(storage));
   const [bad, setBad] = useState(false);
+  // a storage that went meanwhile is chosen no longer: new titles wait
+  if (form.whenFull !== 'wait' && !others.includes(form.whenFull)) setForm({ ...form, whenFull: 'wait' });
 
   function save() {
     const whole = leaveFreeOf(form.leaveFree) !== null;
@@ -72,12 +74,9 @@ export function EditStorageDialog({
           onChange={(e) => setForm({ ...form, newTitles: e.target.checked })}
         />
         <Field label={W.leavesFree} error={bad ? FIELD_ACTIONS.notANumber : undefined}>
+          {/* text, not a number field: that one reads 2,5 as 25 */}
           <Input
-            type="number"
             inputMode="numeric"
-            min={1}
-            max={50}
-            step={1}
             trailing="%"
             value={form.leaveFree}
             disabled={busy}
@@ -101,9 +100,11 @@ export function EditStorageDialog({
 
 // AddStorageDialog is add storage: the mounted volume that becomes one.
 export function AddStorageDialog({ volumes, busy, banner, onClose, onAdd }: DialogProps & { volumes: string[]; onAdd: (volume: string) => void }) {
-  const [volume, setVolume] = useState(volumes[0] ?? '');
-  // a volume that was refused stays chosen; one that is gone is not
-  const chosen = volumes.includes(volume) ? volume : (volumes[0] ?? '');
+  // the first one is chosen as the dialog opens, and only then: a chosen one
+  // that is gone leaves nothing chosen, never another
+  const [chosen, setChosen] = useState(volumes[0] ?? '');
+  if (chosen && !volumes.includes(chosen)) setChosen('');
+  const options = volumes.map((v) => ({ label: v, value: v }));
 
   return (
     <Modal
@@ -121,7 +122,8 @@ export function AddStorageDialog({ volumes, busy, banner, onClose, onAdd }: Dial
     >
       <div className="kat__form">
         <Field label={W.volume}>
-          <Select value={chosen} options={volumes.map((v) => ({ label: v, value: v }))} disabled={busy} onChange={(e) => setVolume(e.target.value)} />
+          {/* with none chosen a select would show its first option */}
+          <Select value={chosen} options={chosen ? options : [{ label: '—', value: '' }, ...options]} disabled={busy} onChange={(e) => setChosen(e.target.value)} />
         </Field>
         {banner}
       </div>
