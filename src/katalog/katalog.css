@@ -100,11 +100,29 @@
   min-width: 0;
 }
 
-/* a status with a line under it */
+/* a status with a line under it. In a narrow table the day breaks between its
+   words, so that it needs the room of its longest word, not of the whole */
 .kat__state-cell {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+}
+
+.nc-dt--narrow .kat__state-cell .nc-cell-date {
+  white-space: normal;
+}
+
+/* add storage breaks between its words where large text leaves a phone no room
+   for them on one line */
+.kat__storages .nc-toolbar .nc-btn {
+  white-space: normal;
+}
+
+/* The design system places a row's menu before it gives it its least width
+   (0.11.8): a menu of short words at a table's end would reach out of the
+   screen. It has that width from the start here. */
+.nc-actionmenu {
+  min-width: 160px;
 }
 
 /* state row */

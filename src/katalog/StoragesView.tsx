@@ -188,7 +188,7 @@ export function StoragesView() {
   ];
 
   return (
-    <div className="kat__view">
+    <div className="kat__view kat__storages">
       <Heading level={2}>{W.heading}</Heading>
       {/* only while a mounted volume is left to be made a storage */}
       {free.length > 0 && (
