@@ -3,9 +3,7 @@
 // says and offers. No React, so `npm test` runs it under node as it is.
 import { fmtBytes } from './compliance.ts';
 import { fmtCount } from './numbers.ts';
-import { MOVE_WORDS, STORAGE_WORDS as W } from './words.ts';
-
-const W_STAY = MOVE_WORDS.stay;
+import { MOVE_WORDS as M, STORAGE_WORDS as W } from './words.ts';
 
 export interface Storage {
   name: string;
@@ -109,7 +107,7 @@ export const PASS_PLAN_Q = `query StoragePassPlan($name: String!, $to: String!) 
 /** The finished titles of a storage stay where they are. */
 export const STAY = 'stay';
 
-export const ADD_STORAGE =`mutation AddStorage($volume: String!) { addStorage(volume: $volume) { name } }`;
+export const ADD_STORAGE = `mutation AddStorage($volume: String!) { addStorage(volume: $volume) { name } }`;
 export const UPDATE_STORAGE = `mutation UpdateStorage($name: String!, $newTitles: Boolean, $leaveFree: Int, $whenFull: String) {
   updateStorage(name: $name, newTitles: $newTitles, leaveFree: $leaveFree, whenFull: $whenFull) { name }
 }`;
@@ -118,7 +116,7 @@ export const UPDATE_STORAGE = `mutation UpdateStorage($name: String!, $newTitles
 export const UPDATE_STORAGE_PASSING = `mutation UpdateStorage($name: String!, $newTitles: Boolean, $leaveFree: Int, $whenFull: String, $finishedTo: String) {
   updateStorage(name: $name, newTitles: $newTitles, leaveFree: $leaveFree, whenFull: $whenFull, finishedTo: $finishedTo) { name }
 }`;
-export const REMOVE_STORAGE =`mutation RemoveStorage($name: String!) { removeStorage(name: $name) }`;
+export const REMOVE_STORAGE = `mutation RemoveStorage($name: String!) { removeStorage(name: $name) }`;
 
 /** True for the refusal of a katalog-manager that knows no storages. */
 export function noStorages(error: string | null | undefined): boolean {
@@ -181,7 +179,7 @@ export const heldText = (s: Pick<Storage, 'movies' | 'episodes'>) => fmtCount(s.
 
 // ---- finished titles
 
-export const finishedText = (s: Pick<Storage, 'finishedTo'>) => (!s.finishedTo ? NONE : s.finishedTo === STAY ? W_STAY : s.finishedTo);
+export const finishedText = (s: Pick<Storage, 'finishedTo'>) => (!s.finishedTo ? NONE : s.finishedTo === STAY ? M.stay : s.finishedTo);
 
 /** to go and not moved: a number while the titles go somewhere, "—" where
  *  they stay. */

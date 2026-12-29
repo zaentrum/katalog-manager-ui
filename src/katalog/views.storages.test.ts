@@ -144,9 +144,10 @@ test('a later read of what the page is decided from that fails keeps the page', 
 
 test('the columns of the spec, without originals, and a row for each storage, the first one first', async () => {
   const c = await open(servers.storages.answer);
-  assert.deepEqual(columns(c), ['name', 'state', 'new titles', 'size', 'free', 'promised', 'leaves free', 'when full', 'titles']);
-  assert.deepEqual(cells(c, 0).slice(0, 9), ['media', 'warning: nearly full', 'no', '8 TB', '130 GB', '0 MB', '1 %', '—', '10,614']);
-  assert.deepEqual(cells(c, 1).slice(0, 9), ['fast', 'connected', 'yes', '2 TB', '1.4 TB', '42 GB', '5 %', 'wait', '46']);
+  await c.until(() => columns(c).includes('finished titles'), 'the finished titles');
+  assert.deepEqual(columns(c), ['name', 'state', 'new titles', 'size', 'free', 'promised', 'leaves free', 'when full', 'finished titles', 'to go', 'not moved', 'titles']);
+  assert.deepEqual(cells(c, 0).slice(0, 12), ['media', 'warning: nearly full', 'no', '8 TB', '130 GB', '0 MB', '1 %', '—', 'stay', '—', '—', '10,614']);
+  assert.deepEqual(cells(c, 1).slice(0, 12), ['fast', 'connected', 'yes', '2 TB', '1.4 TB', '42 GB', '5 %', 'wait', 'stay', '—', '—', '46']);
   await c.close();
 });
 

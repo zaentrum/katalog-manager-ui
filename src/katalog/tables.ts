@@ -35,6 +35,18 @@ export const LEFTOVERS_POPIN: Popin = { low: 720, medium: 480 };
  *  second edge is the specification's. */
 export const STORAGES_POPIN: Popin = { low: 727, medium: 480 };
 
+/** storages with finished titles, to go and not moved: with every column the
+ *  table needs 902 px; without the columns marked first, 303 px. The second
+ *  edge is the specification's, as without those columns. */
+export const STORAGES_PASSING_POPIN: Popin = { low: 903, medium: 480 };
+
+/** the table moves: title, from, to, state, waits for, size, done and the
+ *  row's menu. A file's path wraps where it must, so the edges are not a
+ *  measured need: they are those of the leftovers. With the widest rows the
+ *  mock holds it needs 514 px with every column, 345 px without from, size and
+ *  done, and 220 px with title, state and the menu alone. */
+export const MOVES_POPIN: Popin = { low: 720, medium: 480 };
+
 /** scans of an older katalog-manager: when, state, files, inserted, updated.
  *  Measured with the widest rows of the view as it was, which had these and a
  *  column more. */

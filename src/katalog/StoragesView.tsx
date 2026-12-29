@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionMenu, DataTable, DateCell, Heading, KeepCase, Status, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { codeOf } from '../lib/errors';
+import { MovesTable } from './MovesTable';
+import { movesParamsOf, noMoves } from './moves';
 import { useGql } from '../lib/gql';
 import { debounced, useCatalogStream } from '../lib/stream';
 import { hidden, useBackToFront } from '../lib/visible';
@@ -11,30 +13,36 @@ import { useStorages } from './KatalogLayout';
 import { AddStorageDialog, EditStorageDialog, RemoveStorageDialog } from './StorageDialogs';
 import {
   ADD_STORAGE,
+  PASSING_Q,
   REMOVE_STORAGE,
   STORAGES_Q,
   UPDATE_STORAGE,
+  UPDATE_STORAGE_PASSING,
   VOLUMES_Q,
   bytesText,
   editable,
+  finishedText,
   freeVolumes,
   heldText,
   leaveFreeText,
   newTitlesText,
+  passingText,
   removable,
   saidByServer,
   stateOf,
+  targetsOf,
   whenFullText,
+  type PassingData,
   type Storage,
   type StorageChange,
   type StoragesData,
   type VolumesData,
 } from './storages';
 import { CouldntLoad, Loading, Nothing, ReadFailed } from './States';
-import { STORAGES_POPIN } from './tables';
+import { STORAGES_PASSING_POPIN, STORAGES_POPIN } from './tables';
 import { useDialog, useOutcome } from './useOutcome';
 import { useSteadyRead } from './useSteadyRead';
-import { STORAGE_WORDS as W, TOASTS, actionsFor, couldnt } from './words';
+import { MOVE_WORDS as M, STORAGE_WORDS as W, TOASTS, actionsFor, couldnt } from './words';
 
 /** How often the open view is read again: what is free and whether a storage
  *  is there change without the catalog saying so. */
@@ -65,16 +73,28 @@ export function StoragesView() {
   // needs
   const list = useSteadyRead<StoragesData>(STORAGES_Q);
   const volumes = useSteadyRead<VolumesData>(VOLUMES_Q);
+  // where finished titles go, asked apart too: a katalog-manager without moves
+  // refuses it, and is not asked again while this view is open
+  const [older, setOlder] = useState(false);
+  const passing = useSteadyRead<PassingData>(older ? null : PASSING_Q);
+  const refusedPassing = noMoves(passing.error);
+  useEffect(() => {
+    if (refusedPassing) setOlder(true);
+  }, [refusedPassing]);
+  const passingError = refusedPassing || older ? null : passing.error;
   const { data, error } = list;
   const { refetch: rereadList, tick: tickList, retry: retryList } = list;
   const { refetch: rereadVolumes, tick: tickVolumes, retry: retryVolumes } = volumes;
+  const { refetch: rereadPassing, tick: tickPassing, retry: retryPassing } = passing;
   const refetch = useCallback(() => {
     rereadList();
     rereadVolumes();
-  }, [rereadList, rereadVolumes]);
+    rereadPassing();
+  }, [rereadList, rereadVolumes, rereadPassing]);
   const retry = () => {
     retryList();
     retryVolumes();
+    retryPassing();
   };
   const refresh = useMemo(() => debounced(refetch, 1200), [refetch]);
   useCatalogStream(refresh);
@@ -84,9 +104,10 @@ export function StoragesView() {
       if (hidden()) return;
       tickList();
       tickVolumes();
+      tickPassing();
     }, STORAGES_REREAD_MS);
     return () => clearInterval(t);
-  }, [tickList, tickVolumes]);
+  }, [tickList, tickVolumes, tickPassing]);
 
   // the page's own banner: where a dialog's send fails after the dialog was left
   const page = useOutcome();
@@ -106,12 +127,41 @@ export function StoragesView() {
     refetch();
   });
 
-  const storages = data?.storages ?? [];
+  // the finished titles are shown with several storages, once they are said
+  const passed = older ? null : (passing.data?.storages ?? null);
+  const moving = !!passed && (data?.storages.length ?? 0) > 1 && passed.some((p) => p.finishedTo !== null);
+  const storages: Storage[] = (data?.storages ?? []).map((s) => {
+    const p = moving ? passed!.find((x) => x.name === s.name) : undefined;
+    return p ? { ...s, finishedTo: p.finishedTo, toGo: p.toGo, notMoved: p.notMoved } : s;
+  });
   const free = data && volumes.data ? freeVolumes(volumes.data.folderChoices, storages) : [];
+  // the links to go and not moved ask for the table moves
+  const [bring, setBring] = useState(0);
+  const passingCell = (s: Storage, n: number | null | undefined, state: 'to-go' | 'stays') => {
+    const text = passingText(s.finishedTo, n);
+    const warn = state === 'stays' && !!n;
+    return (
+      <span className={warn ? 'kat__num kat__warn' : 'kat__num'}>
+        {n && text !== '—' ? (
+          <Link
+            to={{ search: `?${movesParamsOf({ storage: s.name, state })}` }}
+            replace
+            aria-label={`${s.name} ${state === 'stays' ? M.notMoved : M.toGo} ${text}`}
+            onClick={() => setBring((v) => v + 1)}
+          >
+            {text}
+          </Link>
+        ) : (
+          text
+        )}
+      </span>
+    );
+  };
 
   // Once the last free volume became a storage, add storage is gone, and the
   // focus it was given back would fall to the page: the new row's menu takes it.
   const view = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const added = useRef<string | null>(null);
   useEffect(() => {
     const name = added.current;
@@ -159,7 +209,8 @@ export function StoragesView() {
       void editDialog.send(couldnt('save', 'the storage'), async () => ({ done: true, text: TOASTS.noChanges }), close);
       return;
     }
-    void send(editDialog, couldnt('save', 'the storage'), W.saved, UPDATE_STORAGE, { ...change }, close);
+    const query = change.finishedTo === undefined ? UPDATE_STORAGE : UPDATE_STORAGE_PASSING;
+    void send(editDialog, couldnt('save', 'the storage'), W.saved, query, { ...change }, close);
   }
 
   const columns: DataTableColumn<Storage>[] = [
@@ -186,6 +237,13 @@ export function StoragesView() {
     { id: 'promised', header: W.promised, importance: 'low', align: 'right', cell: (s) => <span className="kat__num">{bytesText(s.promisedBytes)}</span> },
     { id: 'leaveFree', header: W.leavesFree, importance: 'low', align: 'right', cell: (s) => <span className="kat__num">{leaveFreeText(s)}</span> },
     { id: 'whenFull', header: W.whenFull, importance: 'low', cell: (s) => <KeepCase>{whenFullText(s)}</KeepCase> },
+    ...(moving
+      ? ([
+          { id: 'finishedTo', header: M.finishedTitles, importance: 'low', wrapHeader: true, cell: (s) => <KeepCase>{finishedText(s)}</KeepCase> },
+          { id: 'toGo', header: M.toGo, importance: 'low', align: 'right', cell: (s) => passingCell(s, s.toGo, 'to-go') },
+          { id: 'notMoved', header: M.notMoved, importance: 'low', align: 'right', wrapHeader: true, cell: (s) => passingCell(s, s.notMoved, 'stays') },
+        ] satisfies DataTableColumn<Storage>[])
+      : []),
     { id: 'titles', header: W.titles, importance: 'low', align: 'right', cell: (s) => <span className="kat__num">{heldText(s)}</span> },
     {
       id: 'action',
@@ -231,7 +289,9 @@ export function StoragesView() {
 
   return (
     <div ref={view} className="kat__view kat__storages">
-      <Heading level={2}>{W.heading}</Heading>
+      <div ref={top} tabIndex={-1}>
+        <Heading level={2}>{W.heading}</Heading>
+      </div>
       {/* only while the volumes are known and one is left to be made a storage */}
       {free.length > 0 && !volumes.error && (
         <Toolbar
@@ -252,7 +312,7 @@ export function StoragesView() {
         />
       )}
       {page.banner}
-      {data && (error ?? volumes.error) && <ReadFailed what="the storages" error={(error ?? volumes.error)!} onRetry={retry} />}
+      {data && (error ?? volumes.error ?? passingError) && <ReadFailed what="the storages" error={(error ?? volumes.error ?? passingError)!} onRetry={retry} />}
       {error && !data ? (
         <CouldntLoad what="the storages" error={error} onRetry={retry} />
       ) : !data ? (
@@ -263,9 +323,19 @@ export function StoragesView() {
           rows={storages}
           rowKey={(s) => s.name}
           aria-label={W.heading}
-          popinBelow={STORAGES_POPIN}
+          popinBelow={moving ? STORAGES_PASSING_POPIN : STORAGES_POPIN}
           dense
           empty={<Nothing title={W.none} />}
+        />
+      )}
+      {moving && (
+        <MovesTable
+          storages={storages.map((s) => s.name)}
+          every={STORAGES_REREAD_MS}
+          bring={bring}
+          outcome={page}
+          onChanged={refetch}
+          onGone={() => top.current?.focus()}
         />
       )}
 
@@ -273,6 +343,7 @@ export function StoragesView() {
         <EditStorageDialog
           storage={editing}
           others={storages.filter((s) => s.name !== editing.name).map((s) => s.name)}
+          targets={targetsOf(editing.name, passed ?? [])}
           busy={editDialog.busy}
           banner={editDialog.banner}
           onClose={() => setEditing(null)}

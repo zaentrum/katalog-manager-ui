@@ -2,8 +2,11 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Checkbox, Facts, Field, Input, KeepCase, Modal, Select } from '@nalet/design-system';
 import { Trash2 } from 'lucide-react';
 import { sendsOnEnter } from './keys';
-import { changesOf, formOf, leaveFreeOf, type Storage, type StorageChange, type StorageForm } from './storages';
-import { STORAGE_WORDS as W } from './words';
+import { AskFailed } from './AskFailed';
+import { fmtCount } from './numbers';
+import { PASS_PLAN_Q, STAY, bytesText, changesOf, formOf, leaveFreeOf, type PassPlan, type Storage, type StorageChange, type StorageForm } from './storages';
+import { useAsked } from './useAsked';
+import { MOVE_WORDS as M, STORAGE_WORDS as W } from './words';
 
 // The dialogs of the view storages. What is typed lives here for as long as a
 // dialog is open; a refusal stands in it, what was typed kept.
@@ -20,23 +23,48 @@ const cancel = (onClose: () => void) => (
   </Button>
 );
 
-// EditStorageDialog is edit: new titles, what stays free and what new titles
-// do while it is full. others: the other storages' names. A save sends what
-// differs from the storage the dialog opened with; null for nothing.
+// PassPlanFacts is what the storage's finished titles going to the storage to
+// would come to. Its place is held while it is asked.
+function PassPlanFacts({ name, to }: { name: string; to: string }) {
+  const { data, error, retry } = useAsked<{ storage: { passPlan: PassPlan | null } | null }>(PASS_PLAN_Q, { name, to });
+  if (error) return <AskFailed error={error} onRetry={retry} />;
+  const plan = data?.storage?.passPlan;
+  return (
+    <div aria-live="polite" aria-busy={!data || undefined}>
+      <Facts
+        aria-label={M.finishedTitles}
+        items={[
+          { name: M.titles, value: plan ? fmtCount(plan.titles) : null },
+          { name: M.size, value: plan ? bytesText(plan.sizeBytes) : null },
+          { name: M.free, value: plan ? bytesText(plan.freeBytes) : null },
+          { name: M.fits, value: !plan ? null : plan.fits ? M.yes : <span className="kat__warn">{M.no}</span> },
+        ]}
+      />
+    </div>
+  );
+}
+
+// EditStorageDialog is edit: new titles, what stays free, what new titles do
+// while it is full and where its finished titles go. others: the other
+// storages' names; targets: those its finished titles can go to. A save sends
+// what differs from the storage the dialog opened with; null for nothing.
 export function EditStorageDialog({
   storage,
   others,
+  targets,
   busy,
   banner,
   onClose,
   onSave,
-}: DialogProps & { storage: Storage; others: string[]; onSave: (change: StorageChange | null) => void }) {
+}: DialogProps & { storage: Storage; others: string[]; targets: string[]; onSave: (change: StorageChange | null) => void }) {
   // the storage as the dialog opened: the list is read again meanwhile
   const [was] = useState(storage);
   const [form, setForm] = useState<StorageForm>(() => formOf(storage));
   const [bad, setBad] = useState(false);
-  // a storage that went meanwhile is chosen no longer: new titles wait
+  // a storage that went meanwhile is chosen no longer: new titles wait, and
+  // finished ones stay
   if (form.whenFull !== 'wait' && !others.includes(form.whenFull)) setForm({ ...form, whenFull: 'wait' });
+  else if (form.finishedTo && form.finishedTo !== STAY && !targets.includes(form.finishedTo)) setForm({ ...form, finishedTo: STAY });
 
   function save() {
     const whole = leaveFreeOf(form.leaveFree) !== null;
@@ -92,6 +120,18 @@ export function EditStorageDialog({
             onChange={(e) => setForm({ ...form, whenFull: e.target.value })}
           />
         </Field>
+        {form.finishedTo && (
+          <Field label={M.finishedTitles}>
+            <Select
+              value={form.finishedTo}
+              options={[{ label: M.stay, value: STAY }, ...targets.map((name) => ({ label: name, value: name }))]}
+              disabled={busy}
+              onChange={(e) => setForm({ ...form, finishedTo: e.target.value })}
+            />
+          </Field>
+        )}
+        {/* what would go: for another storage than the one it opened with */}
+        {form.finishedTo && form.finishedTo !== STAY && form.finishedTo !== was.finishedTo && <PassPlanFacts name={was.name} to={form.finishedTo} />}
         {banner}
       </div>
     </Modal>

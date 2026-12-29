@@ -67,7 +67,7 @@ const movesOf = (scenario) => {
 };
 
 const refusal = (op, code, message = MOVE_REFUSALS[code]) => ({ errors: [{ message, path: [op], extensions: { code } }] });
-const row = ({ auto, ...r }) => r;
+const row = ({ auto: _, ...r }) => r;
 
 // a page of the moves of vars, as the server cuts it
 function page(vars, scenario, storages) {
