@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { sendsOnEnter } from './keys';
 import {
   Table,
@@ -43,6 +43,7 @@ import { comesBack } from './listPlace';
 import { SeriesSeasons } from './SeriesSeasons';
 import { StepTimeline } from './StepTimeline';
 import { TitleWaits } from './TitleWaits';
+import { useTitleMove, type TitleMove } from './TitleMove';
 import { confirmsTitle, deletesFromDisk, noticeFrom, type DeleteFiles, type DeleteResult, type DeletionNotice } from './deletion';
 import { CHANGED_SINCE, changedSince, chosen, deleteLabel, deleteMutation, notSent } from './removal';
 import { RemovalBody, RemovalResult, useRemovalPreview } from './RemovalDialog';
@@ -342,6 +343,8 @@ function ItemPage({ id }: { id: string }) {
   const sourced = !!item?.fieldSources;
   useThingTitle(item?.title);
   const isSeries = item?.type === 'series';
+  // its move to another storage; one that is over changed where its files lie
+  const move = useTitleMove(id, item?.type, outcome, refetch);
   // an episode with its series has a page of its own; without one, a title's
   const isEpisode = item?.type === 'episode' && !!item.series;
   // the view the title belongs to, and the list it was opened from
@@ -710,7 +713,8 @@ function ItemPage({ id }: { id: string }) {
             )}
           </div>
           {numbers.length > 0 && <Facts className="kat__facts-row" items={numbers} aria-label={SW.series} />}
-          <TitleWaits itemId={item.id} shown={tab !== 'steps'} />
+          <TitleWaits itemId={item.id} shown={tab !== 'steps'} onNote={move.note} />
+          {move.head}
           {item.tagline && <Text variant="muted">{item.tagline}</Text>}
           <div className="kat__obj-actions">
             {isSeries && (
@@ -1020,7 +1024,8 @@ function ItemPage({ id }: { id: string }) {
       </div>
 
       <div className="kat__facet">
-        {tab === 'overview' && <Overview item={item} />}
+        {tab === 'overview' && <Overview item={item} move={move} />}
+        {move.dialog}
         {tab === 'steps' && <StepTimeline itemId={item.id} />}
         {tab === 'assets' && <FilesTable itemId={item.id} assets={item.assets} />}
         {tab === 'tracks' && hasTracks(item.type) && <TrackLanguages itemId={item.id} page={outcome.sink} />}
@@ -1037,11 +1042,11 @@ function ItemPage({ id }: { id: string }) {
 // What the overview says of a title, each a name and its value; a dash where
 // there is none. The steps done are a fact of their own, not part of the
 // status.
-function overviewFacts(item: Item, storage?: string | null): Fact[] {
+function overviewFacts(item: Item, storage?: ReactNode): Fact[] {
   const steps = item.overallStatus?.overallStatus ? item.overallStatus : null;
   return [
     // the storage it is kept on, only while there is more than one
-    ...(storage ? [{ name: STORAGE_WORDS.storage, value: <KeepCase>{storage}</KeepCase> }] : []),
+    ...(storage ? [{ name: STORAGE_WORDS.storage, value: storage }] : []),
     // a title with sources has these in the table of its fields
     ...(item.fieldSources ? [] : [{ name: 'description', value: item.description || null }]),
     { name: 'runtime', value: item.runtimeMin != null ? `${fmtCount(item.runtimeMin)} min` : null },
@@ -1059,13 +1064,14 @@ function overviewFacts(item: Item, storage?: string | null): Fact[] {
   ];
 }
 
-function Overview({ item }: { item: Item }) {
+function Overview({ item, move }: { item: Item; move: TitleMove }) {
   // The storage the title is kept on, under the fields: asked apart from the
   // title, and only the movies, series and episodes have one. It is null while
   // the catalog has one storage; a katalog-manager that knows none refuses the
   // question: either way there is nothing to say.
-  const { data } = useQuery<{ item: { storage: string | null } | null }>(ITEM_STORAGE_Q, { id: item.id }, [item.id]);
-  const storage = data?.item?.storage;
+  // Read again once a move is over.
+  const { data } = useQuery<{ item: { storage: string | null } | null }>(ITEM_STORAGE_Q, { id: item.id }, [item.id, move.over]);
+  const storage = data?.item?.storage ? move.storage(data.item.storage) : null;
   return (
     <div className="kat__view">
       {item.fieldSources && <FieldsTable item={item} />}
