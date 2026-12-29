@@ -37,6 +37,7 @@ own, `skipLink={false}`):
 | catalog admin | rules | `rules` |
 | catalog admin | leftovers | `leftovers` |
 | catalog admin | libraries | `libraries` |
+| catalog admin | storages | `storages` (only with a further volume and the layout `v2`; see Storages) |
 | catalog admin | settings | `settings` |
 
 The catalog's own address leads to **movies** with its query, and with
@@ -351,10 +352,28 @@ has no rules check, and the rest of the console works.
 A title's head says what it waits for where a pending or running step says so
 in its `details`: **waits for** storage or permission, with the **subtitle
 file** or the **record** that can't be read. On the **steps** tab the step
-says it instead. The console reads two forms, katalog-manager's
-`waits_for=<reason> subtitle_file=<name>` (or `record=<name>`) and the
-transcoder's `waiting=storage why=…`; any other text shows nothing. While a
+says it instead. A title that waits for a storage says **waits for** room,
+storage or `<name>: not mounted`. The console reads three forms:
+katalog-manager's `waits_for=<reason> subtitle_file=<name>` (or
+`record=<name>`); its `waits_for=no-room`, `storage-away` and
+`not-mounted:<name>`, with what the step said before after a `;`; and the
+transcoder's `waiting=storage why=…`. Any other text shows nothing. While a
 title waits it is read again every 10 seconds, and on the catalog's events.
+
+## Storages
+
+Catalog admin's **storages** view is in the navigation, after libraries, only
+while a volume beyond `media` is mounted and the library's layout is `v2`
+(`library.layout`); elsewhere, and against a katalog-manager without
+`storages`, its address leads where an unknown one does. It lists the storages
+(name, state, new titles, size, free, promised, leaves free, when full,
+titles), with **edit** and, for a storage that holds no title, **remove** in a
+row's menu, and **add storage** while a mounted volume is no storage yet. A
+storage that never said its size shows a dash. What katalog-manager refuses
+stands in the dialog that asked, its sentence under **details**. The list is
+read again every 30 seconds, on the catalog's events and when the window comes
+back to the front. While there is more than one storage, a title's overview
+says which it lies on.
 
 ## Leftovers
 
@@ -472,7 +491,13 @@ http://localhost:8794/katalog-manage/leftovers is the leftovers view:
 `?mock=noleftovers`, `unread`, `onlyunread`, `manyleftovers` and `old` are its
 states, and `mock-fail=removeLeftovers=stands` (or `busy`, `partly`) its
 removal's. A title's page waits with `?mock=waits` (`waitsrecord`,
-`waitstranscode`, `waitsodd`). `?mock=noplaces` is a katalog-manager that does
+`waitstranscode`, `waitsodd`, and for a storage `waitsroom`, `waitsaway`,
+`waitsmount`). http://localhost:8794/katalog-manage/storages is the storages
+view with `?mock=storages` (`storagesfull`, `storagesaway`, `storagesnosize`,
+`storagesbare`, `storagesone`, `storagesdown`); `storageslegacy`,
+`storagesnovolume` and `old` have no such view, and
+`mock-fail=removeStorage=STORAGE_HOLDS_TITLES` (or another refusal's code, for
+`addStorage` and `updateStorage` too) refuses. `?mock=noplaces` is a katalog-manager that does
 not say a file's storage and the path within it, nor what is in it, on a title's
 page and in the leftovers. On a title's files, `?mock=manytracks` has eleven
 sound tracks and thirty subtitles, and `norecord` files without a record.
