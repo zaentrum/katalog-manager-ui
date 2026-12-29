@@ -23,7 +23,8 @@ export interface TitleMove {
   head: ReactNode;
   /** the storage's value on the tab details, with the button move */
   storage: (name: string) => ReactNode;
-  /** counts the moves that came to an end: the title lies elsewhere now */
+  /** counts up where the title lies elsewhere now: a move came to an end, or
+   *  one ordered found it there already */
   over: number;
   dialog: ReactNode;
 }
@@ -53,18 +54,20 @@ export function useTitleMove(itemId: string, type: string | null | undefined, pa
   // So is a question not answered yet: the button comes with its answer
   useRereadWhileWaiting(!!on || (ask && !moving.data), tick);
 
-  // a move that is over changed where the title lies
+  // where the title lies is read anew, and the title
   const [over, setOver] = useState(0);
-  const was = useRef(false);
   const latest = useRef(onOver);
   latest.current = onOver;
+  const readAnew = useCallback(() => {
+    setOver((n) => n + 1);
+    latest.current();
+  }, []);
+  // a move that is over changed where the title lies
+  const was = useRef(false);
   useEffect(() => {
-    if (was.current && !on && moving.data) {
-      setOver((n) => n + 1);
-      latest.current();
-    }
+    if (was.current && !on && moving.data) readAnew();
     was.current = !!on;
-  }, [on, moving.data]);
+  }, [on, moving.data, readAnew]);
 
   // ---- the dialog
 
@@ -91,19 +94,25 @@ export function useTitleMove(itemId: string, type: string | null | undefined, pa
       void dialog.send(
         couldnt('move', 'the title'),
         async () => {
+          let added: number;
           try {
-            await gql(MOVE_TITLE, { itemId, storage });
+            added = (await gql<{ moveTitle: unknown[] }>(MOVE_TITLE, { itemId, storage })).moveTitle.length;
           } catch (e) {
             if (!saidByServer(codeOf(e))) throw e;
             return { done: false, text: '', details: e instanceof Error ? e.message : String(e) };
           }
-          ordered.current = true;
           refetch();
+          // no move added: the title lies there already, and the page was behind
+          if (added === 0) {
+            readAnew();
+            return { done: true, text: '' };
+          }
+          ordered.current = true;
           return { done: true, text: W.added };
         },
         () => setFrom(null),
       ),
-    [dialog, gql, itemId, refetch],
+    [dialog, gql, itemId, refetch, readAnew],
   );
 
   return {
