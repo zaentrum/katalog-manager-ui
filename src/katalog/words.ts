@@ -433,14 +433,53 @@ export const CHECK_RUNNING = { name: 'check', value: 'running' } as const satisf
 // name; the value is their count.
 export const NOT_JUDGED = 'not judged';
 
-// What a title waits for: the facts' names and the two reasons.
+// What a title waits for: the facts' names and the reasons.
 export const WAIT_WORDS = {
   waiting: 'waiting',
   waitsFor: 'waits for',
   storage: 'storage',
   permission: 'permission',
+  room: 'room',
+  // a volume the step's worker has not mounted, by its name
+  notMounted: (name: string) => `${name}: not mounted`,
   subtitleFile: 'subtitle file',
   record: 'record',
+} as const;
+
+// The view storages (section Storages): its columns, the states, its dialogs
+// and toasts, and the fact of a title's storage.
+export const STORAGE_WORDS = {
+  heading: 'storages',
+  name: 'name',
+  state: 'state',
+  newTitles: 'new titles',
+  size: 'size',
+  free: 'free',
+  promised: 'promised',
+  leavesFree: 'leaves free',
+  whenFull: 'when full',
+  titles: 'titles',
+  connected: 'connected',
+  nearlyFull: 'nearly full',
+  full: 'full',
+  away: 'away',
+  yes: 'yes',
+  no: 'no',
+  wait: 'wait',
+  edit: 'edit',
+  remove: 'remove',
+  removeStorage: 'remove storage',
+  addStorage: 'add storage',
+  volume: 'volume',
+  cancel: 'cancel',
+  save: 'save changes',
+  added: 'Storage added',
+  saved: 'Storage saved',
+  removed: 'Storage removed',
+  storage: 'storage',
+  none: 'none',
+  what: 'the storages',
+  loading: 'Loading the storages',
 } as const;
 
 // A title's files: the columns, the kinds, and the diagnostics' two facts of

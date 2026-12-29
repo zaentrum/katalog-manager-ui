@@ -44,6 +44,25 @@ test('a text that is no wait says nothing', () => {
   }
 });
 
+test('a title that waits on a storage says room, storage or the volume that is not mounted', () => {
+  assert.deepEqual(facts(step('waits_for=no-room', 'pending', 'transcode')), [['waits for', 'room']]);
+  assert.deepEqual(facts(step('waits_for=storage-away', 'pending', 'transcode')), [['waits for', 'storage']]);
+  assert.deepEqual(facts(step('waits_for=not-mounted:fast', 'pending', 'transcode')), [['waits for', 'fast: not mounted']]);
+  // a step that reads the original keeps what it said before after "; "
+  assert.deepEqual(facts(step('waits_for=storage-away; the source was replaced', 'pending', 'takein')), [['waits for', 'storage']]);
+  assert.deepEqual(facts(step('waits_for=not-mounted:fast-2; a; b', 'pending', 'chapter')), [['waits for', 'fast-2: not mounted']]);
+  for (const d of ['waits_for=no-rooms', 'waits_for=no-room x', 'waits_for=not-mounted:', 'waits_for=not-mounted:Fast', 'waits_for=not-mounted:2fast', 'waits_for=not-mounted:' + 'a'.repeat(31), 'note: waits_for=no-room']) {
+    assert.equal(waitOf(step(d)), null, d);
+  }
+  assert.equal(waitOf(step('waits_for=no-room', 'done')), null);
+});
+
+test('room, storage and two volumes not mounted are each said; storage once beside a file’s', () => {
+  const steps = [step('waits_for=no-room'), step('waits_for=not-mounted:fast'), step('waits_for=not-mounted:archive'), step('waits_for=storage-away'), step('waits_for=not-mounted:fast')];
+  assert.deepEqual(facts(...steps), [['waits for', 'room'], ['waits for', 'fast: not mounted'], ['waits for', 'archive: not mounted'], ['waits for', 'storage']]);
+  assert.deepEqual(facts(step('waits_for=storage-away'), step('waits_for=storage subtitle_file=a.srt')), [['waits for', 'storage'], ['subtitle file', 'a.srt']]);
+});
+
 test('one wait is said once: the same twice, and one without a file beside one that names it', () => {
   const file = step('waits_for=storage subtitle_file=a.srt');
   assert.deepEqual(facts(step('waiting=storage why=x', 'in_progress', 'transcode'), file, { ...file, step: 'takein' }), [['waits for', 'storage'], ['subtitle file', 'a.srt']]);
