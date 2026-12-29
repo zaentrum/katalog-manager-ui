@@ -27,7 +27,7 @@ const cancel = (onClose: () => void) => (
 // would come to. Its place is held while it is asked.
 function PassPlanFacts({ name, to }: { name: string; to: string }) {
   const { data, error, retry } = useAsked<{ storage: { passPlan: PassPlan | null } | null }>(PASS_PLAN_Q, { name, to });
-  if (error) return <AskFailed error={error} onRetry={retry} />;
+  if (error) return <AskFailed what="the finished titles" error={error} onRetry={retry} />;
   const plan = data?.storage?.passPlan;
   return (
     <div aria-live="polite" aria-busy={!data || undefined}>

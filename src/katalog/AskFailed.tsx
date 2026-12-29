@@ -5,8 +5,8 @@ import { codeOf } from '../lib/errors';
 import { ReadFailed } from './States';
 import { saidByServer } from './storages';
 
-export function AskFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+export function AskFailed({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
   const said = error instanceof Error ? error.message : String(error);
   if (saidByServer(codeOf(error))) return <Banner state="error">{said}</Banner>;
-  return <ReadFailed action="load" what="the storages" error={said} onRetry={onRetry} />;
+  return <ReadFailed action="load" what={what} error={said} onRetry={onRetry} />;
 }

@@ -189,9 +189,9 @@ function MoveTitleDialog({
           <Select value={chosen} options={chosen ? options : [{ label: '—', value: '' }]} disabled={busy} onChange={(e) => setChosen(e.target.value)} />
         </Field>
         {names.error ? (
-          <AskFailed error={names.error} onRetry={names.retry} />
+          <AskFailed what="the storages" error={names.error} onRetry={names.retry} />
         ) : plan.error ? (
-          <AskFailed error={plan.error} onRetry={plan.retry} />
+          <AskFailed what="the size" error={plan.error} onRetry={plan.retry} />
         ) : (
           <div aria-live="polite" aria-busy={!to || undefined}>
             <Facts
