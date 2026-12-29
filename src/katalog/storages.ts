@@ -30,6 +30,9 @@ export interface Volumes {
 
 export interface StoragesData {
   storages: Storage[];
+}
+
+export interface VolumesData {
   folderChoices: Volumes;
 }
 
@@ -41,7 +44,6 @@ interface Setting {
 
 export interface Probe {
   storages: { name: string }[];
-  folderChoices: Volumes;
   settings: Setting[];
 }
 
@@ -50,14 +52,18 @@ export const FIRST_STORAGE = 'media';
 
 export const STORAGES_Q = `query Storages {
   storages { name newTitles leaveFree whenFull state since sizeBytes freeBytes promisedBytes movies episodes titles }
+}`;
+
+// the volumes are asked by themselves: listing them can hang while a storage
+// is away, and nothing else waits for it
+export const VOLUMES_Q = `query StorageVolumes {
   folderChoices { folders { volume } }
 }`;
 
-// what the page is decided from: that the catalog knows storages, the volumes
-// mounted and the library's layout
+// what the page is decided from: the storages the catalog knows and the
+// library's layout; the volumes only where these do not say it
 export const PROBE_Q = `query StoragesPage {
   storages { name }
-  folderChoices { folders { volume } }
   settings { id key valueText }
 }`;
 
@@ -81,10 +87,13 @@ export function layoutOf(settings: readonly Setting[]): 'v2' | 'legacy' {
   return (row?.valueText ?? '').trim().toLowerCase() === 'v2' ? 'v2' : 'legacy';
 }
 
-/** Whether the console has the page: the platform mounts a volume beside the
- *  first one, and the layout is v2. */
-export function hasStoragesPage(p: Probe): boolean {
-  return p.folderChoices.folders.some((f) => f.volume !== FIRST_STORAGE) && layoutOf(p.settings) === 'v2';
+/** Whether the console has the page: the layout is v2, and the catalog knows
+ *  more than one storage or the platform mounts a volume beside the first one.
+ *  null where only the volumes, not given, can tell. */
+export function hasStoragesPage(p: Probe, volumes: Volumes | null): boolean | null {
+  if (layoutOf(p.settings) !== 'v2') return false;
+  if (p.storages.length > 1) return true;
+  return volumes ? volumes.folders.some((f) => f.volume !== FIRST_STORAGE) : null;
 }
 
 /** The mounted volumes that are no storage: what add storage offers. */
@@ -147,9 +156,11 @@ export const formOf = (s: Storage): StorageForm => ({
   whenFull: s.whenFull ?? 'wait',
 });
 
-/** The per cent typed; null where it is no whole number. */
+/** The per cent typed; null where it is no whole number from 1 to 50. */
 export function leaveFreeOf(text: string): number | null {
-  return /^\s*\d{1,9}\s*$/.test(text) ? Number(text) : null;
+  if (!/^\s*\d{1,9}\s*$/.test(text)) return null;
+  const n = Number(text);
+  return n >= 1 && n <= 50 ? n : null;
 }
 
 export interface StorageChange {

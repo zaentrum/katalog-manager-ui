@@ -13,6 +13,7 @@
 //   storagesone     one storage, the volume fast mounted, layout v2
 //   storageslegacy  the volume fast mounted, layout legacy: no page
 //   storagesnovolume  layout v2 and no further volume: no page
+//   storagesunmounted  fast away, its volume no longer mounted: the page stays
 //   storagesdown    the storages can't be read
 //   old             a katalog-manager that knows no storages
 // Cookie mock-fail: addStorage, updateStorage and removeStorage =<the code of a
@@ -58,6 +59,7 @@ function seeded(scenario) {
     case 'storagesfull':
       return [media(), fast({ state: 'FULL', freeBytes: 60 * GB, whenFull: 'media' })];
     case 'storagesaway':
+    case 'storagesunmounted':
       return [media(), fast({ state: 'AWAY' })];
     case 'storagesnosize':
       return [media(), fast({ state: 'AWAY', sizeBytes: null, freeBytes: null })];
@@ -79,7 +81,7 @@ const VOLUMES = {
   storageslegacy: ['media', 'fast'],
 };
 const volumesOf = (scenario) => ({ folders: (VOLUMES[scenario] ?? ['media']).map((volume) => ({ volume })) });
-const V2 = ['storages', 'storagesfull', 'storagesaway', 'storagesnosize', 'storagesbare', 'storagesdown', 'storagesone', 'storagesnovolume'];
+const V2 = ['storages', 'storagesfull', 'storagesaway', 'storagesnosize', 'storagesbare', 'storagesdown', 'storagesone', 'storagesnovolume', 'storagesunmounted'];
 const layoutRows = (scenario) => (V2.includes(scenario) ? [{ id: 'l1', key: 'library.layout', valueText: 'v2' }] : []);
 
 const held = new Map();
@@ -108,6 +110,7 @@ export function storagesAnswer(query, vars, scenario, mode, settings) {
     if (mutation === 'updateStorage') return updateStorage(vars, scenario);
     return removeStorage(vars, scenario);
   }
+  if (/query StorageVolumes\b/.test(query)) return { data: { folderChoices: volumesOf(scenario) } };
   if (!/\bstorages\s*\{/.test(query)) return null;
   if (old) return unknownField('storages', 'Query');
   const probe = /\bsettings\s*\{/.test(query);
@@ -115,7 +118,6 @@ export function storagesAnswer(query, vars, scenario, mode, settings) {
   return {
     data: {
       storages: storagesOf(scenario).map(shown),
-      folderChoices: volumesOf(scenario),
       ...(probe ? { settings: [...settings, ...layoutRows(scenario)] } : {}),
     },
   };

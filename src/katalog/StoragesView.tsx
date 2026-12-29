@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionMenu, DataTable, DateCell, Heading, KeepCase, Status, Toolbar } from '@nalet/design-system';
 import type { DataTableColumn } from '@nalet/design-system';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
@@ -6,7 +6,6 @@ import { Navigate } from 'react-router-dom';
 import { codeOf } from '../lib/errors';
 import { useGql } from '../lib/gql';
 import { debounced, useCatalogStream } from '../lib/stream';
-import { useQuery } from '../lib/useQuery';
 import { hidden, useBackToFront } from '../lib/visible';
 import { useStorages } from './KatalogLayout';
 import { AddStorageDialog, EditStorageDialog, RemoveStorageDialog } from './StorageDialogs';
@@ -15,6 +14,7 @@ import {
   REMOVE_STORAGE,
   STORAGES_Q,
   UPDATE_STORAGE,
+  VOLUMES_Q,
   bytesText,
   editable,
   freeVolumes,
@@ -28,10 +28,12 @@ import {
   type Storage,
   type StorageChange,
   type StoragesData,
+  type VolumesData,
 } from './storages';
 import { CouldntLoad, Loading, Nothing, ReadFailed } from './States';
 import { STORAGES_POPIN } from './tables';
 import { useDialog, useOutcome } from './useOutcome';
+import { useSteadyRead } from './useSteadyRead';
 import { STORAGE_WORDS as W, TOASTS, actionsFor, couldnt } from './words';
 
 /** How often the open view is read again: what is free and whether a storage
@@ -59,16 +61,32 @@ export function StoragesRoute() {
 // with edit, remove and add storage.
 export function StoragesView() {
   const gql = useGql();
-  const { data, error, refetch } = useQuery<StoragesData>(STORAGES_Q);
+  // two reads: the table does not wait for the volumes, which only add storage
+  // needs
+  const list = useSteadyRead<StoragesData>(STORAGES_Q);
+  const volumes = useSteadyRead<VolumesData>(VOLUMES_Q);
+  const { data, error } = list;
+  const { refetch: rereadList, tick: tickList, retry: retryList } = list;
+  const { refetch: rereadVolumes, tick: tickVolumes, retry: retryVolumes } = volumes;
+  const refetch = useCallback(() => {
+    rereadList();
+    rereadVolumes();
+  }, [rereadList, rereadVolumes]);
+  const retry = () => {
+    retryList();
+    retryVolumes();
+  };
   const refresh = useMemo(() => debounced(refetch, 1200), [refetch]);
   useCatalogStream(refresh);
   useBackToFront(refetch);
   useEffect(() => {
     const t = setInterval(() => {
-      if (!hidden()) refetch();
+      if (hidden()) return;
+      tickList();
+      tickVolumes();
     }, STORAGES_REREAD_MS);
     return () => clearInterval(t);
-  }, [refetch]);
+  }, [tickList, tickVolumes]);
 
   // the page's own banner: where a dialog's send fails after the dialog was left
   const page = useOutcome();
@@ -88,9 +106,35 @@ export function StoragesView() {
     refetch();
   });
 
+  const storages = data?.storages ?? [];
+  const free = data && volumes.data ? freeVolumes(volumes.data.folderChoices, storages) : [];
+
+  // Once the last free volume became a storage, add storage is gone, and the
+  // focus it was given back would fall to the page: the new row's menu takes it.
+  const view = useRef<HTMLDivElement>(null);
+  const added = useRef<string | null>(null);
+  useEffect(() => {
+    const name = added.current;
+    if (!name || adding || !storages.some((s) => s.name === name)) return;
+    added.current = null;
+    const at = document.activeElement;
+    if (free.length > 0 || (at && at !== document.body && at.isConnected)) return;
+    Array.from(view.current?.querySelectorAll('button') ?? [])
+      .find((b) => b.getAttribute('aria-label') === actionsFor(name))
+      ?.focus();
+  });
+
   // One change, sent from its dialog. The catalog's refusal stands in the
   // dialog, and the list is read again as what it was refused for may show.
-  async function send(dialog: ReturnType<typeof useDialog>, asked: string, done: string, query: string, vars: Record<string, unknown>, close: () => void) {
+  async function send(
+    dialog: ReturnType<typeof useDialog>,
+    asked: string,
+    done: string,
+    query: string,
+    vars: Record<string, unknown>,
+    close: () => void,
+    after?: () => void,
+  ) {
     await dialog.send(
       asked,
       async () => {
@@ -101,6 +145,7 @@ export function StoragesView() {
           if (!saidByServer(codeOf(e))) throw e;
           return { done: false, text: '', details: e instanceof Error ? e.message : String(e) };
         }
+        after?.();
         refetch();
         return { done: true, text: done };
       },
@@ -116,9 +161,6 @@ export function StoragesView() {
     }
     void send(editDialog, couldnt('save', 'the storage'), W.saved, UPDATE_STORAGE, { ...change }, close);
   }
-
-  const storages = data?.storages ?? [];
-  const free = data ? freeVolumes(data.folderChoices, storages) : [];
 
   const columns: DataTableColumn<Storage>[] = [
     { id: 'name', header: W.name, importance: 'high', cell: (s) => <span className="kat__nowrap"><KeepCase>{s.name}</KeepCase></span> },
@@ -188,10 +230,10 @@ export function StoragesView() {
   ];
 
   return (
-    <div className="kat__view kat__storages">
+    <div ref={view} className="kat__view kat__storages">
       <Heading level={2}>{W.heading}</Heading>
-      {/* only while a mounted volume is left to be made a storage */}
-      {free.length > 0 && (
+      {/* only while the volumes are known and one is left to be made a storage */}
+      {free.length > 0 && !volumes.error && (
         <Toolbar
           label={W.heading}
           actions={[
@@ -210,9 +252,9 @@ export function StoragesView() {
         />
       )}
       {page.banner}
-      {error && data && <ReadFailed what="the storages" error={error} onRetry={refetch} />}
+      {data && (error ?? volumes.error) && <ReadFailed what="the storages" error={(error ?? volumes.error)!} onRetry={retry} />}
       {error && !data ? (
-        <CouldntLoad what="the storages" error={error} onRetry={refetch} />
+        <CouldntLoad what="the storages" error={error} onRetry={retry} />
       ) : !data ? (
         <Loading what="Loading the storages" />
       ) : (
@@ -243,7 +285,11 @@ export function StoragesView() {
           busy={addDialog.busy}
           banner={addDialog.banner}
           onClose={() => setAdding(false)}
-          onAdd={(volume) => void send(addDialog, couldnt('add', 'the storage'), W.added, ADD_STORAGE, { volume }, () => setAdding(false))}
+          onAdd={(volume) =>
+            void send(addDialog, couldnt('add', 'the storage'), W.added, ADD_STORAGE, { volume }, () => setAdding(false), () => {
+              added.current = volume;
+            })
+          }
         />
       )}
       {removing && (
