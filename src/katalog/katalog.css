@@ -1252,9 +1252,11 @@
     padding-inline: var(--s-1);
     row-gap: 0;
   }
-  /* the badge "not listed" stands under the title */
+  /* the badge "not listed" stands under the title, its words in the middle of
+     its frame: a flex box of its own width, as another display loses that */
   .kat__episode-title .nc-badge {
-    display: table;
+    display: flex;
+    width: fit-content;
   }
   /* a season's four numbers stay on one line on a phone */
   .kat__season-button {
