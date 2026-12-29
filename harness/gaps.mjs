@@ -127,19 +127,29 @@ const row = (s) => ({
   hasOriginal: null, originalBytes: null, packageBytes: null, ...numbers(s), gapCount: gapCount(s),
 });
 
-const GAPS = { SOME: (n) => n > 0, NONE: (n) => n === 0, UNKNOWN: (n) => n === null };
-const VALUE = {
-  TITLE: (r) => r.title.toLowerCase(), YEAR: (r) => r.year, SEASONS: (r) => r.seasonCount, EPISODES: (r) => r.episodeCount,
-  GAPS: (r) => r.gapCount, READY_EPISODES: (r) => r.readyEpisodeCount, GONE_EPISODES: (r) => r.goneEpisodeCount,
-  EPISODES_SIZE: (r) => r.episodeBytes, ADDED: (r) => r.createdAt,
-};
+// the filter missing and a row's value to sort by; no function is looked up by
+// a name the request brings
+const picked = (gaps, n) => (gaps === 'SOME' ? n > 0 : gaps === 'NONE' ? n === 0 : n === null);
+function valueOf(sort, r) {
+  switch (sort) {
+    case 'TITLE': return r.title.toLowerCase();
+    case 'YEAR': return r.year;
+    case 'SEASONS': return r.seasonCount;
+    case 'EPISODES': return r.episodeCount;
+    case 'GAPS': return r.gapCount;
+    case 'READY_EPISODES': return r.readyEpisodeCount;
+    case 'GONE_EPISODES': return r.goneEpisodeCount;
+    case 'EPISODES_SIZE': return r.episodeBytes;
+    default: return r.createdAt;
+  }
+}
 const compare = (x, y, dir) =>
   // one without the value comes last either way
   x == null || y == null ? (x == null) - (y == null) : dir * (typeof x === 'string' ? x.localeCompare(y) : x - y);
 
 function titles(vars, scenario) {
   const search = (vars.search ?? '').trim().toLowerCase();
-  const value = VALUE[vars.sort] ?? VALUE.ADDED;
+  const value = (r) => valueOf(vars.sort, r);
   const dir = (vars.descending ?? vars.sort !== 'TITLE') ? -1 : 1;
   return all(scenario)
     .map(row)
@@ -147,7 +157,7 @@ function titles(vars, scenario) {
     .filter((r) => vars.year == null || r.year === vars.year)
     .filter((r) => !vars.library || r.inLibrary.id === vars.library)
     .filter((r) => !vars.match || r.match === vars.match)
-    .filter((r) => !vars.gaps || GAPS[vars.gaps](r.gapCount))
+    .filter((r) => !vars.gaps || picked(vars.gaps, r.gapCount))
     .sort((a, b) => compare(value(a), value(b), dir) || a.title.localeCompare(b.title));
 }
 
