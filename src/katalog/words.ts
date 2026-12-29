@@ -482,6 +482,42 @@ export const STORAGE_WORDS = {
   leaveFreeRange: 'a whole number from 1 to 50',
 } as const;
 
+// Moves between storages (section Moves between storages): the storages'
+// columns, the dialog's plan, the table moves, and a title's move.
+export const MOVE_WORDS = {
+  finishedTitles: 'finished titles',
+  stay: 'stay',
+  toGo: 'to go',
+  notMoved: 'not moved',
+  titles: 'titles',
+  size: 'size',
+  free: 'free',
+  fits: 'fits',
+  yes: 'yes',
+  no: 'no',
+  heading: 'moves',
+  storage: 'storage',
+  state: 'state',
+  title: 'title',
+  from: 'from',
+  to: 'to',
+  waitsFor: 'waits for',
+  done: 'done',
+  copying: 'copying',
+  checking: 'checking',
+  waiting: 'waiting',
+  moved: 'moved',
+  stays: 'stays',
+  endMove: 'end move',
+  move: 'move',
+  moveTitle: 'move title',
+  movesTo: 'moves to',
+  episodes: 'episodes',
+  cancel: 'cancel',
+  added: 'Move added',
+  ended: 'Move ended',
+} as const;
+
 // A title's files: the columns, the kinds, and the diagnostics' two facts of
 // the source.
 export const FILE_WORDS = {

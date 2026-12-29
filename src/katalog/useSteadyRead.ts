@@ -18,21 +18,27 @@ export interface SteadyRead<T> {
 /** useSteadyRead runs a query as steady has it: unlike useQuery it never calls
  *  a read off for a newer one, so a slow answer is shown, and it gives up past
  *  the limit. */
-export function useSteadyRead<T>(query: string): SteadyRead<T> {
+export function useSteadyRead<T>(query: string | null, variables?: Record<string, unknown>): SteadyRead<T> {
   const gql = useGql();
   const gqlRef = useRef(gql);
   gqlRef.current = gql;
   const [state, setState] = useState<{ data: T | null; error: string | null }>({ data: null, error: null });
   const handle = useRef<Steady | null>(null);
+  const vars = variables ? JSON.stringify(variables) : undefined;
   useEffect(() => {
-    const h = steady<T>((signal) => gqlRef.current<T>(query, undefined, undefined, signal), {
+    // null: nothing to ask
+    if (query === null) return;
+    const h = steady<T>((signal) => gqlRef.current<T>(query, vars === undefined ? undefined : (JSON.parse(vars) as Record<string, unknown>), undefined, signal), {
       data: (data) => setState({ data, error: null }),
       error: (error) => setState((was) => ({ data: was.data, error })),
     });
     handle.current = h;
     h.read();
-    return () => h.stop();
-  }, [query]);
+    return () => {
+      handle.current = null;
+      h.stop();
+    };
+  }, [query, vars]);
   const refetch = useCallback(() => handle.current?.read(), []);
   const tick = useCallback(() => handle.current?.tick(), []);
   const retry = useCallback(() => {

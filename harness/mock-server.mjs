@@ -1054,7 +1054,7 @@ const ACTIVITY = [
 // 400, 403 and 404 answer that HTTP status; notdone answers what the server
 // says when it did not do it; partly answers some done, some not; slow502
 // waits three seconds, then answers 502 (the page can be left meanwhile).
-const MUTATIONS = ['addStorage', 'updateStorage', 'removeStorage', 'removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
+const MUTATIONS = ['addStorage', 'updateStorage', 'removeStorage', 'moveTitle', 'endMove','removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
 function mutationOf(query) {
   return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*[({]`).test(query)) ?? null;
 }

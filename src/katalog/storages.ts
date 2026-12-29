@@ -3,7 +3,9 @@
 // says and offers. No React, so `npm test` runs it under node as it is.
 import { fmtBytes } from './compliance.ts';
 import { fmtCount } from './numbers.ts';
-import { STORAGE_WORDS as W } from './words.ts';
+import { MOVE_WORDS, STORAGE_WORDS as W } from './words.ts';
+
+const W_STAY = MOVE_WORDS.stay;
 
 export interface Storage {
   name: string;
@@ -22,6 +24,31 @@ export interface Storage {
   episodes: number;
   /** movies, series and episodes together */
   titles: number;
+  // asked apart (PASSING_Q), and missing where katalog-manager knows no moves
+  /** stay, or the name of the storage its finished titles go to */
+  finishedTo?: string | null;
+  toGo?: number | null;
+  notMoved?: number | null;
+}
+
+/** Where a storage's finished titles go, and how many are not there yet. */
+export interface Passing {
+  name: string;
+  finishedTo: string | null;
+  toGo: number | null;
+  notMoved: number | null;
+}
+
+export interface PassingData {
+  storages: Passing[];
+}
+
+/** What a storage's finished titles going to another would come to. */
+export interface PassPlan {
+  titles: number;
+  sizeBytes: number;
+  freeBytes: number;
+  fits: boolean;
 }
 
 export interface Volumes {
@@ -69,11 +96,29 @@ export const PROBE_Q = `query StoragesPage {
 
 export const ITEM_STORAGE_Q = `query ItemStorage($id: ID!) { item(id: $id) { storage } }`;
 
-export const ADD_STORAGE = `mutation AddStorage($volume: String!) { addStorage(volume: $volume) { name } }`;
+// asked apart from the table: a katalog-manager that knows storages and no
+// moves refuses these, and the table stays
+export const PASSING_Q = `query StoragesPassing {
+  storages { name finishedTo toGo notMoved }
+}`;
+
+export const PASS_PLAN_Q = `query StoragePassPlan($name: String!, $to: String!) {
+  storage(name: $name) { passPlan(to: $to) { titles sizeBytes freeBytes fits } }
+}`;
+
+/** The finished titles of a storage stay where they are. */
+export const STAY = 'stay';
+
+export const ADD_STORAGE =`mutation AddStorage($volume: String!) { addStorage(volume: $volume) { name } }`;
 export const UPDATE_STORAGE = `mutation UpdateStorage($name: String!, $newTitles: Boolean, $leaveFree: Int, $whenFull: String) {
   updateStorage(name: $name, newTitles: $newTitles, leaveFree: $leaveFree, whenFull: $whenFull) { name }
 }`;
-export const REMOVE_STORAGE = `mutation RemoveStorage($name: String!) { removeStorage(name: $name) }`;
+// sent only where finished titles changed: a katalog-manager without moves
+// doesn't take the argument
+export const UPDATE_STORAGE_PASSING = `mutation UpdateStorage($name: String!, $newTitles: Boolean, $leaveFree: Int, $whenFull: String, $finishedTo: String) {
+  updateStorage(name: $name, newTitles: $newTitles, leaveFree: $leaveFree, whenFull: $whenFull, finishedTo: $finishedTo) { name }
+}`;
+export const REMOVE_STORAGE =`mutation RemoveStorage($name: String!) { removeStorage(name: $name) }`;
 
 /** True for the refusal of a katalog-manager that knows no storages. */
 export function noStorages(error: string | null | undefined): boolean {
@@ -134,6 +179,22 @@ export function whenFullText(s: Pick<Storage, 'newTitles' | 'whenFull'>): string
 /** How many movies and episodes lie on it. */
 export const heldText = (s: Pick<Storage, 'movies' | 'episodes'>) => fmtCount(s.movies + s.episodes);
 
+// ---- finished titles
+
+export const finishedText = (s: Pick<Storage, 'finishedTo'>) => (!s.finishedTo ? NONE : s.finishedTo === STAY ? W_STAY : s.finishedTo);
+
+/** to go and not moved: a number while the titles go somewhere, "—" where
+ *  they stay. */
+export const passingText = (finishedTo: string | null | undefined, n: number | null | undefined) =>
+  !finishedTo || finishedTo === STAY || n === null || n === undefined ? NONE : fmtCount(n);
+
+/** The storages the finished titles of name can go to: those whose own stay.
+ *  None while another storage passes its titles on to this one. */
+export function targetsOf(name: string, passing: readonly Passing[]): string[] {
+  if (passing.some((p) => p.name !== name && p.finishedTo === name)) return [];
+  return passing.filter((p) => p.name !== name && p.finishedTo === STAY).map((p) => p.name);
+}
+
 // ---- what a row offers
 
 /** With one storage there is nothing to set, and the server knows none to. */
@@ -148,12 +209,15 @@ export interface StorageForm {
   newTitles: boolean;
   leaveFree: string;
   whenFull: string;
+  /** missing where the storage says nothing of its finished titles */
+  finishedTo?: string;
 }
 
 export const formOf = (s: Storage): StorageForm => ({
   newTitles: !!s.newTitles,
   leaveFree: s.leaveFree === null ? '' : String(s.leaveFree),
   whenFull: s.whenFull ?? 'wait',
+  ...(s.finishedTo ? { finishedTo: s.finishedTo } : {}),
 });
 
 /** The per cent typed; null where it is no whole number from 1 to 50. */
@@ -168,6 +232,7 @@ export interface StorageChange {
   newTitles?: true;
   leaveFree?: number;
   whenFull?: string;
+  finishedTo?: string;
 }
 
 /** What differs from the storage the dialog opened with; null for nothing. */
@@ -178,6 +243,7 @@ export function changesOf(was: Storage, form: StorageForm): StorageChange | null
   const free = leaveFreeOf(form.leaveFree);
   if (free !== null && free !== was.leaveFree) out.leaveFree = free;
   if (form.whenFull !== before.whenFull) out.whenFull = form.whenFull;
+  if (form.finishedTo !== before.finishedTo) out.finishedTo = form.finishedTo;
   return Object.keys(out).length > 1 ? out : null;
 }
 
