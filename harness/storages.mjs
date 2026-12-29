@@ -104,7 +104,9 @@ export function storagesAnswer(query, vars, scenario, mode, settings) {
   if (mutation) {
     if (old) return unknownField(mutation, 'Mutation');
     if (mode && REFUSALS[mode]) return refusal(mutation, mode);
-    return { addStorage, updateStorage, removeStorage }[mutation](vars, scenario);
+    if (mutation === 'addStorage') return addStorage(vars, scenario);
+    if (mutation === 'updateStorage') return updateStorage(vars, scenario);
+    return removeStorage(vars, scenario);
   }
   if (!/\bstorages\s*\{/.test(query)) return null;
   if (old) return unknownField('storages', 'Query');
