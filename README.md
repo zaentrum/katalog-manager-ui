@@ -27,6 +27,7 @@ own, `skipLink={false}`):
 |---|---|---|
 | catalog | movies | `movies` |
 | catalog | series | `series` |
+| catalog | missing | `missing` |
 | catalog | collections | `collections` |
 | catalog | other | `other` (in the navigation only while it holds something) |
 | catalog admin | needs attention | `attention` |
@@ -80,13 +81,13 @@ and kept in the browser.
 | View | Filters | Sorts |
 |---|---|---|
 | movies | search, genre, year, library, match, has original, file | added, title, year, original, package |
-| series | search, genre, year, library, match, file | added, title, year, seasons, episodes, ready, files gone, size |
+| series | search, genre, year, library, match, missing, file | added, title, year, seasons, episodes, missing, ready, files gone, size |
 | other | search, type, genre, year, library, has original, file | added, title, year, original, package |
 
 The newest added come first. **library** and **file** show only once the
 catalog has libraries. The search, the filters and the sort are in the address
-(`q`, `type`, `genre`, `year`, `library`, `match`, `original`, `file`, `sort`,
-`dir`), replaced in place; a value that is none of them is ignored. With
+(`q`, `type`, `genre`, `year`, `library`, `match`, `gaps`, `original`, `file`,
+`sort`, `dir`), replaced in place; a value that is none of them is ignored. With
 posters, and where a column that sorts is folded under the title, a select
 **sort** stands beside the switch. A catalog event reads the rows shown again,
 on until the last row shown is in the list again and at most 200 rows beyond
@@ -100,6 +101,33 @@ it only where something is to be seen to. A movie and a title of other have
 what they have on disk as katalog-manager records it (`hasOriginal`,
 `originalBytes`, `packageBytes`); a series has its seasons, episodes, ready
 episodes, files gone and size.
+
+### Missing episodes
+
+katalog-manager keeps a series' episode list, and says which episodes of it that
+have aired the library does not have. The view series has the column
+**missing** ("—" where that is unknown, last whichever way it sorts) and the
+filter **missing**: all, yes, no, unknown (`gaps=some`, `none`, `unknown`). A
+poster has one mark: the title's status where that is to be seen to, else
+"missing 12".
+
+A series' page has **missing** and **episode list** (the day it was read, or why
+there is none to compare with) among its facts. Its seasons and episodes are
+those of the list too: an episode that isn't there is a row with its number,
+title, day and **missing** or **not aired**, and is no link; a season lacking
+some reads "8 of 10". Where the list's numbers are not the library's, no episode
+stands as missing and one the list lacks says **not listed**.
+
+The view **missing** (`missing`) lists every missing episode, 50 at a time and
+the newest aired first: series, episode, title and aired. It has a search over
+both titles, a filter **library**, sorts by aired and by series (`q`,
+`library`, `sort`, `dir`), **series unknown** with their count, which leads to
+them in the view series, and **download CSV** (`/api/manage/gaps.csv`). A row
+leads to its series with the season open.
+
+Against a katalog-manager without the episode lists, the view series and a
+series' page are without these parts, and the view missing says it couldn't
+load.
 
 A series' page lists its seasons, each with its episodes, ready, failed and
 files gone; the episodes without a season stand after the numbered ones and the
@@ -434,7 +462,10 @@ seeded state. With `HARNESS_BASE=/katalog/`, http://localhost:8794/katalog/
 opens on movies, with series, other and `titles.csv`; `?mock=nolibraries` is a
 catalog without libraries, `?mock=noother` one with nothing in other,
 `?mock=noviews` a katalog-manager without a title's status and a series'
-numbers, and `?mock=old` one without the three views or libraries. http://localhost:8794/katalog-manage/scans
+numbers, and `?mock=old` one without the three views or libraries. `?mock=gaps`
+has series with episode lists, `gapsbig` adds one of 1,000 listed episodes, one
+of 40 seasons, a title of one very long word and a series with a list alone, and
+`?mock=nolists` is a katalog-manager without the lists. http://localhost:8794/katalog-manage/scans
 is the scans view; a scan started there ends a while later, `?mock=empty` has
 none and `?mock=old` is a katalog-manager without `scans`.
 http://localhost:8794/katalog-manage/leftovers is the leftovers view:
