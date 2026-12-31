@@ -263,9 +263,9 @@ file**, which opens delete and sends `fileWrong` with what was seen), `part`
 and `nothing` (**save** answers `answerMatch` and closes the dialog, as
 **match** does). A series has `match` and `nothing`; a title without a match,
 or without a file, only what applies to it. An episode's dialog has its file and
-its number, and `series` leads to its series' dialog; one without its number
-has `series` alone. The dialog opened again has the last answer chosen, with its
-day. No line of the delete dialog opened from here names a file or a folder; a
+its number, and `series` leads to its series' dialog; one without its season or
+episode number has `series` and `nothing`. The dialog opened again has the last
+answer chosen, with its day. No line of the delete dialog opened from here names a file or a folder; a
 removal that left a file is **partly deleted** all the same.
 
 Needs attention lists the **matches to check** (`matchChecks`, the first ten,

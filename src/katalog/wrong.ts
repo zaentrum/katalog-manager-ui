@@ -27,9 +27,10 @@ export function hasFile(item: Pick<WrongItem, 'assets' | 'coveredBy'>): boolean 
 export function wrongChoices(item: WrongItem): Wrong[] {
   if (item.match !== 'MATCHED' || !item.matchCheck) return [];
   if (item.type === 'series') return ['match', 'nothing'];
-  // of an episode without its numbers the server takes no answer and no file
-  // as the wrong one (NOT_MATCHED): there is its series alone
-  if (item.type === 'episode' && (item.seasonNumber == null || item.episodeNumber == null)) return ['series'];
+  // of an episode without its numbers the server takes no file as the wrong
+  // one and no part (NOT_MATCHED), but the answer that the match is right,
+  // else what people reported of it would stay on the list
+  if (item.type === 'episode' && (item.seasonNumber == null || item.episodeNumber == null)) return ['series', 'nothing'];
   const own: Wrong[] = hasFile(item) ? ['file', 'part', 'nothing'] : ['nothing'];
   return [item.type === 'episode' ? 'series' : 'match', ...own];
 }

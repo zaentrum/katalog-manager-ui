@@ -20,10 +20,13 @@ test('a movie has four answers, two without a file; a series two; an episode its
   assert.deepEqual(wrongChoices(item({ type: 'episode', assets: [] })), ['series', 'nothing']);
 });
 
-test('an episode without its season or its number has its series alone, whatever was answered', () => {
+test('an episode without its season or its number has series and nothing, none chosen as it opens', () => {
   for (const fields of [{ episodeNumber: null }, { seasonNumber: null }]) {
-    assert.deepEqual(wrongChoices(item({ type: 'episode', ...fields })), ['series']);
-    for (const answer of ['PART', 'RIGHT'] as const) assert.equal(firstWrong(item({ type: 'episode', matchCheck: { answer: { answer } }, ...fields })), null);
+    assert.deepEqual(wrongChoices(item({ type: 'episode', ...fields })), ['series', 'nothing']);
+    assert.equal(firstWrong(item({ type: 'episode', ...fields })), null);
+    // the last answer stands as for any episode; a part it can't be
+    assert.equal(firstWrong(item({ type: 'episode', matchCheck: { answer: { answer: 'RIGHT' } }, ...fields })), 'nothing');
+    assert.equal(firstWrong(item({ type: 'episode', matchCheck: { answer: { answer: 'PART' } }, ...fields })), null);
   }
   // a season 0 is a season
   assert.deepEqual(wrongChoices(item({ type: 'episode', seasonNumber: 0 })), ['series', 'file', 'part', 'nothing']);
