@@ -63,7 +63,7 @@ const rows = (page: Page) => page.locator('.kat__check');
 const go = (page: Page, i: number) => rows(page).nth(i).getByRole('button', { name: 'match by hand' });
 const dialog = (page: Page) => page.getByRole('dialog');
 // one of the choices of "wrong": the footer has a button "match" too
-const choice = (page: Page, name: string) => dialog(page).locator('.kat__switch').filter({ hasText: new RegExp(`^${name}$`) });
+const choice = (page: Page, name: string) => dialog(page).locator('.kat__wrong-choice').filter({ hasText: new RegExp(`^${name}$`) });
 
 const sideways = (page: Page, boxes: string) =>
   page.evaluate((selector) => Math.max(...[...document.querySelectorAll(selector)].map((box) => box.scrollWidth - box.clientWidth)), boxes);

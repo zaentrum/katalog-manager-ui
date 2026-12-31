@@ -362,7 +362,7 @@ test('an episode is matched through its series', async () => {
   assert.equal(c.find('.kat__match-banner'), null);
   await c.until(() => c.button('match by hand'), 'the button');
   await c.click(c.button('match by hand'));
-  await c.until(() => c.dialog() && c.find('.kat__episode', c.dialog()!), 'the episode’s dialog');
+  await c.until(() => c.dialog() && c.find('.kat__match-episode', c.dialog()!), 'the episode’s dialog');
   await c.click(c.button('series', c.dialog()!));
   await c.until(() => c.dialog() && cands(c).length, 'the series’ matches');
   assert.equal(c.requests(DIALOG).at(-1)!.variables.id, 'p1');

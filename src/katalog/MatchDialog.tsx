@@ -364,7 +364,7 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
                 key={c}
                 variant={wrong === c ? 'default' : 'ghost'}
                 size="sm"
-                className="kat__switch"
+                className="kat__wrong-choice"
                 // series leads to another dialog: it is not one that stays chosen
                 aria-pressed={c === 'series' ? undefined : wrong === c}
                 disabled={busy}
@@ -437,9 +437,9 @@ function Episode({ item }: { item: MatchItem }) {
   const minutes = fileMinutes(item);
   const viewers = item.matchCheck?.viewers;
   return (
-    <div className="kat__episode">
+    <div className="kat__match-episode">
       <Picture url={frameUrl(item)} className="kat__still" />
-      <div className="kat__episode-about">
+      <div className="kat__match-episode-about">
         <span className="kat__break">
           <KeepCase>{`${episodeLabel(item.seasonNumber, item.episodeNumber)} ${item.title}`}</KeepCase>
         </span>

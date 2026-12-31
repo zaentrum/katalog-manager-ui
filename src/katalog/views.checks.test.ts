@@ -39,8 +39,8 @@ const lines = (c: Console, row: Element) =>
 // the footer's button first: "match" is one of the choices of "wrong" too
 const inDialog = (c: Console, name: string | RegExp) => c.button(name, c.dialog()!.querySelector('.nc-modal__footer')!) ?? c.button(name, c.dialog()!);
 const cands = (c: Console) => c.all('.kat__cand', c.dialog()!);
-const switches = (c: Console) => c.all('.kat__switch', c.dialog()!).map((b) => c.text(b));
-const pressed = (c: Console) => c.all('.kat__switch[aria-pressed="true"]', c.dialog()!).map((b) => c.text(b));
+const switches = (c: Console) => c.all('.kat__wrong-choice', c.dialog()!).map((b) => c.text(b));
+const pressed = (c: Console) => c.all('.kat__wrong-choice[aria-pressed="true"]', c.dialog()!).map((b) => c.text(b));
 const footer = (c: Console) => c.all('.nc-modal__footer button', c.dialog()!).map((b) => c.text(b));
 const facts = (c: Console) =>
   c.all('.nc-facts__item', c.dialog()!).map((i) => `${c.text(i.querySelector('.nc-facts__name'))} ${c.text(i.querySelector('.nc-facts__value'))}`);
@@ -57,7 +57,7 @@ async function attention(state = '', answer?: (s: Answer) => Answer) {
 async function fromRow(c: Console, name: string) {
   const row = await c.until(() => rows(c).find((r) => c.text(r.querySelector('.kat__check-name')).startsWith(name)), `the row of ${name}`);
   await c.click(c.button('match by hand', row));
-  await c.until(() => c.dialog() && c.find('.kat__beside, .kat__episode', c.dialog()!), 'the dialog');
+  await c.until(() => c.dialog() && c.find('.kat__beside, .kat__match-episode', c.dialog()!), 'the dialog');
 }
 
 const press = async (c: Console, name: string) =>
@@ -256,7 +256,7 @@ test('an episode: its file and number, series, file, part and nothing with none 
   assert.deepEqual(names(c)[0], 'Pellam Bay · S01E04');
   assert.deepEqual(lines(c, rows(c)[0]), ['viewers 3']);
   await fromRow(c, 'Pellam Bay · S01E04');
-  assert.match(c.text(c.find('.kat__episode', c.dialog()!)), /S01E04.*The Tide/);
+  assert.match(c.text(c.find('.kat__match-episode', c.dialog()!)), /S01E04.*The Tide/);
   assert.ok(facts(c).includes('viewers 3'), facts(c).join());
   assert.deepEqual(switches(c), ['series', 'file', 'part', 'nothing']);
   assert.deepEqual(pressed(c), []);
@@ -323,6 +323,24 @@ test('remove file: the dialog delete with the files ticked and the title to type
   assert.deepEqual(sent[0].variables, { id: 'h1', f: true, p: false, n: 0, seen: 'seen-h1-1-MATCHED-open' });
   await c.until(() => rows(c).length === 2, 'the row gone');
   await c.until(() => document.activeElement === c.button('match by hand', rows(c)[0]), 'the focus on the next row');
+  await c.close();
+});
+
+test('remove file with several files: what goes says how many, and the files are asked to go', async () => {
+  const several = { items: 1, seasons: 0, episodes: 0, files: 3, packages: 1, onlyCopies: [], unlinked: [], kept: [], refused: null };
+  const done = { deleted: true, itemsRemoved: 1, filesRemoved: 3, packagesRemoved: 0, errors: [], onlyCopies: [] };
+  const { c } = await attention('', (s) => (a) => {
+    if (/removalPreview/.test(a.query)) return { data: { removalPreview: several } };
+    if (REMOVE.test(a.query)) return { data: { deleteItem: done } };
+    return s(a);
+  });
+  await removeFile(c);
+  assert.ok(facts(c).includes('media files 3'), facts(c).join());
+  assert.ok(facts(c).includes('packages kept'), facts(c).join());
+  await c.type(titleBox(c), 'Harbour Lights');
+  await press(c, 'delete + files');
+  await c.until(() => !c.dialog() && c.text().includes('file removed'), 'removed');
+  assert.deepEqual(c.requests(REMOVE).map((a) => [a.variables.f, a.variables.p]), [[true, false]]);
   await c.close();
 });
 

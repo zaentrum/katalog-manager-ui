@@ -1557,7 +1557,7 @@
   margin-right: var(--s-2);
   color: var(--fg-muted);
 }
-.kat__switch.nc-btn[aria-pressed='true'] {
+.kat__wrong-choice.nc-btn[aria-pressed='true'] {
   border-color: var(--cloud-blue);
   color: var(--cloud-blue);
 }
@@ -1566,13 +1566,13 @@
   margin-right: auto;
 }
 /* an episode's file beside its number and title */
-.kat__episode {
+.kat__match-episode {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--s-4);
 }
-.kat__episode-about {
+.kat__match-episode-about {
   display: flex;
   flex: 1 1 12rem;
   flex-direction: column;
