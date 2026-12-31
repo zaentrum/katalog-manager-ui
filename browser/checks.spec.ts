@@ -136,7 +136,7 @@ test('the list, the choice wrong, an episode’s dialog and remove file pass axe
   await axe(page, '[role="dialog"]');
 });
 
-test('by the keyboard alone: a row’s dialog, part, save, cancel; the focus on the row that took its place', async ({ page }) => {
+test('by the keyboard alone: a row’s dialog, part, save closes it; the focus on the row that took its place', async ({ page }) => {
   admin = await serve();
   await open(page);
   await expect(rows(page)).toHaveCount(3);
@@ -155,12 +155,8 @@ test('by the keyboard alone: a row’s dialog, part, save, cancel; the focus on 
   await expect(choice(page, 'part')).toHaveAttribute('aria-pressed', 'true');
   await tabTo(dialog(page).getByRole('button', { name: 'save' }));
   await page.keyboard.press('Enter');
-  // the dialog stays with its answer while the list behind it is read again
-  await expect(dialog(page).getByText('answered')).toBeVisible();
-  await expect(rows(page)).toHaveCount(2);
-  await tabTo(dialog(page).getByRole('button', { name: 'cancel' }));
-  await page.keyboard.press('Enter');
   await expect(dialog(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(2);
   await expect(go(page, 1)).toBeFocused();
 });
 

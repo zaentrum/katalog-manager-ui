@@ -15,12 +15,15 @@ export function MatchChecks({
   rows,
   total,
   busy,
+  round,
   onMatch,
   onMore,
 }: {
   rows: CheckRow[];
   total: number;
   busy: boolean;
+  // the pictures are loaded anew at each
+  round: number;
   onMatch: (row: CheckRow, index: number) => void;
   onMore: () => void;
 }) {
@@ -28,7 +31,7 @@ export function MatchChecks({
     <>
       <ul className="kat__checks" aria-label={W.heading}>
         {rows.map((row, index) => (
-          <Row key={row.item.id} row={row} onMatch={() => onMatch(row, index)} />
+          <Row key={row.item.id} row={row} round={round} onMatch={() => onMatch(row, index)} />
         ))}
       </ul>
       {rows.length < total && (
@@ -40,11 +43,11 @@ export function MatchChecks({
   );
 }
 
-function Row({ row, onMatch }: { row: CheckRow; onMatch: () => void }) {
+function Row({ row, round, onMatch }: { row: CheckRow; round: number; onMatch: () => void }) {
   const name = checkName(row.item);
   const named = useId();
   // an episode shows its frame or still, anything else its poster
-  const poster = useArtwork((row.item.type === 'episode' ? row.item.backdropUrl : row.item.posterUrl) ?? null);
+  const poster = useArtwork((row.item.type === 'episode' ? row.item.backdropUrl : row.item.posterUrl) ?? null, round);
   const lines = checkLines(row).map(({ name: line, value, against }) => ({
     name: line,
     value: against ? (

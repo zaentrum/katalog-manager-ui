@@ -260,12 +260,13 @@ holds a value; where the write fails, the form stays as typed. `?open=match` and
 A matched movie or series has the choice **wrong** above the search: `match`
 (the search), `file` (another movie is in the file: the search, or **remove
 file**, which opens delete and sends `fileWrong` with what was seen), `part`
-and `nothing` (**save** answers `answerMatch`, and the open dialog goes on with
-the next `seen`). A series has `match` and `nothing`; a title without a match,
+and `nothing` (**save** answers `answerMatch` and closes the dialog, as
+**match** does). A series has `match` and `nothing`; a title without a match,
 or without a file, only what applies to it. An episode's dialog has its file and
-its number, and `series` leads to its series' dialog. The dialog opened again
-has the last answer chosen, with its day. No line of the delete dialog opened
-from here names a file or a folder.
+its number, and `series` leads to its series' dialog; one without its number
+has `series` alone. The dialog opened again has the last answer chosen, with its
+day. No line of the delete dialog opened from here names a file or a folder; a
+removal that left a file is **partly deleted** all the same.
 
 Needs attention lists the **matches to check** (`matchChecks`, the first ten,
 **show 10 more**), a row a title with what speaks against its match and **match

@@ -53,6 +53,10 @@ export function checksQuery(counted: boolean): string {
 /** How many there are, for the number in the side navigation. */
 export const CHECKS_COUNT = `query MatchChecksCount { matchChecks(first: 1) { total } }`;
 
+/** True once katalog-manager refused the matches to check: an older one is not
+ *  asked again in this page load. */
+export const noMatching = { current: false };
+
 /** True for the refusal of a katalog-manager without the matches to check. */
 export function noChecks(error: string | null | undefined): boolean {
   return !!error && /Cannot query field "matchChecks" on type "Query"/.test(error);

@@ -403,7 +403,7 @@ export class DialogSend implements Peer {
 
   // where a left dialog reports, read when the answer comes: its view's page,
   // or above the views once the view is gone too
-  away(page: Sink, above: Sink | null, also?: () => readonly Fact[] | undefined, late?: () => boolean | void, lost?: () => void): Away {
+  away(page: Sink, above: Sink | null, also?: () => readonly Fact[] | undefined, late?: (page: Sink) => boolean | void, lost?: () => void): Away {
     const mounted = () => this.isMounted;
     return {
       open: () => this.isOpen && this.isMounted,
@@ -413,7 +413,7 @@ export class DialogSend implements Peer {
       // data is read again, in the view of another visit if there is one,
       // else in this one where it is still there
       late: () => {
-        if (late?.() === true) return;
+        if (late?.(pageFor(mounted(), page, above)) === true) return;
         (this.gates.visitor(this.key, this) ?? (this.isMounted ? this.to : null))?.landed();
       },
       follower: () => this.gates.follower(this.key, this),
@@ -434,7 +434,7 @@ export class DialogSend implements Peer {
     run: () => Promise<Answer>,
     close: () => void,
     also?: () => readonly Fact[] | undefined,
-    late?: () => boolean | void,
+    late?: (page: Sink) => boolean | void,
     lost?: () => void,
   ): Promise<boolean> {
     const r = await this.gates.through(this.key, () => submit(dialog, asked, run, close, this.away(page, above, also, late, lost)));
@@ -559,15 +559,16 @@ export function failureText(e: unknown): string {
 // that stopped did remove some (how many, from its words). null: any other
 // failure.
 function refusedAs(code: string | null, said: string, also: readonly Fact[]): Problem | null {
-  const words: Fact = { name: FAILURE_FACTS.details, value: said };
+  // none where the server's words are not to be shown
+  const words: Fact[] = said ? [{ name: FAILURE_FACTS.details, value: said }] : [];
   // the dialog's own, with nothing of a server's to show
   if (code === CHANGED_SINCE) return { text: REMOVAL_WORDS.changedSince, details: null, facts: also.length ? also : undefined };
-  if (code === 'CATALOG_BUSY') return { text: REMOVAL_WORDS.catalogBusy, details: null, facts: [words, ...also] };
-  if (code === 'CATALOG_FAILED') return { text: REMOVAL_WORDS.catalogFailed, details: null, facts: [words, ...also] };
-  if (code === 'EPISODES_CHANGED') return { text: REMOVAL_WORDS.episodesChanged, details: null, facts: [words, ...also] };
+  if (code === 'CATALOG_BUSY') return { text: REMOVAL_WORDS.catalogBusy, details: null, facts: [...words, ...also] };
+  if (code === 'CATALOG_FAILED') return { text: REMOVAL_WORDS.catalogFailed, details: null, facts: [...words, ...also] };
+  if (code === 'EPISODES_CHANGED') return { text: REMOVAL_WORDS.episodesChanged, details: null, facts: [...words, ...also] };
   if (code !== 'REMOVAL_UNFINISHED') return null;
   const removed = removedOf(said);
-  return { text: REMOVAL_WORDS.unfinished, details: null, facts: [...(removed ? [{ name: REMOVAL_WORDS.removed, value: removed }] : []), words, ...also] };
+  return { text: REMOVAL_WORDS.unfinished, details: null, facts: [...(removed ? [{ name: REMOVAL_WORDS.removed, value: removed }] : []), ...words, ...also] };
 }
 
 // failedAs is the banner of an action that failed on its way: the sentence

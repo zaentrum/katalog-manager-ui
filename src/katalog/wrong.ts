@@ -11,6 +11,9 @@ export interface WrongItem {
   assets: { kind: string | null }[];
   // an episode whose file is another one's (a file of two episodes)
   coveredBy?: { id: string } | null;
+  // an episode's numbers
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
   matchCheck: { answer: { answer: 'RIGHT' | 'PART' } | null } | null;
 }
 
@@ -24,6 +27,9 @@ export function hasFile(item: Pick<WrongItem, 'assets' | 'coveredBy'>): boolean 
 export function wrongChoices(item: WrongItem): Wrong[] {
   if (item.match !== 'MATCHED' || !item.matchCheck) return [];
   if (item.type === 'series') return ['match', 'nothing'];
+  // of an episode without its numbers the server takes no answer and no file
+  // as the wrong one (NOT_MATCHED): there is its series alone
+  if (item.type === 'episode' && (item.seasonNumber == null || item.episodeNumber == null)) return ['series'];
   const own: Wrong[] = hasFile(item) ? ['file', 'part', 'nothing'] : ['nothing'];
   return [item.type === 'episode' ? 'series' : 'match', ...own];
 }
@@ -35,12 +41,12 @@ export function firstWrong(item: WrongItem): Wrong | null {
   if (!choices.length) return 'match';
   const answer = item.matchCheck?.answer?.answer;
   if (answer === 'PART' && choices.includes('part')) return 'part';
-  if (answer === 'RIGHT') return 'nothing';
+  if (answer === 'RIGHT' && choices.includes('nothing')) return 'nothing';
   return choices[0] === 'series' ? null : choices[0];
 }
 
-/** An answer, and what the open dialog goes on with: the next seen. */
-export const ANSWER = `mutation($id: ID!, $seen: String!, $answer: MatchAnswerKind!) { answerMatch(id: $id, seen: $seen, answer: $answer) { seen answer { answer at } } }`;
+/** An admin's answer to a match. */
+export const ANSWER = `mutation($id: ID!, $seen: String!, $answer: MatchAnswerKind!) { answerMatch(id: $id, seen: $seen, answer: $answer) { seen } }`;
 
 export const IDENTIFY_FILE = `mutation($id: ID!, $tmdbId: Int, $seen: String) { identify(id: $id, tmdbId: $tmdbId, seen: $seen, fileWrong: true) { status message } }`;
 

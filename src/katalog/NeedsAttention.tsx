@@ -14,8 +14,8 @@ import { FailedStepsTable, type FailedStep } from './FailedSteps';
 import { failureText } from './outcome';
 import { useOutcome } from './useOutcome';
 import { CHECK_WORDS, couldnt, retryAnswer } from './words';
-import { CHECKS_STEP, checksQuery, noChecks, readChecks, type CheckRow, type Checks, type ChecksPage } from './checks';
-import { askCounted } from './match';
+import { CHECKS_STEP, checksQuery, noChecks, noMatching, readChecks, type CheckRow, type Checks, type ChecksPage } from './checks';
+import { askCounted, viewersCounted } from './match';
 import { MatchChecks } from './MatchChecks';
 import { useMatchByHand } from './MatchByHand';
 
@@ -108,14 +108,20 @@ export function NeedsAttention() {
   // the matches to check: the first rows, ten more at each "show more"; a
   // katalog-manager without them has none
   const [shown, setShown] = useState(CHECKS_STEP);
-  const counted = useRef(true);
   const checks = usePart(() =>
-    readChecks(shown, (vars) => askCounted(counted, (viewers) => gql<ChecksPage>(checksQuery(viewers), vars))).catch((e) => {
-      if (!noChecks(failureText(e))) throw e;
-      return NO_CHECKS;
-    }),
+    noMatching.current
+      ? Promise.resolve(NO_CHECKS)
+      : readChecks(shown, (vars) => askCounted(viewersCounted, (viewers) => gql<ChecksPage>(checksQuery(viewers), vars))).catch((e) => {
+          if (!noChecks(failureText(e))) throw e;
+          noMatching.current = true;
+          return NO_CHECKS;
+        }),
   );
+  // counts the matches by hand: a title's poster keeps its address when its
+  // match changes, so a row that stays loads it anew
+  const [round, setRound] = useState(0);
   const match = useMatchByHand(outcome.sink, () => {
+    setRound((n) => n + 1);
     checks.reload();
     rereadCounts();
   });
@@ -238,7 +244,7 @@ export function NeedsAttention() {
           {checks.error && !checks.data ? (
             <CouldntLoad what="the matches to check" error={failureText(checks.error)} onRetry={checks.reload} size="sm" headingLevel={4} />
           ) : checks.data ? (
-            <MatchChecks rows={checks.data.rows} total={toCheck} busy={checks.loading} onMatch={openMatch} onMore={showMore} />
+            <MatchChecks rows={checks.data.rows} total={toCheck} busy={checks.loading} round={round} onMatch={openMatch} onMore={showMore} />
           ) : null}
         </div>
       )}

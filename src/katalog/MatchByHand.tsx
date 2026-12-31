@@ -58,6 +58,7 @@ function Host({ target, page, onClose, onDone, onChanged, onSeries, onRemove, on
         send={removal.send}
         onClose={onClose}
         onReload={() => onRemove(undefined)}
+        onChanged={onChanged}
         onRemoved={(notice, startedOn) => {
           onClose();
           onRemoved(notice, startedOn);

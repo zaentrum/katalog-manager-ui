@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { firstWrong, hasFile, withoutPaths, wrongChoices, type WrongItem } from './wrong.ts';
 
 const item = (fields: Partial<WrongItem> = {}): WrongItem => ({
+  ...(fields.type === 'episode' ? { seasonNumber: 1, episodeNumber: 4 } : {}),
   type: 'movie',
   match: 'MATCHED',
   assets: [{ kind: 'primary' }],
@@ -17,6 +18,15 @@ test('a movie has four answers, two without a file; a series two; an episode its
   assert.deepEqual(wrongChoices(item({ type: 'series', assets: [] })), ['match', 'nothing']);
   assert.deepEqual(wrongChoices(item({ type: 'episode' })), ['series', 'file', 'part', 'nothing']);
   assert.deepEqual(wrongChoices(item({ type: 'episode', assets: [] })), ['series', 'nothing']);
+});
+
+test('an episode without its season or its number has its series alone, whatever was answered', () => {
+  for (const fields of [{ episodeNumber: null }, { seasonNumber: null }]) {
+    assert.deepEqual(wrongChoices(item({ type: 'episode', ...fields })), ['series']);
+    for (const answer of ['PART', 'RIGHT'] as const) assert.equal(firstWrong(item({ type: 'episode', matchCheck: { answer: { answer } }, ...fields })), null);
+  }
+  // a season 0 is a season
+  assert.deepEqual(wrongChoices(item({ type: 'episode', seasonNumber: 0 })), ['series', 'file', 'part', 'nothing']);
 });
 
 test('a title without a match, or kept by hand, has no choice', () => {

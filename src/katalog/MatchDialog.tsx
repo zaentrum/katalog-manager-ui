@@ -24,7 +24,6 @@ import {
   searchOf,
   titled,
   type Candidate,
-  type MatchCheck,
   type MatchItem,
   type Refusal,
 } from './match';
@@ -66,7 +65,8 @@ export interface MatchDialogProps {
   // the view's gate of this dialog's sends (useDialog.send)
   send: (asked: string, run: () => Promise<Answer>, close: () => void) => Promise<boolean>;
   onClose: () => void;
-  // the title was matched: the dialog is closed, the view reads again
+  // the title was matched or an answer kept: the dialog is closed, the view
+  // reads again
   onDone: () => void;
   // the title may have changed while the dialog stays
   onChanged: () => void;
@@ -237,6 +237,7 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
     if (now && matchId(now) !== matchId(seenItem)) {
       setMatched((n) => n + 1);
       setPicked(null);
+      setWrong(firstWrong(now));
     }
     setSaid({
       text: written ? TOASTS.matched : W.notMatched,
@@ -261,20 +262,16 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
     );
   }
 
-  // the answer is kept, and the open dialog goes on with what it sees now
+  // keeps the answer: the send's own limit holds, so that one kept late still
+  // closes the dialog and has the view read again
   async function answer(seen: string, given: 'PART' | 'RIGHT'): Promise<Answer> {
-    let next: Pick<MatchCheck, 'seen' | 'answer'>;
     try {
-      const d = await limited(() => ask.current<{ answerMatch: Pick<MatchCheck, 'seen' | 'answer'> }>(ANSWER, { id, seen, answer: given }));
-      next = d.answerMatch;
+      await ask.current(ANSWER, { id, seen, answer: given });
     } catch (e) {
       const refusal = refusalOf(e);
       if (!there.current || !refusal) throw e;
       setSaid({ ...refusal, facts: [{ name: FAILURE_FACTS.details, value: failureText(e) }] });
       return QUIET;
-    }
-    if (there.current) {
-      setShown((s) => (s.state === 'ready' && s.item.matchCheck ? { state: 'ready', item: { ...s.item, matchCheck: { ...s.item.matchCheck, ...next } } } : s));
     }
     return { done: true, text: given === 'PART' ? W.fileAPart : W.matchRight };
   }
@@ -283,7 +280,14 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
     const seen = item?.matchCheck?.seen;
     if (!seen || !answering || !wrong) return;
     setSaid(null);
-    await send(W.notSaved, () => answer(seen, wrong === 'part' ? 'PART' : 'RIGHT'), onDone);
+    await send(
+      W.notSaved,
+      () => answer(seen, wrong === 'part' ? 'PART' : 'RIGHT'),
+      () => {
+        onClose();
+        onDone();
+      },
+    );
   }
 
   const enter = (e: KeyboardEvent<HTMLElement>) => {
@@ -377,7 +381,12 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
                 // series leads to another dialog: it is not one that stays chosen
                 aria-pressed={c === 'series' ? undefined : wrong === c}
                 disabled={busy}
-                onClick={() => (c === 'series' ? onSeries(item.series!.id) : setWrong(c))}
+                onClick={() => {
+                  if (c === 'series') return onSeries(item.series!.id);
+                  // what was said of a send goes with its choice; match changed stays until reload
+                  setSaid((s) => (s?.action === 'reload' ? s : null));
+                  setWrong(c);
+                }}
               >
                 {W.choices[c]}
               </Button>
