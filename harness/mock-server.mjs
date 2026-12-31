@@ -30,6 +30,7 @@
 //   manytracks  a title's files with eleven sound tracks and thirty subtitles
 //   norecord    a title's files the library has no record of
 //   storages…   the storages titles are kept on (storages.mjs)
+//   onecheck… viewers  the matches to check (checks.mjs, matches.mjs)
 // Every state but empty and never has failed processing steps.
 // GET /api/portal/launchpad answers made-up spaces and tiles, for the top
 // bar's search; 502 in the state down.
@@ -41,6 +42,7 @@ import { createServer } from 'node:http';
 import { GAPS_CSV_PARAMETERS, gapsAnswer, gapsCsv } from './gaps.mjs';
 import { storagesAnswer } from './storages.mjs';
 import { matchAnswer, matchArtwork } from './matches.mjs';
+import { checkAnswer } from './checks.mjs';
 
 // MOCK_PORT=0 takes a free port, which the line it logs names (the tests)
 const PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8793;
@@ -1055,7 +1057,7 @@ const ACTIVITY = [
 // 400, 403 and 404 answer that HTTP status; notdone answers what the server
 // says when it did not do it; partly answers some done, some not; slow502
 // waits three seconds, then answers 502 (the page can be left meanwhile).
-const MUTATIONS = ['addStorage', 'updateStorage', 'removeStorage', 'moveTitle', 'endMove','removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan', 'describeByHand', 'matchCandidates'];
+const MUTATIONS = ['addStorage', 'updateStorage', 'removeStorage', 'moveTitle', 'endMove','removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan', 'describeByHand', 'matchCandidates', 'answerMatch', 'matchChecks'];
 function mutationOf(query) {
   return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*[({]`).test(query)) ?? null;
 }
@@ -1296,7 +1298,7 @@ function answered(query, vars, scenario, mode) {
   const storages = storagesAnswer(query, vars, scenario, mode, SETTINGS);
   if (storages) return storages;
   // matching by hand: its titles, and what is said of any title's match
-  const match = matchAnswer(query, vars, scenario, mode);
+  const match = matchAnswer(query, vars, scenario, mode) ?? checkAnswer(query, vars, scenario, mode);
   if (match) return match;
   // ?mock=nolists: a katalog-manager that keeps no episode lists
   if (scenario === 'nolists' && /\b(gapCount|episodeList|episodeGaps)\b|\bGapsFilter\b/.test(query)) return noLists(query);
