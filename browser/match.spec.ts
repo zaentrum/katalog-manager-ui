@@ -58,7 +58,8 @@ async function open(page: Page, address: string, { width = 1440, large = false }
 const head = (page: Page) => page.getByRole('button', { name: 'match by hand' }).first();
 const dialog = (page: Page) => page.getByRole('dialog');
 const cands = (page: Page) => dialog(page).locator('.kat__cand');
-const matchButton = (page: Page) => dialog(page).getByRole('button', { name: 'match', exact: true });
+// the footer's: "match" is one of the choices of "wrong" too
+const matchButton = (page: Page) => dialog(page).locator('.nc-modal__footer').getByRole('button', { name: 'match', exact: true });
 
 // by how much the dialog, or what scrolls in it, is wider than it should be
 const sideways = (page: Page, boxes: string) =>

@@ -9,7 +9,8 @@ import { BASE_NOSLASH, stripBase } from '../lib/basepath';
 import { useGql } from '../lib/gql';
 import { CONTENT_ID } from '../lib/portal';
 import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
-import { aboveFollows } from './outcome';
+import { CHECKS_COUNT, noChecks } from './checks';
+import { aboveFollows, failureText } from './outcome';
 import { OTHER_COUNT_Q } from './titles';
 import { AboveViews, useOutcome } from './useOutcome';
 import { useStoragesPage, type StoragesPageState } from './useStoragesPage';
@@ -117,16 +118,23 @@ function useAttentionCounts(on: boolean): { counts: Counts | undefined; reread: 
   useEffect(() => {
     if (!on) return;
     let live = true;
-    const read = () =>
+    const both = () =>
       gql<Parameters<typeof countsOf>[0]>(COUNTS_Q)
-        .then((d) => live && setCounts(countsOf(d)))
+        .then(countsOf)
         // one part may fail while the other answers: read each apart then
         .catch(() =>
           Promise.all([
             gql<Parameters<typeof countsOf>[0]>(`query { processingOverview(limit: 1) { failedTotal } }`).catch(() => null),
             gql<Parameters<typeof countsOf>[0]>(`query { libraryCompliance(first: 0) { matching { titles } } }`).catch(() => null),
-          ]).then(([a, b]) => live && setCounts(countsOf({ ...a, ...b }))),
+          ]).then(([a, b]) => countsOf({ ...a, ...b })),
         );
+    // asked apart: a katalog-manager older than the matches to check refuses it
+    const toCheck = () =>
+      gql<{ matchChecks: { total: number } }>(CHECKS_COUNT).then(
+        (d) => d.matchChecks.total,
+        (e) => (noChecks(failureText(e)) ? 0 : null),
+      );
+    const read = () => Promise.all([both(), toCheck()]).then(([c, matches]) => live && setCounts({ ...c, matches }));
     void read();
     const t = setInterval(read, COUNT_EVERY_MS);
     return () => {
@@ -172,7 +180,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   }, [app, at?.view?.name, at?.inside, thing]);
 
   const full = (v: View) => `${BASE_NOSLASH}${hrefOf(v)}`;
-  const n = attentionCount(counts?.failed, counts?.breaking);
+  const n = attentionCount(counts?.failed, counts?.breaking, counts?.matches);
   const groups: SideNavGroup[] = viewsOf(app).map((g) => ({
     name: g.name,
     // storages only while a further volume is mounted and the layout is v2
@@ -221,13 +229,13 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   );
 }
 
-// OpensOnAttention is catalog admin's own address: once both counts have
-// come, it opens needs attention where something failed or breaks a rule, or
-// a count couldn't be read, and scans where nothing does; the page's loading
-// state meanwhile.
+// OpensOnAttention is catalog admin's own address: once the counts have come,
+// it opens needs attention where something failed, breaks a rule or has a
+// match to check, or a count couldn't be read, and scans where nothing does;
+// the page's loading state meanwhile.
 export function OpensOnAttention() {
   const { counts } = useContext(Context);
-  const to = openingView(counts?.failed, counts?.breaking);
+  const to = openingView(counts?.failed, counts?.breaking, counts?.matches);
   if (to) return <Navigate to={`/${to}`} replace />;
   return (
     <div className="kat__state" role="status">

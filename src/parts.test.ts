@@ -331,15 +331,16 @@ test('a view that is left reports its dialog’s failure above the views: the la
 test('every dialog sends through the hook of its view, which gives the failure to the page once the dialog was left', () => {
   const n = (f: string, re: RegExp) => (read(f).match(re) ?? []).length;
   assert.equal(n('ItemDetail.tsx', /useDialog\(/g), 5);
-  // match by hand’s dialog is one hook’s wherever a view opens it
-  assert.equal(n('MatchByHand.tsx', /useDialog\(/g), 1);
+  // match by hand’s dialog is one hook’s wherever a view opens it, and the
+  // removal of a wrong file another’s
+  assert.equal(n('MatchByHand.tsx', /useDialog\(/g), 2);
   // the seven dialogs outside the title's page: retry all, queue, a track's language, a key, a setting, clear, delete
   assert.equal(n('ProcessingView.tsx', /useDialog\(/g), 1);
   assert.equal(n('RulesView.tsx', /useDialog\(/g), 1);
   assert.equal(n('TrackLanguages.tsx', /useDialog\(/g), 1);
   assert.equal(n('SettingsView.tsx', /useDialog\(/g), 3);
   // no dialog keeps an outcome of its own any more: it would go with the dialog
-  for (const f of ['ItemDetail.tsx', 'ProcessingView.tsx', 'RulesView.tsx', 'TrackLanguages.tsx', 'SettingsView.tsx', 'MatchByHand.tsx', 'MatchDialog.tsx', 'DescribeByHand.tsx']) {
+  for (const f of ['ItemDetail.tsx', 'ProcessingView.tsx', 'RulesView.tsx', 'TrackLanguages.tsx', 'SettingsView.tsx', 'MatchByHand.tsx', 'MatchDialog.tsx', 'DescribeByHand.tsx', 'RemoveFileDialog.tsx']) {
     assert.equal(n(f, /useOutcome\(true\)/g), 0, f);
   }
   const hook = read('useOutcome.tsx');

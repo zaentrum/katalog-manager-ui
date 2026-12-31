@@ -38,7 +38,8 @@ async function open(path: string, answer: Answer) {
   return c;
 }
 
-const inDialog = (c: Console, name: string | RegExp) => c.button(name, c.dialog()!);
+// the footer's button first: "match" is one of the choices of "wrong" too
+const inDialog = (c: Console, name: string | RegExp) => c.button(name, c.dialog()!.querySelector('.nc-modal__footer')!) ?? c.button(name, c.dialog()!);
 const cands = (c: Console) => c.all('.kat__cand', c.dialog()!);
 const names = (c: Console) => cands(c).map((li) => c.text(li.querySelector('.kat__cand-pick')));
 const chosen = (c: Console) => c.all('.kat__cand-pick[aria-pressed="true"]', c.dialog()!).map((b) => c.text(b));
@@ -359,8 +360,12 @@ test('an episode is matched through its series', async () => {
   const c = await open('/katalog/item/p1e4', server.answer);
   assert.equal(c.button('identify'), null);
   assert.equal(c.find('.kat__match-banner'), null);
-  await dialog(c);
-  assert.equal(c.requests(DIALOG)[0].variables.id, 'p1');
+  await c.until(() => c.button('match by hand'), 'the button');
+  await c.click(c.button('match by hand'));
+  await c.until(() => c.dialog() && c.find('.kat__episode', c.dialog()!), 'the episode’s dialog');
+  await c.click(c.button('series', c.dialog()!));
+  await c.until(() => c.dialog() && cands(c).length, 'the series’ matches');
+  assert.equal(c.requests(DIALOG).at(-1)!.variables.id, 'p1');
   assert.deepEqual(columns(c), ['file', 'series']);
   await c.close();
 });

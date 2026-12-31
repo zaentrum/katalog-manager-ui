@@ -45,6 +45,12 @@ export interface MatchItem {
   assets: MatchAsset[];
   // null for a title without a match that nobody reported
   matchCheck: MatchCheck | null;
+  // of an episode: its number and its series
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+  series?: { id: string; title: string } | null;
+  // an episode whose file is another one's (a file of two episodes)
+  coveredBy?: { id: string } | null;
 }
 
 export interface Candidate {
@@ -68,6 +74,7 @@ export function matchQuery(counted: boolean): string {
     artwork { kind url }
     externalIds { source externalId }
     assets { kind durationMs }
+    seasonNumber episodeNumber series { id title } coveredBy { id }
     matchCheck { ${CHECK}${counted ? ' viewers' : ''} }
   }
 }`;

@@ -125,20 +125,21 @@ export function windowTitle(app: AppKey, what?: string | null): string {
 }
 
 // openingView is where catalog admin opens from its own address: on needs
-// attention where a processing step has failed or a title breaks a rule, or
-// where either count couldn't be read (null), the view saying why; on scans
-// where nothing does. undefined while a count is still on its way.
-export function openingView(failed: number | null | undefined, breaking: number | null | undefined): 'attention' | 'scans' | undefined {
+// attention where a processing step has failed, a title breaks a rule or a
+// match is to check, or where a count couldn't be read (null), the view saying
+// why; on scans where nothing does. undefined while a count is still on its
+// way.
+export function openingView(failed: number | null | undefined, breaking: number | null | undefined, matches: number | null = 0): 'attention' | 'scans' | undefined {
   if (failed === undefined || breaking === undefined) return undefined;
-  if (failed === null || breaking === null) return 'attention';
-  return failed > 0 || breaking > 0 ? 'attention' : 'scans';
+  if (failed === null || breaking === null || matches === null) return 'attention';
+  return failed > 0 || breaking > 0 || matches > 0 ? 'attention' : 'scans';
 }
 
 // attentionCount is the number needs attention carries in the side
-// navigation: the failed steps and the titles that break a rule together;
-// none where there are none or a count isn't known.
-export function attentionCount(failed: number | null | undefined, breaking: number | null | undefined): number | undefined {
-  const n = (failed ?? 0) + (breaking ?? 0);
+// navigation: the failed steps, the titles that break a rule and the matches
+// to check together; none where there are none or a count isn't known.
+export function attentionCount(failed: number | null | undefined, breaking: number | null | undefined, matches?: number | null): number | undefined {
+  const n = (failed ?? 0) + (breaking ?? 0) + (matches ?? 0);
   return n > 0 ? n : undefined;
 }
 
