@@ -415,6 +415,45 @@ export const IDENTIFY_FACT = { name: 'tmdb id', value: 'wins over title' } as co
 // The identify form's mark on the id field: the hint under it.
 export const OPTIONAL = 'optional';
 
+// Match by hand: the dialog, what it says of the file and of the match, its
+// toasts and banners, and the banners of a title's page.
+export const MATCH_WORDS = {
+  matchByHand: 'match by hand',
+  describeByHand: 'describe by hand',
+  file: 'file',
+  movie: 'movie',
+  series: 'series',
+  picture: 'picture',
+  name: 'name',
+  differs: 'differs',
+  year: 'year',
+  length: 'length',
+  minutes: (n: number) => `${n} min`,
+  episodes: 'episodes',
+  viewers: 'viewers',
+  titleOrId: 'title or id',
+  search: 'search',
+  id: (n: number) => `id ${n}`,
+  matched: 'matched',
+  inLibrary: 'in library',
+  matches: 'matches',
+  cancel: 'cancel',
+  match: 'match',
+  keyNotSet: 'key not set',
+  openSettings: 'open settings',
+  notLoaded: 'matches not loaded',
+  notMatched: 'not matched',
+  changed: 'match changed',
+  reload: 'reload',
+  tryAgain: 'try again',
+  // the banner of a title that is not matched: the match, and how it stands
+  unmatched: 'match not matched',
+  byHand: 'match by hand',
+  keptByHand: { name: 'kept by hand', value: 'after saving' },
+  // what a save that failed could not save
+  details: 'the details',
+} as const;
+
 // What a status shows where it is outside the list its view knows: the term,
 // never the server's raw name.
 export const UNKNOWN_STATUS = 'unknown';

@@ -260,9 +260,9 @@ test('the queue dialog stays open where nothing was queued, with the reason in i
   assert.match(read('RulesView.tsx'), /refusedMatching\(r\) \? refusedBanner\(r\) : null/);
 });
 
-test('a title’s four dialogs send through the hook, each its own: no shared busy string, no outcome of its own', () => {
+test('a title’s five dialogs send through the hook, each its own: no shared busy string, no outcome of its own', () => {
   const item = read('ItemDetail.tsx');
-  for (const h of ['identifyDialog', 'editDialog', 'deleteDialog', 'reencodeDialog']) {
+  for (const h of ['identifyDialog', 'editDialog', 'deleteDialog', 'reencodeDialog', 'describeDialog']) {
     assert.equal((item.match(new RegExp(`const ${h} = useDialog\\(`, 'g')) ?? []).length, 1, h);
   }
   // save and unlock are one dialog's: one hook, and each shows its own button as sending
@@ -309,7 +309,7 @@ test('opening a dialog clears the page’s banner as well as its own, in every v
   }
   assert.match(read('TrackLanguages.tsx'), /dialog\.clear\(\);\s*page\.clear\(\);/);
   const item = read('ItemDetail.tsx');
-  for (const h of ['identifyDialog', 'editDialog', 'deleteDialog', 'reencodeDialog']) {
+  for (const h of ['identifyDialog', 'editDialog', 'deleteDialog', 'reencodeDialog', 'describeDialog']) {
     assert.match(item, new RegExp(`${h}\\.clear\\(\\);\\s*outcome\\.clear\\(\\);`), h);
   }
 });
@@ -330,14 +330,16 @@ test('a view that is left reports its dialog’s failure above the views: the la
 
 test('every dialog sends through the hook of its view, which gives the failure to the page once the dialog was left', () => {
   const n = (f: string, re: RegExp) => (read(f).match(re) ?? []).length;
-  assert.equal(n('ItemDetail.tsx', /useDialog\(/g), 4);
+  assert.equal(n('ItemDetail.tsx', /useDialog\(/g), 5);
+  // match by hand’s dialog is one hook’s wherever a view opens it
+  assert.equal(n('MatchByHand.tsx', /useDialog\(/g), 1);
   // the seven dialogs outside the title's page: retry all, queue, a track's language, a key, a setting, clear, delete
   assert.equal(n('ProcessingView.tsx', /useDialog\(/g), 1);
   assert.equal(n('RulesView.tsx', /useDialog\(/g), 1);
   assert.equal(n('TrackLanguages.tsx', /useDialog\(/g), 1);
   assert.equal(n('SettingsView.tsx', /useDialog\(/g), 3);
   // no dialog keeps an outcome of its own any more: it would go with the dialog
-  for (const f of ['ItemDetail.tsx', 'ProcessingView.tsx', 'RulesView.tsx', 'TrackLanguages.tsx', 'SettingsView.tsx']) {
+  for (const f of ['ItemDetail.tsx', 'ProcessingView.tsx', 'RulesView.tsx', 'TrackLanguages.tsx', 'SettingsView.tsx', 'MatchByHand.tsx', 'MatchDialog.tsx', 'DescribeByHand.tsx']) {
     assert.equal(n(f, /useOutcome\(true\)/g), 0, f);
   }
   const hook = read('useOutcome.tsx');

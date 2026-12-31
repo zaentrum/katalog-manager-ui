@@ -9,6 +9,7 @@ import {
   FIELDS_SELECTION,
   afterGiveBack,
   changes,
+  described,
   fieldName,
   formOf,
   notNumbers,
@@ -18,7 +19,7 @@ import {
   type FieldsItem,
   type Form,
 } from './fields';
-import { EDIT_FACTS, FIELD_ACTIONS, TOASTS, couldnt, type Answer } from './words';
+import { EDIT_FACTS, FIELD_ACTIONS, MATCH_WORDS, TOASTS, couldnt, type Answer } from './words';
 
 const WRITE = `mutation($id:ID!,$set:ItemFieldsInput,$back:[ItemField!]){ updateItemFields(id:$id,set:$set,giveBack:$back){ id metadataLocked ${FIELDS_SELECTION} } }`;
 
@@ -36,6 +37,7 @@ export function FieldsDialog({
   onAnswer,
   onClose,
   unlock,
+  describe,
 }: {
   item: FieldsItem & { id: string; metadataLocked: boolean };
   busy: boolean;
@@ -45,7 +47,11 @@ export function FieldsDialog({
   // what the catalog answered of a write: the page shows it
   onAnswer: (answered: Written) => void;
   onClose: () => void;
-  unlock: { sending: boolean; run: () => void };
+  unlock?: { sending: boolean; run: () => void };
+  // the same form as describe by hand: a save marks the title and writes every
+  // field that holds a value; neither a field is given back nor unlocked here.
+  // mark comes before the write; an answer of it ends the save.
+  describe?: { mark: () => Promise<Answer | null> };
 }) {
   const gql = useGql();
   // the fields as the dialog was given them: what differs is what is sent
@@ -53,8 +59,9 @@ export function FieldsDialog({
   const [form, setForm] = useState<Form>(was);
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [sending, setSending] = useState<'save' | FieldKey | null>(null);
-  // the field that takes the focus once the send is over and it can
-  const [focusOn, setFocusOn] = useState<FieldKey | null>(null);
+  // the field that takes the focus once the send is over and it can; a
+  // description by hand begins in the title
+  const [focusOn, setFocusOn] = useState<FieldKey | null>(describe ? 'title' : null);
   const body = useRef<HTMLDivElement>(null);
   // a refusal stands at its field only while there is a dialog to show it in
   const there = useRef(true);
@@ -97,17 +104,21 @@ export function FieldsDialog({
       setFocusOn(bad[0]);
       return;
     }
-    const set = changes(was, form);
+    const set = describe ? described(was, form) : changes(was, form);
     setErrors({});
     await send(
-      couldnt('save', 'the title'),
+      couldnt('save', describe ? MATCH_WORDS.details : 'the title'),
       async () => {
-        if (!Object.keys(set).length) return { done: true, text: TOASTS.noChanges };
+        if (!describe && !Object.keys(set).length) return { done: true, text: TOASTS.noChanges };
         setSending('save');
         try {
-          const answered = await write({ set }, null);
-          if ('done' in answered) return answered;
-          onAnswer(answered);
+          const stopped = await describe?.mark();
+          if (stopped) return stopped;
+          if (Object.keys(set).length) {
+            const answered = await write({ set }, null);
+            if ('done' in answered) return answered;
+            onAnswer(answered);
+          }
           return { done: true, text: TOASTS.saved };
         } finally {
           setSending(null);
@@ -153,10 +164,10 @@ export function FieldsDialog({
     <Modal
       open
       onClose={onClose}
-      title="edit metadata"
+      title={describe ? MATCH_WORDS.describeByHand : 'edit metadata'}
       footer={
         <>
-          {item.metadataLocked && (
+          {item.metadataLocked && !describe && unlock && (
             <Button variant="ghost" size="sm" leading={<Unlock size={13} />} loading={unlock.sending} disabled={busy} onClick={unlock.run}>
               unlock
             </Button>
@@ -172,7 +183,7 @@ export function FieldsDialog({
     >
       <div className="kat__form" ref={body}>
         {banner}
-        <Facts items={EDIT_FACTS} aria-label="saving" />
+        <Facts items={describe ? [MATCH_WORDS.keptByHand] : EDIT_FACTS} aria-label="saving" />
         {FIELDS.map(({ key, kind }) => {
           const source = item.fieldSources?.[key];
           const word = sourceWord(source);
@@ -209,7 +220,7 @@ export function FieldsDialog({
                   <Input {...control} onKeyDown={enter} inputMode={kind === 'number' ? 'numeric' : undefined} />
                 )}
               </Field>
-              {source === 'MANUAL' && (
+              {source === 'MANUAL' && !describe && (
                 <Button
                   variant="ghost"
                   size="sm"

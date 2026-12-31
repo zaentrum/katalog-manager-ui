@@ -236,6 +236,33 @@ Without a preview nothing leaves the disk: the boxes are off and a delete
 removes the catalog's entry alone, where the preview couldn't be read and
 against a katalog-manager older than `removalPreview`, which the dialog says.
 
+## Match by hand
+
+A movie's or a series' page has **match by hand** in its head; an episode's
+opens its series'. The dialog has the file beside the match (picture, name,
+year, length; a value that speaks against the match in the warning colour), one
+search by title or id and year (`matchCandidates`, left empty it searches by
+what the catalog keeps), and the matches to choose from: the first that the
+title has not is chosen, one already in the library links to that title, and
+**match** sends it with what the dialog saw (`matchCheck.seen`), read in the
+same answer and never again behind the dialog. A title that changed meanwhile
+is refused: **reload** reads it all anew. A match that ends as failed may be
+written already, so the title is read again and shown as it is. No name of a
+file or a folder stands in the dialog.
+
+A title that is not matched has a banner on the tab details with **match by
+hand** and **describe by hand**, one described by hand a banner with match by
+hand. Describe by hand is the fields' form: a save marks the title first
+(`describeByHand`, which compares what was seen) and then writes every field that
+holds a value; where the write fails, the form stays as typed. `?open=match` and
+`?open=describe` on a title's address open the two.
+
+The file's picture is the frame the analyzer took, which a title keeps only as
+long as its match brought no picture of its own. Against a katalog-manager
+older than `matchCheck`, a title has **identify** as before and no banner;
+identify stays for every title that is neither a movie, a series nor an
+episode of one.
+
 ## Rules
 
 Catalog admin's **rules** view is the report of the titles that break a
@@ -524,6 +551,14 @@ page moves with them too (`item/m002` is being copied). `?mock=noplaces` is a ka
 not say a file's storage and the path within it, nor what is in it, on a title's
 page and in the leftovers. On a title's files, `?mock=manytracks` has eleven
 sound tracks and thirty subtitles, and `norecord` files without a record.
+Matching by hand (`harness/matches.mjs`): `item/h1` is matched to the wrong
+movie, `h2` by its length, `h3` is not matched, `h4` described by hand,
+`item/p1` is a series and `item/p1e4` its episode, with the catalog too at
+`HARNESS_BASE=/katalog/`. `?mock=nomatching` is a katalog-manager without it,
+`?mock=viewers` one that counts who reported a match, and
+`mock-fail=identify=changed` (`nokey`, `unavailable`, `busy`, `notdone`,
+`written`), `matchCandidates=nokey` (`unavailable`, `none`) or
+`describeByHand=changed` refuse or fail.
 
 ## Container
 

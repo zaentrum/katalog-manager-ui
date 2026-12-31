@@ -40,6 +40,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { GAPS_CSV_PARAMETERS, gapsAnswer, gapsCsv } from './gaps.mjs';
 import { storagesAnswer } from './storages.mjs';
+import { matchAnswer, matchArtwork } from './matches.mjs';
 
 // MOCK_PORT=0 takes a free port, which the line it logs names (the tests)
 const PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8793;
@@ -1054,7 +1055,7 @@ const ACTIVITY = [
 // 400, 403 and 404 answer that HTTP status; notdone answers what the server
 // says when it did not do it; partly answers some done, some not; slow502
 // waits three seconds, then answers 502 (the page can be left meanwhile).
-const MUTATIONS = ['addStorage', 'updateStorage', 'removeStorage', 'moveTitle', 'endMove','removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan'];
+const MUTATIONS = ['addStorage', 'updateStorage', 'removeStorage', 'moveTitle', 'endMove','removeLeftovers', 'retryStep', 'retryFailed', 'updateItem', 'updateItemFields', 'identify', 'enrichOne', 'reencodeItem', 'deleteItem', 'packageItem', 'validateItem', 'setTrackLanguage', 'queueRework', 'scanLibrary', 'scanLibraries', 'triggerScan', 'describeByHand', 'matchCandidates'];
 function mutationOf(query) {
   return MUTATIONS.find((m) => new RegExp(`\\b${m}\\s*[({]`).test(query)) ?? null;
 }
@@ -1294,6 +1295,9 @@ function answered(query, vars, scenario, mode) {
   const oldField = (field, type) => ({ errors: [{ message: `Cannot query field "${field}" on type "${type}".`, locations: [{ line: 2, column: 3 }] }] });
   const storages = storagesAnswer(query, vars, scenario, mode, SETTINGS);
   if (storages) return storages;
+  // matching by hand: its titles, and what is said of any title's match
+  const match = matchAnswer(query, vars, scenario, mode);
+  if (match) return match;
   // ?mock=nolists: a katalog-manager that keeps no episode lists
   if (scenario === 'nolists' && /\b(gapCount|episodeList|episodeGaps)\b|\bGapsFilter\b/.test(query)) return noLists(query);
   // ?mock=gaps and gapsbig: the library of the missing episodes
@@ -1758,6 +1762,12 @@ createServer((req, res) => {
       'Cache-Control': 'no-store',
     });
     res.end(gapsCsv(q, scenario));
+    return;
+  }
+  const picture = req.method === 'GET' ? matchArtwork(path) : null;
+  if (picture) {
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
+    res.end(picture);
     return;
   }
   if (path === '/api/portal/launchpad' && req.method === 'GET') {

@@ -112,6 +112,13 @@ export function changes(was: Form, now: Form): FieldsSet {
   return set;
 }
 
+/** The set that describes a title by hand: every field that holds a value,
+ *  changed or not, so that each is kept by hand, and the ones emptied. */
+export function described(was: Form, now: Form): FieldsSet {
+  const empty = Object.fromEntries(FIELDS.map((f) => [f.key, ''])) as Form;
+  return { ...changes(was, now), ...changes(empty, now) };
+}
+
 /** The dialog after a field was given back: that field and every untouched one
  *  as the answer has them, what was typed elsewhere kept. */
 export function afterGiveBack(typed: Form, was: Form, answered: Form, given: FieldKey): Form {

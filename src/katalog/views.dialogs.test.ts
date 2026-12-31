@@ -36,8 +36,10 @@ interface Kind {
 
 const item = '/katalog/item/m001';
 const settings = '/katalog-manage/settings';
+// identify is a title's that is not matched by hand: an album's
+const album = '/katalog/item/o1';
 const KINDS: Kind[] = [
-  { dialog: 'identify', path: item, open: (c) => press(c, 'identify'), send: 'match', said: /couldn’t match the title/ },
+  { dialog: 'identify', path: album, open: (c) => press(c, 'identify'), send: 'match', said: /couldn’t match the title/ },
   { dialog: 'edit metadata', path: item, open: (c) => press(c, 'edit'), fill: (c) => c.type(c.field('title', c.dialog()!), 'A Changed Title'), send: 'save', said: /couldn’t save the title/ },
   // its button is off until what goes is read
   { dialog: 'delete a title', path: item, open: (c) => press(c, 'delete'), fill: async (c) => void (await c.until(() => c.button(/^delete/, c.dialog()!)?.matches(':not([disabled])'), 'what goes')), send: /^delete/, said: /couldn’t delete the title/ },
@@ -71,7 +73,7 @@ test('a view left while its send is under way: the failure shows on the page the
   const held = new Promise<Answered>((resolve) => {
     fail = () => resolve({ status: 502 });
   });
-  const c = await openConsole(item, (a) => (MUTATION.test(a.query) ? held : server.answer(a)));
+  const c = await openConsole(album, (a) => (MUTATION.test(a.query) ? held : server.answer(a)));
   await press(c, 'identify');
   await c.click((await c.until(() => c.dialog(), 'the dialog')) && c.button('match', c.dialog()!));
   await c.click(c.find('a[href="/katalog/movies"]'));

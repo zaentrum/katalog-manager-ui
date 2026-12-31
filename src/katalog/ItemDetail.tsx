@@ -18,6 +18,7 @@ import {
   Facts,
   NumberCell,
   KeepCase,
+  Banner,
 } from '@nalet/design-system';
 import type { DataTableColumn, Fact, TableColumn } from '@nalet/design-system';
 import { FIELDS_POPIN } from './tables';
@@ -57,9 +58,12 @@ import { CouldNot, PageLoading } from './ViewStates';
 import { PathText } from './PathText';
 import { noPlaces, oneText, placeOf, withoutPlaces } from './files';
 import { ITEM_STORAGE_Q } from './storages';
-import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, MISSING_WORDS as MW, SERIES_WORDS as SW, STORAGE_WORDS, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
+import { EMPTY, FIELD_ACTIONS, FILE_WORDS as FW, IDENTIFY_FACT, LOCKED, LOCKING_EDIT_FACTS, MATCH_WORDS, MISSING_WORDS as MW, SERIES_WORDS as SW, STORAGE_WORDS, TITLES_WORDS, TITLE_GONE, VIEW_WORDS, OPTIONAL, PARTLY_REENCODED, REMOVAL_WORDS, TOASTS, couldnt, enrichAnswer, packageAnswer, validateAnswer, type Answer } from './words';
 import { hasTracks } from './tracks';
 import { FieldsDialog } from './FieldsDialog';
+import { DescribeByHand } from './DescribeByHand';
+import { useMatchByHand } from './MatchByHand';
+import { MATCH_STATE_QUERY, matchable, noMatching, type MatchState, type TitleMatch } from './match';
 import { FIELDS, FIELDS_SELECTION, fieldName, sourceWord, valueOf, withoutFields, type Sources } from './fields';
 import { TabLabel } from './TabLabel';
 import { countUnread, withoutCounts } from './tabs';
@@ -310,6 +314,13 @@ function ItemPage({ id }: { id: string }) {
     if (dialog && (!dialog.contains(at) || at?.matches(':disabled'))) dialog.focus();
   });
   const [reOpen, setReOpen] = useState(false);
+  const [describing, setDescribing] = useState(false);
+  // how the title is matched, and whether this katalog-manager matches by
+  // hand: one that doesn't refuses the question, and the page stays with
+  // identify and without a banner of the match
+  const matching = useQuery<{ item: MatchState | null }>(MATCH_STATE_QUERY, { id }, [id]);
+  // the pictures keep their addresses when a title is matched anew
+  const [pictures, setPictures] = useState(0);
 
   // Every dialog's send is the view's, as in the other views (useDialog): its
   // own busy flag, which no other action of the page resets, so a dialog left
@@ -338,6 +349,19 @@ function ItemPage({ id }: { id: string }) {
   // which of the edit dialog's two buttons is sending (its loading state)
   const [editing, setEditing] = useState<'save' | 'unlock' | null>(null);
 
+  // the title, or its series, was matched or described by hand: all of the
+  // page is read again
+  function rematched() {
+    refetch();
+    matching.refetch();
+    setPictures((n) => n + 1);
+  }
+  const describeDialog = useDialog(describing, outcome.sink, `describe ${id}`, () => {
+    setDescribing(false);
+    rematched();
+  });
+  const match = useMatchByHand(outcome.sink, rematched);
+
   const item = data?.item;
   // whether the catalog says where the title's fields come from
   const sourced = !!item?.fieldSources;
@@ -359,10 +383,44 @@ function ItemPage({ id }: { id: string }) {
   // episode shows the picture of its row on the series' page, its frame or
   // still.
   const pictureUrl = (isEpisode ? item?.backdropUrl : item?.posterUrl) ?? null;
-  const poster = useArtwork(pictureUrl);
+  const poster = useArtwork(pictureUrl, pictures);
   // A picture that came before holds its room while it loads again, so a page
   // come back to is as high as it was when it is scrolled there.
   const framed = isEpisode || !!poster || hasCome(pictureUrl);
+
+  // A movie or a series is matched by hand, an episode through its series; any
+  // other title, and every title of an older katalog-manager, has identify.
+  // Neither button stands until it is known which.
+  const olderMatching = noMatching(matching.error);
+  const byHand = !!item && matchable(item.type, isEpisode);
+  const matchesByHand = byHand && !olderMatching && (matching.data !== null || matching.error !== null);
+  const identifies = !!item && (!byHand || olderMatching);
+  const openMatch = () => match.open(isEpisode ? item!.series!.id : item!.id);
+  const openDescribe = () => {
+    describeDialog.clear();
+    outcome.clear();
+    setDescribing(true);
+  };
+  // what the address asks to open (a link from elsewhere), once it is known
+  // that it can; it opens once
+  const opens = params.get('open');
+  useEffect(() => {
+    if (!opens || !matchesByHand) return;
+    if (opens === 'match') openMatch();
+    if (opens === 'describe' && !isEpisode) openDescribe();
+    const rest = new URLSearchParams(params);
+    rest.delete('open');
+    setParams(rest, { replace: true, state: loc.state });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opens, matchesByHand]);
+
+  // The banner's buttons go with the banner once the title is matched or
+  // described: the focus, where it was on one, goes to the head's button.
+  const headMatch = useRef<HTMLButtonElement>(null);
+  const shownMatch = matching.data?.item?.match;
+  useEffect(() => {
+    if (pictures && document.activeElement === document.body) headMatch.current?.focus();
+  }, [pictures, shownMatch]);
 
   // a series' and an episode's page read again as the catalog changes
   const again = useMemo(() => debounced(refetch, 1200), [refetch]);
@@ -732,20 +790,39 @@ function ItemPage({ id }: { id: string }) {
             >
               enrich
             </Button>
-            <Button
-              size="sm"
-              variant="default"
-              leading={<Search size={14} />}
-              onClick={() => {
-                setIdTitle(item.title ?? '');
-                setIdTmdb('');
-                identifyDialog.clear();
-                outcome.clear();
-                setIdentifyOpen(true);
-              }}
-            >
-              identify
-            </Button>
+            {matchesByHand && (
+              <Button ref={headMatch} size="sm" variant="default" leading={<Search size={14} />} onClick={openMatch}>
+                {MATCH_WORDS.matchByHand}
+              </Button>
+            )}
+            {identifies && (
+              <Button
+                size="sm"
+                variant="default"
+                leading={<Search size={14} />}
+                onClick={() => {
+                  setIdTitle(item.title ?? '');
+                  setIdTmdb('');
+                  identifyDialog.clear();
+                  outcome.clear();
+                  setIdentifyOpen(true);
+                }}
+              >
+                identify
+              </Button>
+            )}
+            {match.node}
+            {describing && (
+              <DescribeByHand
+                id={item.id}
+                busy={describeDialog.busy}
+                banner={describeDialog.banner}
+                clear={describeDialog.clear}
+                send={describeDialog.send}
+                onClose={() => setDescribing(false)}
+                onChanged={rematched}
+              />
+            )}
             <Button
               size="sm"
               variant="default"
@@ -1024,6 +1101,9 @@ function ItemPage({ id }: { id: string }) {
       </div>
 
       <div className="kat__facet">
+        {tab === 'overview' && matchesByHand && !isEpisode && (
+          <MatchBanner match={matching.data?.item?.match ?? null} onMatch={openMatch} onDescribe={sourced ? openDescribe : null} />
+        )}
         {tab === 'overview' && <Overview item={item} move={move} />}
         {move.dialog}
         {tab === 'steps' && <StepTimeline itemId={item.id} />}
@@ -1036,6 +1116,33 @@ function ItemPage({ id }: { id: string }) {
         {tab === 'diagnostics' && <DiagnosticsTab item={item} />}
       </div>
     </div>
+  );
+}
+
+// The match of a movie or a series that wants a hand: not matched, with both
+// ways to put it right; described by hand, which match by hand still matches.
+function MatchBanner({ match, onMatch, onDescribe }: { match: TitleMatch | null; onMatch: () => void; onDescribe: (() => void) | null }) {
+  if (match !== 'NOT_MATCHED' && match !== 'BY_HAND') return null;
+  const unmatched = match === 'NOT_MATCHED';
+  return (
+    <Banner
+      className="kat__match-banner"
+      state={unmatched ? 'warning' : 'information'}
+      actions={
+        <>
+          <Button variant="ghost" size="sm" onClick={onMatch}>
+            {MATCH_WORDS.matchByHand}
+          </Button>
+          {unmatched && onDescribe && (
+            <Button variant="ghost" size="sm" onClick={onDescribe}>
+              {MATCH_WORDS.describeByHand}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {unmatched ? MATCH_WORDS.unmatched : MATCH_WORDS.byHand}
+    </Banner>
   );
 }
 

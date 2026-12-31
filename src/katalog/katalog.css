@@ -1337,3 +1337,210 @@
 .kat__series-own {
   margin: var(--s-6) 0 var(--s-2);
 }
+
+/* match by hand: on a narrow screen the dialog fills the window */
+.nc-modal--sheet .nc-modal__dialog.kat__match-modal {
+  height: 100%;
+  max-height: 100%;
+}
+.nc-modal--sheet .kat__match-modal .nc-modal__body {
+  flex: 1;
+}
+.kat__match {
+  gap: var(--s-4);
+  container-type: inline-size;
+}
+.kat__match-banner {
+  margin-bottom: var(--s-4);
+}
+
+/* the file beside the match, a row a fact */
+.kat__beside {
+  border-collapse: collapse;
+  align-self: flex-start;
+  max-width: 100%;
+}
+.kat__beside th,
+.kat__beside td {
+  padding: var(--s-1) var(--s-5) var(--s-1) 0;
+  text-align: left;
+  vertical-align: bottom;
+  overflow-wrap: anywhere;
+}
+.kat__beside th:last-child,
+.kat__beside td:last-child {
+  padding-right: 0;
+}
+.kat__beside thead th {
+  font-family: var(--ff-mono);
+  font-weight: 600;
+  color: var(--fg);
+}
+.kat__beside tbody th {
+  padding-right: var(--s-4);
+  font-weight: 400;
+  color: var(--fg-muted);
+  overflow-wrap: normal;
+}
+/* too narrow for three columns, counted in the text's size: each fact's name
+   over the two values */
+@container (max-width: 17em) {
+  .kat__beside,
+  .kat__beside thead,
+  .kat__beside tbody {
+    display: block;
+    width: 100%;
+  }
+  .kat__beside tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s-2);
+  }
+  .kat__beside thead td {
+    display: none;
+  }
+  .kat__beside tbody th {
+    grid-column: 1 / -1;
+  }
+  .kat__beside th,
+  .kat__beside td {
+    padding-right: 0;
+  }
+}
+.kat__still,
+.kat__post {
+  display: block;
+  background: var(--surface-2);
+}
+.kat__still {
+  width: min(11rem, 36vw);
+  aspect-ratio: 16 / 9;
+}
+.kat__post {
+  width: min(4.125rem, 15vw);
+  aspect-ratio: 2 / 3;
+}
+.kat__still img,
+.kat__post img,
+.kat__cand-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* a value that speaks against the match, with its icon */
+.kat__off {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--state-warning);
+}
+.kat__off svg {
+  flex: none;
+}
+/* a match's length near the file's */
+.kat__fits {
+  color: var(--state-success);
+}
+
+/* one search: the title or id takes the room, and the fields go onto lines of
+   their own where there is none */
+.kat__find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+.kat__find > :first-child {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.kat__find > :nth-child(2) {
+  flex: 0 0 5.5rem;
+}
+.kat__find-go {
+  min-height: 2.125rem;
+}
+@media (max-width: 45rem) {
+  .kat__find-word {
+    display: none;
+  }
+}
+
+/* the matches: a press anywhere on a row chooses it, but on its own link */
+.kat__cands {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+}
+.kat__cands-held {
+  min-height: 12rem;
+}
+.kat__cand {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+.kat__cand + .kat__cand {
+  border-top: 1px solid var(--border);
+}
+.kat__cand--on {
+  background: var(--surface-selected);
+  border-left-color: var(--cloud-blue);
+}
+.kat__cand-pic {
+  display: block;
+  width: 2.25rem;
+  aspect-ratio: 2 / 3;
+  background: var(--surface-2);
+}
+.kat__cand-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* the row's button reads as the match's name, in the lines it needs */
+.kat__cand .kat__cand-pick.nc-btn {
+  justify-content: flex-start;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  white-space: normal;
+  text-align: left;
+  color: var(--fg);
+}
+.kat__cand .kat__cand-pick.nc-btn:hover:not(:disabled),
+.kat__cand .kat__cand-pick.nc-btn:active:not(:disabled) {
+  background: none;
+}
+.kat__cand-sub {
+  font-size: 0.75rem;
+  color: var(--fg-muted);
+}
+.kat__cand-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  font-size: 0.8125rem;
+}
+/* where the title has no room beside its length, the length goes under it */
+@container (max-width: 17em) {
+  .kat__cand {
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+  }
+  .kat__cand-end {
+    grid-column: 2;
+    align-items: flex-start;
+    text-align: left;
+  }
+}
