@@ -452,6 +452,24 @@ export const MATCH_WORDS = {
   keptByHand: { name: 'kept by hand', value: 'after saving' },
   // what a save that failed could not save
   details: 'the details',
+  // what is wrong with a match (K.C51): the choice and what each of its four
+  // shows and does
+  wrong: 'wrong',
+  choices: { match: 'match', series: 'series', file: 'file', part: 'part', nothing: 'nothing' },
+  missingAgain: 'missing again',
+  answered: 'answered',
+  removeFile: 'remove file',
+  save: 'save',
+  notSaved: 'not saved',
+  matchRight: 'match right',
+  fileAPart: 'file a part',
+  fileRemoved: 'file removed',
+} as const;
+
+// Needs attention's third part (K.C51).
+export const CHECK_WORDS = {
+  heading: 'matches to check',
+  showMore: (n: number) => `show ${n} more`,
 } as const;
 
 // What a status shows where it is outside the list its view knows: the term,

@@ -23,6 +23,8 @@ export interface Counts {
   // null: it couldn't be read
   failed: number | null;
   breaking: number | null;
+  // the matches to check (K.C51), read apart: 0 of a catalog without them
+  matches?: number | null;
 }
 
 // countsOf is what an answer of COUNTS_Q says, each count apart: a part the
@@ -43,10 +45,10 @@ export function latestFailed<T extends { failedAt: string | null }>(failed: read
   return [...failed].sort((a, b) => at(b.failedAt) - at(a.failedAt)).slice(0, n);
 }
 
-// nothingToFix is true once both parts have come and neither holds anything:
-// no step failed, and every title keeps the rules.
-export function nothingToFix(failed: number | null | undefined, breaking: number | null | undefined): boolean {
-  return failed === 0 && breaking === 0;
+// nothingToFix is true once the parts have come and none holds anything: no
+// step failed, every title keeps the rules, and no match is to check.
+export function nothingToFix(failed: number | null | undefined, breaking: number | null | undefined, matches: number | null = 0): boolean {
+  return failed === 0 && breaking === 0 && matches === 0;
 }
 
 // What the rules view is handed when a rule of needs attention is pressed:

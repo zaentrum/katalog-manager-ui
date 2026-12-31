@@ -360,7 +360,13 @@ function ItemPage({ id }: { id: string }) {
     setDescribing(false);
     rematched();
   });
-  const match = useMatchByHand(outcome.sink, rematched);
+  const match = useMatchByHand(outcome.sink, rematched, removedByMatch);
+  // the title went with its wrong file (K.C51): as after delete, to where the
+  // title was, which says what was removed; a page left meanwhile stays
+  function removedByMatch(notice: DeletionNotice, startedOn: string) {
+    titleDeleted.fire();
+    if (window.location.pathname === startedOn) nav(afterward, { replace: true, state: { ...onward, deleted: notice } });
+  }
 
   const item = data?.item;
   // whether the catalog says where the title's fields come from
@@ -388,14 +394,15 @@ function ItemPage({ id }: { id: string }) {
   // come back to is as high as it was when it is scrolled there.
   const framed = isEpisode || !!poster || hasCome(pictureUrl);
 
-  // A movie or a series is matched by hand, an episode through its series; any
-  // other title, and every title of an older katalog-manager, has identify.
+  // A movie, a series or an episode of a series is matched by hand (an
+  // episode's dialog leads to its series'); any other title, and every title of
+  // an older katalog-manager, has identify.
   // Neither button stands until it is known which.
   const olderMatching = noMatching(matching.error);
   const byHand = !!item && matchable(item.type, isEpisode);
   const matchesByHand = byHand && !olderMatching && (matching.data !== null || matching.error !== null);
   const identifies = !!item && (!byHand || olderMatching);
-  const openMatch = () => match.open(isEpisode ? item!.series!.id : item!.id);
+  const openMatch = () => match.open(item!.id);
   const openDescribe = () => {
     describeDialog.clear();
     outcome.clear();

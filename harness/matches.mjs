@@ -49,17 +49,28 @@ function seed() {
   ];
 }
 
-let titles = new Map(seed().map((t) => [t.id, t]));
-/** The titles as they were at the start. */
-export function resetMatches() {
-  titles = new Map(seed().map((t) => [t.id, t]));
+const titles = new Map(seed().map((t) => [t.id, t]));
+
+export const allTitles = () => [...titles.values()];
+export const titleOf = (id) => titles.get(id);
+export const dropTitle = (id) => titles.delete(id);
+
+/** The i-th of the made titles, for a long list: a movie with one sign. */
+export function madeTitle(i) {
+  const id = `x${i}`;
+  if (titles.has(id)) return;
+  const fileMinutes = 40 + (i % 50);
+  titles.set(id, movie(id, 7, {
+    title: `The Long Ferry, part ${i}`, year: 1990 + (i % 30), tmdb: 990417, art: ['light', 'rails', 'boat', 'tree', 'hill'][i % 5],
+    fileMinutes, matchMinutes: fileMinutes + 40, searchedYear: null, signs: [{ kind: 'LENGTH', file: fileMinutes, match: fileMinutes + 40 }],
+  }));
 }
 
-const seenOf = (t) => `seen-${t.id}-${t.revision}-${t.match}-${t.answer?.answer ?? 'open'}`;
+export const seenOf = (t) => `seen-${t.id}-${t.revision}-${t.match}-${t.answer?.answer ?? 'open'}`;
 
 const art = (id, kind) => `/api/manage/artwork/${id}/${kind}`;
 
-function checkOf(t, scenario) {
+export function checkOf(t, scenario) {
   // a title without a match has none, unless somebody reported it
   if (t.match !== 'MATCHED' && !t.viewers) return null;
   const series = t.series ? titles.get(t.series) : null;

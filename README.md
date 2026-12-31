@@ -42,11 +42,11 @@ own, `skipLink={false}`):
 
 The catalog's own address leads to **movies** with its query, and with
 `type=series` to **series**. catalog admin's own address opens on **needs
-attention** where a processing step has failed or a title breaks a rule (or
-either count couldn't be read), and on **scans** where nothing does; the count
-beside needs attention is read when the app opens and every minute. The
-window's title names the view (or the title or person a page is about), the app
-and the product: "movies · catalog · zaentrum". A list's search, filters and
+attention** where a processing step has failed, a title breaks a rule or a
+match is to check (or a count couldn't be read), and on **scans** where nothing
+does; the count beside needs attention is read when the app opens and every
+minute. The window's title names the view (or the title or person a page is
+about), the app and the product: "movies · catalog · zaentrum". A list's search, filters and
 sort are in the address (see The catalog), and so is a title's tab (`tab`:
 `details`, `episodes`, `steps`, `files`, `tracks`, `segments`, `chapters`,
 `trailers`, `cast`, `diagnostics`; a series' page has no episodes tab, its
@@ -238,9 +238,9 @@ against a katalog-manager older than `removalPreview`, which the dialog says.
 
 ## Match by hand
 
-A movie's or a series' page has **match by hand** in its head; an episode's
-opens its series'. The dialog has the file beside the match (picture, name,
-year, length; a value that speaks against the match in the warning colour), one
+The page of a movie, a series or an episode of one has **match by hand** in its
+head. The dialog has the file beside the match (picture, name, year, length; a
+value that speaks against the match in the warning colour), one
 search by title or id and year (`matchCandidates`, left empty it searches by
 what the catalog keeps), and the matches to choose from: the first that the
 title has not is chosen, one already in the library links to that title, and
@@ -256,6 +256,23 @@ hand. Describe by hand is the fields' form: a save marks the title first
 (`describeByHand`, which compares what was seen) and then writes every field that
 holds a value; where the write fails, the form stays as typed. `?open=match` and
 `?open=describe` on a title's address open the two.
+
+A matched movie or series has the choice **wrong** above the search: `match`
+(the search), `file` (another movie is in the file: the search, or **remove
+file**, which opens delete and sends `fileWrong` with what was seen), `part`
+and `nothing` (**save** answers `answerMatch` and closes the dialog, as
+**match** does). A series has `match` and `nothing`; a title without a match,
+or without a file, only what applies to it. An episode's dialog has its file and
+its number, and `series` leads to its series' dialog; one without its season or
+episode number has `series` and `nothing`. The dialog opened again has the last
+answer chosen, with its day. No line of the delete dialog opened from here names a file or a folder; a
+removal that left a file is **partly deleted** all the same.
+
+Needs attention lists the **matches to check** (`matchChecks`, the first ten,
+**show 10 more**), a row a title with what speaks against its match and **match
+by hand**. The part is left out where there is none, its count joins the number
+beside needs attention, and a katalog-manager without the list has neither the
+part nor an error.
 
 The file's picture is the frame the analyzer took, which a title keeps only as
 long as its match brought no picture of its own. Against a katalog-manager
@@ -553,12 +570,16 @@ page and in the leftovers. On a title's files, `?mock=manytracks` has eleven
 sound tracks and thirty subtitles, and `norecord` files without a record.
 Matching by hand (`harness/matches.mjs`): `item/h1` is matched to the wrong
 movie, `h2` by its length, `h3` is not matched, `h4` described by hand,
-`item/p1` is a series and `item/p1e4` its episode, with the catalog too at
-`HARNESS_BASE=/katalog/`. `?mock=nomatching` is a katalog-manager without it,
-`?mock=viewers` one that counts who reported a match, and
+`item/p1` is a series and `item/p1e4` its episode; the titles' pages are those
+of the catalog (`HARNESS_BASE=/katalog/`). The matches to check on needs
+attention are `h1`, `h2` and `p1` (`harness/checks.mjs`): `?mock=onecheck`,
+`elevenchecks`, `manychecks` (300) and `nochecks` set how many there are.
+`?mock=nomatching` is a katalog-manager without matching, `?mock=viewers` one
+that counts who reported a match, the episode among them, and
 `mock-fail=identify=changed` (`nokey`, `unavailable`, `busy`, `notdone`,
-`written`), `matchCandidates=nokey` (`unavailable`, `none`) or
-`describeByHand=changed` refuse or fail.
+`written`), `matchCandidates=nokey` (`unavailable`, `none`),
+`describeByHand=changed`, `answerMatch=changed` (`busy`), `matchChecks=fail`
+or `deleteItem=changed` refuse or fail.
 
 ## Container
 

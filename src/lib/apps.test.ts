@@ -107,14 +107,21 @@ test('scan leads to scans', () => {
   assert.ok(VIEWS.some((v) => v.path === REDIRECTS.scan));
 });
 
-test('catalog admin opens on needs attention where something failed or breaks a rule, or a count couldn’t be read; on scans where nothing does', () => {
-  assert.equal(openingView(undefined, 3), undefined);
-  assert.equal(openingView(0, undefined), undefined);
-  assert.equal(openingView(2, 0), 'attention');
-  assert.equal(openingView(0, 5), 'attention');
-  assert.equal(openingView(0, 0), 'scans');
-  assert.equal(openingView(null, 0), 'attention');
-  assert.equal(openingView(0, null), 'attention');
+test('catalog admin opens on needs attention where something failed, breaks a rule or has a match to check, or a count couldn’t be read; on scans where nothing does', () => {
+  assert.equal(openingView(undefined, 0, 0), undefined);
+  assert.equal(openingView(0, undefined, 0), undefined);
+  assert.equal(openingView(0, 0, undefined), undefined);
+  assert.equal(openingView(null, undefined, 0), undefined);
+  // what one count says is not held back by another that is on its way
+  assert.equal(openingView(undefined, 3, undefined), 'attention');
+  assert.equal(openingView(2, 0, 0), 'attention');
+  assert.equal(openingView(0, 5, 0), 'attention');
+  assert.equal(openingView(0, 0, 1), 'attention');
+  assert.equal(openingView(0, 0, 0), 'scans');
+  assert.equal(openingView(null, 0, 0), 'attention');
+  assert.equal(openingView(0, null, 0), 'attention');
+  assert.equal(openingView(0, 0, null), 'attention');
+  assert.equal(attentionCount(2, 10, 3), 15);
   assert.equal(attentionCount(2, 10), 12);
   assert.equal(attentionCount(0, 0), undefined);
   assert.equal(attentionCount(null, 4), 4);

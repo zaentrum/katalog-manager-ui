@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Banner, Button, Facts, Field, Input, KeepCase, Modal } from '@nalet/design-system';
-import { Check, Search, TriangleAlert } from 'lucide-react';
+import { Check, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { useArtwork } from '../lib/artwork';
 import { BASE_NOSLASH } from '../lib/basepath';
 import { codeOf } from '../lib/errors';
@@ -29,12 +29,17 @@ import {
 } from './match';
 import { fmtCount } from './numbers';
 import { SEND_LIMIT_MS, causeFacts, failureText, limited } from './outcome';
+import { episodeLabel } from './people';
 import { adminViewHref, catalogItemHref } from './processing';
 import { CouldntLoad, Loading, Nothing } from './States';
+import { fmtDay } from './status';
 import { FAILURE_FACTS, FIELD_ACTIONS, MATCH_WORDS as W, TITLE_GONE, TOASTS, type Answer } from './words';
+import { ANSWER, IDENTIFY_FILE, firstWrong, wrongChoices, type Wrong } from './wrong';
 
 // The dialog match by hand: what a person decides by, the file beside the
-// match; one search by title or id and year; and the matches to choose from.
+// match; what is wrong of it (K.C51); one search by title or id and year; and
+// the matches to choose from. An episode has its file, and its series' dialog
+// for the match.
 //
 // What it does with the title is sent with what it saw of it (seen), read in
 // one answer with all the dialog shows and never read again behind it: a title
@@ -60,13 +65,18 @@ export interface MatchDialogProps {
   // the view's gate of this dialog's sends (useDialog.send)
   send: (asked: string, run: () => Promise<Answer>, close: () => void) => Promise<boolean>;
   onClose: () => void;
-  // the title was matched: the dialog is closed, the view reads again
+  // the title was matched or an answer kept: the dialog is closed, the view
+  // reads again
   onDone: () => void;
   // the title may have changed while the dialog stays
   onChanged: () => void;
+  // the dialog of an episode's series takes this one's place
+  onSeries: (seriesId: string) => void;
+  // the dialog delete takes this one's place, with what this one saw
+  onRemoveFile: (title: { type: string; title: string; seen: string }) => void;
 }
 
-export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, onChanged }: MatchDialogProps) {
+export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, onChanged, onSeries, onRemoveFile }: MatchDialogProps) {
   const gql = useGql();
   // a renewed token is used by the next request, and starts none
   const ask = useRef(gql);
@@ -79,6 +89,8 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
   const [found, setFound] = useState<Found>({ state: 'loading' });
   const [picked, setPicked] = useState<number | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  // what is wrong with the match, as chosen; null: nothing chosen yet
+  const [wrong, setWrong] = useState<Wrong | null>(null);
   // counts the matches written while the dialog stayed: a title's pictures
   // keep their address when the match changes
   const [matched, setMatched] = useState(0);
@@ -121,8 +133,13 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
         start: () => setShown({ state: 'loading' }),
         data: (item) => {
           if (!item) return setShown({ state: 'gone' });
+          // an episode with nothing of its own to answer is matched through
+          // its series
+          if (item.type === 'episode' && item.series && !wrongChoices(item).length) return onSeries(item.series.id);
           setShown({ state: 'ready', item });
-          void search('', '', matchId(item));
+          setWrong(firstWrong(item));
+          // an episode is found by its number: it has no matches of its own
+          if (item.type !== 'episode') void search('', '', matchId(item));
         },
         error: (error) => setShown({ state: 'failed', error }),
         done: () => {},
@@ -146,7 +163,21 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
 
   const item = shown.state === 'ready' ? shown.item : null;
   const current = item ? matchId(item) : null;
-  const chosen = found.state === 'ready' ? (found.rows.find((c) => c.tmdbId === picked) ?? null) : null;
+  const choices = item ? wrongChoices(item) : [];
+  const episode = item?.type === 'episode';
+  // another film is in the file than the one matched: that one is no match
+  const listed: Found = wrong === 'file' && found.state === 'ready' ? { state: 'ready', rows: found.rows.filter((c) => c.tmdbId !== current) } : found;
+  const chosen = listed.state === 'ready' ? (listed.rows.find((c) => c.tmdbId === picked) ?? null) : null;
+  const searching = !!item && !episode && (!choices.length || wrong === 'match' || wrong === 'file');
+  const answering = wrong === 'part' || wrong === 'nothing' || (episode && wrong === null);
+  // what was seen of the title is not what it is: reload first
+  const stale = said?.action === 'reload';
+  const missing = !item
+    ? ''
+    : episode
+      ? `${item.series?.title ?? ''} ${episodeLabel(item.seasonNumber, item.episodeNumber)}`.trim()
+      : titled(item.title, item.year);
+  const answered = item?.matchCheck?.answer ?? null;
 
   // all of it anew: the title as it is now, and the search
   function reload() {
@@ -157,6 +188,7 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
     setTitle('');
     setYear('');
     setBadYear(false);
+    setWrong(null);
     searches.current += 1;
     setRound((n) => n + 1);
   }
@@ -167,13 +199,13 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
     void search(title, year, current);
   }
 
-  async function identify(seenItem: MatchItem, choice: Candidate): Promise<Answer> {
+  async function identify(seenItem: MatchItem, choice: Candidate, fileWrong: boolean): Promise<Answer> {
     const done: Answer = { done: true, text: `${TOASTS.matched} ${titled(choice.title, choice.year)}` };
     let message: string;
     try {
       const d = await limited(
         () =>
-          ask.current<{ identify: { status: string; message: string | null } }>(IDENTIFY, {
+          ask.current<{ identify: { status: string; message: string | null } }>(fileWrong ? IDENTIFY_FILE : IDENTIFY, {
             id,
             tmdbId: choice.tmdbId,
             seen: seenItem.matchCheck?.seen ?? null,
@@ -205,6 +237,7 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
     if (now && matchId(now) !== matchId(seenItem)) {
       setMatched((n) => n + 1);
       setPicked(null);
+      setWrong(firstWrong(now));
     }
     setSaid({
       text: written ? TOASTS.matched : W.notMatched,
@@ -217,10 +250,39 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
 
   async function match() {
     if (!item || !chosen) return;
+    const fileWrong = wrong === 'file';
     setSaid(null);
     await send(
       W.notMatched,
-      () => identify(item, chosen),
+      () => identify(item, chosen, fileWrong),
+      () => {
+        onClose();
+        onDone();
+      },
+    );
+  }
+
+  // keeps the answer: the send's own limit holds, so that one kept late still
+  // closes the dialog and has the view read again
+  async function answer(seen: string, given: 'PART' | 'RIGHT'): Promise<Answer> {
+    try {
+      await ask.current(ANSWER, { id, seen, answer: given });
+    } catch (e) {
+      const refusal = refusalOf(e);
+      if (!there.current || !refusal) throw e;
+      setSaid({ ...refusal, facts: [{ name: FAILURE_FACTS.details, value: failureText(e) }] });
+      return QUIET;
+    }
+    return { done: true, text: given === 'PART' ? W.fileAPart : W.matchRight };
+  }
+
+  async function save() {
+    const seen = item?.matchCheck?.seen;
+    if (!seen || !answering || !wrong) return;
+    setSaid(null);
+    await send(
+      W.notSaved,
+      () => answer(seen, wrong === 'part' ? 'PART' : 'RIGHT'),
       () => {
         onClose();
         onDone();
@@ -244,20 +306,35 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
       className="kat__match-modal"
       footer={
         <>
+          {wrong === 'file' && item?.matchCheck && (
+            <Button
+              variant="danger"
+              size="sm"
+              className="kat__remove-file"
+              leading={<Trash2 size={14} />}
+              disabled={busy || stale}
+              onClick={() => onRemoveFile({ type: item.type, title: item.title, seen: item.matchCheck!.seen })}
+            >
+              {W.removeFile}
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={onClose}>
             {W.cancel}
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            leading={<Check size={14} />}
-            loading={busy}
-            // what was seen of the title is not what it is: reload first
-            disabled={!chosen || said?.action === 'reload'}
-            onClick={() => void match()}
-          >
-            {W.match}
-          </Button>
+          {/* an episode's wrong file is removed, never matched: it has remove file alone */}
+          {!(wrong === 'file' && episode) && (
+            <Button
+              key={answering ? 'save' : 'match'}
+              variant="primary"
+              size="sm"
+              leading={<Check size={14} />}
+              loading={busy}
+              disabled={stale || (answering ? !wrong : !chosen)}
+              onClick={() => void (answering ? save() : match())}
+            >
+              {answering ? W.save : W.match}
+            </Button>
+          )}
         </>
       }
     >
@@ -289,9 +366,37 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
         {shown.state === 'loading' && <Loading what="Loading the title" />}
         {shown.state === 'failed' && <CouldntLoad what="the title" error={shown.error} onRetry={reload} size="sm" headingLevel={3} />}
         {shown.state === 'gone' && <Nothing title={TITLE_GONE} />}
-        {item && (
+        {item && (episode ? <Episode item={item} /> : <Compared item={item} round={matched} />)}
+        {item && choices.length > 0 && (
+          <div className="kat__wrong" role="group" aria-label={W.wrong}>
+            <span className="kat__wrong-name" aria-hidden="true">
+              {W.wrong}
+            </span>
+            {choices.map((c) => (
+              <Button
+                key={c}
+                variant={wrong === c ? 'default' : 'ghost'}
+                size="sm"
+                className="kat__wrong-choice"
+                // series leads to another dialog: it is not one that stays chosen
+                aria-pressed={c === 'series' ? undefined : wrong === c}
+                disabled={busy}
+                onClick={() => {
+                  if (c === 'series') return onSeries(item.series!.id);
+                  // what was said of a send goes with its choice; match changed stays until reload
+                  setSaid((s) => (s?.action === 'reload' ? s : null));
+                  setWrong(c);
+                }}
+              >
+                {W.choices[c]}
+              </Button>
+            ))}
+          </div>
+        )}
+        {answered && <Facts items={[{ name: W.answered, value: fmtDay(answered.at) }]} aria-label={W.answered} />}
+        {(wrong === 'file' || wrong === 'part') && <Facts items={[{ name: W.missingAgain, value: <KeepCase>{missing}</KeepCase> }]} aria-label={W.missingAgain} />}
+        {searching && (
           <>
-            <Compared item={item} round={matched} />
             <div className="kat__find">
               <Field label={W.titleOrId}>
                 <Input value={title} disabled={busy} autoComplete="off" onChange={(e) => setTitle(e.target.value)} onKeyDown={enter} />
@@ -313,7 +418,7 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
                 <span className="kat__find-word">{W.search}</span>
               </Button>
             </div>
-            <Matches found={found} current={current} minutes={fileMinutes(item)} picked={picked} busy={busy} onPick={setPicked} onRetry={find} />
+            <Matches found={listed} current={current} minutes={fileMinutes(item!)} picked={picked} busy={busy} onPick={setPicked} onRetry={find} />
           </>
         )}
       </div>
@@ -344,6 +449,29 @@ function Picture({ url, className, round = 0 }: { url: string | null; className:
   const src = useArtwork(url, round);
   if (!url) return <>—</>;
   return <span className={className}>{src && <img src={src} alt="" />}</span>;
+}
+
+// An episode's file beside its number and title.
+function Episode({ item }: { item: MatchItem }) {
+  const minutes = fileMinutes(item);
+  const viewers = item.matchCheck?.viewers;
+  return (
+    <div className="kat__match-episode">
+      <Picture url={frameUrl(item)} className="kat__still" />
+      <div className="kat__match-episode-about">
+        <span className="kat__break">
+          <KeepCase>{`${episodeLabel(item.seasonNumber, item.episodeNumber)} ${item.title}`}</KeepCase>
+        </span>
+        <Facts
+          items={[
+            { name: W.length, value: minutes == null ? '—' : W.minutes(minutes) },
+            ...(viewers ? [{ name: W.viewers, value: fmtCount(viewers) }] : []),
+          ]}
+          aria-label={W.file}
+        />
+      </div>
+    </div>
+  );
 }
 
 // The file beside the match, a row a fact. A title without a match has the

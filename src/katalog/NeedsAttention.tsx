@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, Heading, NumberCell, Table } from '@nalet/design-system';
 import type { TableColumn } from '@nalet/design-system';
 import { Link, useNavigate } from 'react-router-dom';
@@ -13,7 +13,11 @@ import { CouldntLoad, Loading, ReadFailed } from './States';
 import { FailedStepsTable, type FailedStep } from './FailedSteps';
 import { failureText } from './outcome';
 import { useOutcome } from './useOutcome';
-import { couldnt, retryAnswer } from './words';
+import { CHECK_WORDS, couldnt, retryAnswer } from './words';
+import { CHECKS_STEP, checksQuery, noChecks, noMatching, readChecks, type CheckRow, type Checks, type ChecksPage } from './checks';
+import { askCounted, viewersCounted } from './match';
+import { MatchChecks } from './MatchChecks';
+import { useMatchByHand } from './MatchByHand';
 
 interface Failed {
   failed: FailedStep[];
@@ -76,9 +80,11 @@ function usePart<T>(read: () => Promise<T>): Part<T> & { reload: () => void } {
   return { ...state, reload };
 }
 
+const NO_CHECKS: Checks = { rows: [], total: 0 };
+
 // NeedsAttention is what an admin opens catalog admin to fix: the processing
-// steps that failed, and the titles that break a rule, each part under its
-// heading with its count.
+// steps that failed, the titles that break a rule and the matches to check
+// (K.C51), each part under its heading with its count.
 export function NeedsAttention() {
   const gql = useGql();
   const nav = useNavigate();
@@ -99,39 +105,52 @@ export function NeedsAttention() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => setNow(Date.now()), [failed.data]);
 
-  const head = (
-    <Heading level={2} id="attention-title">
-      needs attention
-    </Heading>
+  // the matches to check: the first rows, ten more at each "show more"; a
+  // katalog-manager without them has none
+  const [shown, setShown] = useState(CHECKS_STEP);
+  const checks = usePart(() =>
+    noMatching.current
+      ? Promise.resolve(NO_CHECKS)
+      : readChecks(shown, (vars) => askCounted(viewersCounted, (viewers) => gql<ChecksPage>(checksQuery(viewers), vars))).catch((e) => {
+          if (!noChecks(failureText(e))) throw e;
+          noMatching.current = true;
+          return NO_CHECKS;
+        }),
   );
+  // counts the matches by hand: a title's poster keeps its address when its
+  // match changes, so a row that stays loads it anew
+  const [round, setRound] = useState(0);
+  const match = useMatchByHand(outcome.sink, () => {
+    setRound((n) => n + 1);
+    checks.reload();
+    rereadCounts();
+  });
+  // where the focus goes once the row it was on, or the button, has gone: the
+  // row's place in the list, and the title that was opened from it
+  const wanted = useRef<{ index: number; id?: string } | null>(null);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const w = wanted.current;
+    if (!w || match.isOpen || checks.loading || !checks.data) return;
+    const rows = checks.data.rows;
+    if (w.id ? rows.some((r) => r.item.id === w.id) : rows.length <= w.index) return;
+    wanted.current = null;
+    // the focus that has a place keeps it
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const buttons = section.current?.querySelectorAll<HTMLElement>('.kat__check-go');
+    const to = buttons?.length ? buttons[Math.min(w.index, buttons.length - 1)] : section.current?.querySelector<HTMLElement>('#attention-title');
+    to?.focus();
+  }, [checks.data, checks.loading, match.isOpen]);
 
-  if ((failed.loading && !failed.data && !failed.error) || (rules.loading && !rules.data && !rules.error)) {
-    return (
-      <section className="kat__attention" aria-labelledby="attention-title">
-        {head}
-        <Loading what="Loading what needs attention" />
-      </section>
-    );
+  function openMatch(row: CheckRow, index: number) {
+    wanted.current = { index, id: row.item.id };
+    match.open(row.item.id);
   }
 
-  const failedTotal = failed.data?.failedTotal;
-  const breaking = rules.data?.matching.titles;
-  if (!failed.error && !rules.error && nothingToFix(failedTotal, breaking)) {
-    return (
-      <section className="kat__attention" aria-labelledby="attention-title">
-        {head}
-        <EmptyState
-          illustration="empty"
-          headingLevel={3}
-          title="nothing needs attention"
-          actions={
-            <Button size="sm" onClick={() => nav('/scans')}>
-              open scans
-            </Button>
-          }
-        />
-      </section>
-    );
+  function showMore() {
+    wanted.current = { index: checks.data?.rows.length ?? 0 };
+    setShown((n) => n + CHECKS_STEP);
+    checks.reload();
   }
 
   async function retry(f: FailedStep) {
@@ -164,11 +183,12 @@ export function NeedsAttention() {
     { key: 'titles', header: 'titles', align: 'right', render: (r) => <NumberCell value={r.titles} /> },
   ];
 
-  return (
-    <section className="kat__attention" aria-labelledby="attention-title">
-      {head}
-      {outcome.banner}
+  const loading = (failed.loading && !failed.data && !failed.error) || (rules.loading && !rules.data && !rules.error) || (checks.loading && !checks.data && !checks.error);
+  const toCheck = checks.data?.total ?? 0;
+  const nothing = !failed.error && !rules.error && !checks.error && nothingToFix(failed.data?.failedTotal, rules.data?.matching.titles, checks.data?.total ?? null);
 
+  const parts = (
+    <>
       <div className="kat__attention-part">
         <h3 className="kat__h3">
           failed steps{failed.data && <span className="kat__count"> {fmtCount(failed.data.failedTotal)}</span>}
@@ -212,6 +232,50 @@ export function NeedsAttention() {
           </>
         ) : null}
       </div>
+
+      {/* left out where there is none and nothing to say of it */}
+      {(toCheck > 0 || !!checks.error) && (
+        <div className="kat__attention-part">
+          <h3 className="kat__h3">
+            {CHECK_WORDS.heading}
+            {checks.data && <span className="kat__count"> {fmtCount(toCheck)}</span>}
+          </h3>
+          {checks.error && checks.data && <ReadFailed what="the matches to check" error={failureText(checks.error)} onRetry={checks.reload} />}
+          {checks.error && !checks.data ? (
+            <CouldntLoad what="the matches to check" error={failureText(checks.error)} onRetry={checks.reload} size="sm" headingLevel={4} />
+          ) : checks.data ? (
+            <MatchChecks rows={checks.data.rows} total={toCheck} busy={checks.loading} round={round} onMatch={openMatch} onMore={showMore} />
+          ) : null}
+        </div>
+      )}
+    </>
+  );
+
+  // one tree for every state: the dialog stays where it is when the last row
+  // goes behind it
+  return (
+    <section className="kat__attention" aria-labelledby="attention-title" ref={section}>
+      <Heading level={2} id="attention-title" tabIndex={-1}>
+        needs attention
+      </Heading>
+      {outcome.banner}
+      {loading ? (
+        <Loading what="Loading what needs attention" />
+      ) : nothing ? (
+        <EmptyState
+          illustration="empty"
+          headingLevel={3}
+          title="nothing needs attention"
+          actions={
+            <Button size="sm" onClick={() => nav('/scans')}>
+              open scans
+            </Button>
+          }
+        />
+      ) : (
+        parts
+      )}
+      {match.node}
     </section>
   );
 }

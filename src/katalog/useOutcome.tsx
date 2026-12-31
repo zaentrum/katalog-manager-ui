@@ -98,6 +98,15 @@ export function useOutcome(inDialog = false, focusMain = false): {
 
 function noop() {}
 
+/** What a dialog's send does with an answer that comes after its limit. late:
+ *  it was done; page is where the dialog's outcome goes now (true: said here,
+ *  nothing more to do). lost: it was refused, which is said all the same;
+ *  called before. */
+export interface AfterLimit {
+  late?: (page: Sink) => boolean | void;
+  lost?: () => void;
+}
+
 // useDialog is a dialog's send, for every dialog of the console, owned by the
 // view that opens it and not by the dialog (which unmounts when it is left):
 // its busy flag, so a dialog left and opened again shows the send under way
@@ -113,7 +122,7 @@ export function useDialog(open: boolean, page: Sink, key: string, landed: () => 
   clear: () => void;
   // the dialog's send; close is called where it was done; false for a send
   // refused because one is under way
-  send: (asked: string, run: () => Promise<Answer>, close: () => void) => Promise<boolean>;
+  send: (asked: string, run: () => Promise<Answer>, close: () => void, after?: AfterLimit) => Promise<boolean>;
   // a delete's send: closes the dialog once it was done and hands the list
   // what was deleted
   sendDelete: (
@@ -142,7 +151,8 @@ export function useDialog(open: boolean, page: Sink, key: string, landed: () => 
   const busy = useSyncExternalStore(box.subscribe, () => box.busy, () => box.busy);
   const dialog = out.sink;
   const send = useCallback(
-    (asked: string, run: () => Promise<Answer>, close: () => void) => box.send(dialog, page, above, asked, run, close),
+    (asked: string, run: () => Promise<Answer>, close: () => void, after?: AfterLimit) =>
+      box.send(dialog, page, above, asked, run, close, undefined, after?.late, after?.lost),
     [box, dialog, page, above],
   );
   const sendDelete = useCallback(

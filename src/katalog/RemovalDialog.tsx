@@ -5,6 +5,7 @@ import { useGql } from '../lib/gql';
 import { read } from '../lib/read';
 import type { DeleteFiles, DeleteResult } from './deletion';
 import { PathText } from './PathText';
+import { withoutPaths } from './wrong';
 import { SEND_LIMIT_MS, causeFacts, limited } from './outcome';
 import {
   PREVIEW_QUERY,
@@ -79,14 +80,19 @@ interface BodyProps {
   busy: boolean;
   // the title's own files, by their paths
   paths: string[];
+  // none of the server's lines that names a file or a folder is shown
+  quiet?: boolean;
   onTick: (what: keyof DeleteFiles, on: boolean) => void;
   onRetry: () => void;
 }
 
 // RemovalBody is the dialog's form up to the typed title: what goes, and the
 // two boxes that take files from disk. They are off until what goes is known.
-export function RemovalBody({ type, preview, asked, before, busy, paths, onTick, onRetry }: BodyProps) {
+export function RemovalBody({ type, preview, asked, before, busy, paths, quiet, onTick, onRetry }: BodyProps) {
   const p = preview.state === 'ready' ? preview.preview : null;
+  const said = (all: readonly string[]) => (quiet ? withoutPaths(all) : all);
+  const refused = p?.refused ? said([p.refused])[0] : undefined;
+  const kept = p ? said(p.kept) : [];
   const only = p ? onlyCopyStatus(type, p) : null;
   const pathsId = useId();
   const details = (facts: { name: string; value: string }[], what: string): ReactNode => <Facts items={facts} aria-label={`${what}, details`} />;
@@ -125,7 +131,7 @@ export function RemovalBody({ type, preview, asked, before, busy, paths, onTick,
         </Banner>
       )}
       {p?.refused && (
-        <Banner state="warning" details={p.refused}>
+        <Banner state="warning" details={refused}>
           {W.refused}
         </Banner>
       )}
@@ -165,7 +171,7 @@ export function RemovalBody({ type, preview, asked, before, busy, paths, onTick,
         }
       />
       {p && (asked.files || asked.packages) && p.kept.length > 0 && (
-        <Banner state="information" details={<>{lines(p.kept)}</>}>
+        <Banner state="information" details={kept.length ? <>{lines(kept)}</> : undefined}>
           {`${W.keptOnDisk}: ${keptCount(p.kept)}`}
         </Banner>
       )}

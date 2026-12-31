@@ -9,7 +9,8 @@ import { BASE_NOSLASH, stripBase } from '../lib/basepath';
 import { useGql } from '../lib/gql';
 import { CONTENT_ID } from '../lib/portal';
 import { COUNTS_Q, COUNT_EVERY_MS, countsOf, type Counts } from './attention';
-import { aboveFollows } from './outcome';
+import { CHECKS_COUNT, noChecks, noMatching } from './checks';
+import { aboveFollows, failureText } from './outcome';
 import { OTHER_COUNT_Q } from './titles';
 import { AboveViews, useOutcome } from './useOutcome';
 import { useStoragesPage, type StoragesPageState } from './useStoragesPage';
@@ -37,7 +38,7 @@ const ICONS: Record<View['icon'], LucideIcon> = {
 interface LayoutContext {
   setThing: (name: string | null) => void;
   setPageView: (view: ListView | null) => void;
-  counts: Counts | undefined;
+  counts: Partial<Counts> | undefined;
   // reads the counts again now, after an action that can change them
   rereadCounts: () => void;
   // whether catalog admin has the page storages
@@ -109,25 +110,44 @@ function useOtherCount(on: boolean): number {
 // useAttentionCounts reads the failed steps and the titles that break a rule
 // when the app opens and every minute after: needs attention's number in the
 // side navigation, and where catalog admin opens.
-function useAttentionCounts(on: boolean): { counts: Counts | undefined; reread: () => void } {
+function useAttentionCounts(on: boolean): { counts: Partial<Counts> | undefined; reread: () => void } {
   const gql = useGql();
-  const [counts, setCounts] = useState<Counts | undefined>(undefined);
+  // each count is set as it comes: one that is slow withholds no other
+  const [counts, setCounts] = useState<Partial<Counts> | undefined>(undefined);
   const [round, setRound] = useState(0);
   const reread = useCallback(() => setRound((n) => n + 1), []);
   useEffect(() => {
     if (!on) return;
     let live = true;
-    const read = () =>
+    const both = () =>
       gql<Parameters<typeof countsOf>[0]>(COUNTS_Q)
-        .then((d) => live && setCounts(countsOf(d)))
+        .then(countsOf)
         // one part may fail while the other answers: read each apart then
         .catch(() =>
           Promise.all([
             gql<Parameters<typeof countsOf>[0]>(`query { processingOverview(limit: 1) { failedTotal } }`).catch(() => null),
             gql<Parameters<typeof countsOf>[0]>(`query { libraryCompliance(first: 0) { matching { titles } } }`).catch(() => null),
-          ]).then(([a, b]) => live && setCounts(countsOf({ ...a, ...b }))),
+          ]).then(([a, b]) => countsOf({ ...a, ...b })),
         );
-    void read();
+    // asked apart: a katalog-manager older than the matches to check refuses
+    // it, and is not asked again in this page load
+    const toCheck = () =>
+      noMatching.current
+        ? Promise.resolve(0)
+        : gql<{ matchChecks: { total: number } }>(CHECKS_COUNT).then(
+            (d) => d.matchChecks.total,
+            (e) => {
+              if (!noChecks(failureText(e))) return null;
+              noMatching.current = true;
+              return 0;
+            },
+          );
+    const set = (part: Partial<Counts>) => live && setCounts((c) => ({ ...c, ...part }));
+    const read = () => {
+      void both().then(set);
+      void toCheck().then((matches) => set({ matches }));
+    };
+    read();
     const t = setInterval(read, COUNT_EVERY_MS);
     return () => {
       live = false;
@@ -172,7 +192,7 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   }, [app, at?.view?.name, at?.inside, thing]);
 
   const full = (v: View) => `${BASE_NOSLASH}${hrefOf(v)}`;
-  const n = attentionCount(counts?.failed, counts?.breaking);
+  const n = attentionCount(counts?.failed, counts?.breaking, counts?.matches);
   const groups: SideNavGroup[] = viewsOf(app).map((g) => ({
     name: g.name,
     // storages only while a further volume is mounted and the layout is v2
@@ -221,13 +241,13 @@ export function KatalogLayout({ app }: { app: AppKey }) {
   );
 }
 
-// OpensOnAttention is catalog admin's own address: once both counts have
-// come, it opens needs attention where something failed or breaks a rule, or
-// a count couldn't be read, and scans where nothing does; the page's loading
-// state meanwhile.
+// OpensOnAttention is catalog admin's own address: it opens needs attention as
+// soon as something failed, breaks a rule or has a match to check, or once the
+// counts have come and one couldn't be read, and scans where nothing does; the
+// page's loading state meanwhile.
 export function OpensOnAttention() {
   const { counts } = useContext(Context);
-  const to = openingView(counts?.failed, counts?.breaking);
+  const to = openingView(counts?.failed, counts?.breaking, counts?.matches);
   if (to) return <Navigate to={`/${to}`} replace />;
   return (
     <div className="kat__state" role="status">
