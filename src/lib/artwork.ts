@@ -39,9 +39,11 @@ export const hasCome = (url: string | null): boolean => url !== null && came.has
  * loads, and when there is none (404) or it cannot be read. The artwork routes
  * take a bearer token (or a stream token this console does not mint), and an
  * <img src> cannot send the Authorization header, so the bytes are fetched
- * like every other API call and handed to the element as a blob.
+ * like every other API call and handed to the element as a blob. round: an
+ * image whose address stays when its picture changes (a title matched anew) is
+ * loaded again when this changes.
  */
-export function useArtwork(url: string | null): string | null {
+export function useArtwork(url: string | null, round = 0): string | null {
   const auth = useAuth();
   // Read the token at fetch time: a silent renew must not reload the image.
   const token = useRef(auth.user?.access_token);
@@ -76,7 +78,7 @@ export function useArtwork(url: string | null): string | null {
       abort.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [url]);
+  }, [url, round]);
 
   return src;
 }
