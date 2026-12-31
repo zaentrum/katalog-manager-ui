@@ -152,8 +152,13 @@ test('the search: by title, by number, by year, nothing found; Enter sends it; a
 test('a search’s place is held while it runs, the fields stay usable, and an answer after another search is dropped', async () => {
   const server = await fresh();
   let slow: ((v: void) => void) | null = null;
+  let failing = false;
   const c = await open('/katalog/item/h1', async (a) => {
-    if (CANDIDATES.test(a.query) && a.variables.title === 'slow') await new Promise<void>((r) => (slow = r));
+    if (CANDIDATES.test(a.query) && a.variables.title === 'slow') {
+      const fails = failing;
+      await new Promise<void>((r) => (slow = r));
+      if (fails) return { status: 502 };
+    }
     return server.answer(a);
   });
   await dialog(c);
@@ -170,6 +175,20 @@ test('a search’s place is held while it runs, the fields stay usable, and an a
   await c.until(() => true);
   assert.deepEqual(names(c), ['The Orchard Path (2003)']);
   assert.deepEqual(chosen(c), ['The Orchard Path (2003)']);
+  // a failure that comes after another search says nothing either
+  slow = null;
+  await c.type(c.field('title or id', c.dialog()!), 'slow');
+  failing = true;
+  await c.click(inDialog(c, 'search'));
+  await c.until(() => slow, 'the slow search');
+  await c.type(c.field('title or id', c.dialog()!), 'orchard');
+  await c.click(inDialog(c, 'search'));
+  await c.until(() => names(c).join() === 'The Orchard Path (2003)', 'the newer search');
+  slow!();
+  await new Promise((r) => setTimeout(r, 300));
+  await c.until(() => true);
+  assert.deepEqual(names(c), ['The Orchard Path (2003)']);
+  assert.doesNotMatch(c.text(c.dialog()), /matches not loaded/);
   await c.close();
 });
 
@@ -248,11 +267,55 @@ test('a match that ends as failed may be written: the title is read again and sh
     return { data: { identify: { status: 'failed', message: 'The pictures could not be written.' } } };
   });
   await dialog(c);
+  const posters = () => c.fetched.filter((u) => /h1\/poster/.test(u)).length;
+  const before = posters();
   await send(c);
   await c.until(() => beside(c).name?.[1] === 'The Night Line', 'shown as it is now');
   assert.deepEqual(banners(c, c.dialog()!).map((t) => /matched/.test(t) && !/not matched/.test(t)), [true]);
   assert.match(c.text(c.dialog()), /could not be written/);
   await c.until(() => c.text(c.find('h1')).includes('The Night Line'), 'the page too');
+  // the pictures keep their address: the page's and the dialog's are both loaded anew
+  await c.until(() => posters() === before + 2, 'the new posters');
+  // nothing chosen for the old match stands, and what comes next is sent with
+  // what was read again
+  assert.deepEqual(chosen(c), []);
+  assert.equal(inDialog(c, 'match')!.hasAttribute('disabled'), true);
+  await c.click(inDialog(c, 'Night Line to Ostrow (1997)'));
+  await send(c);
+  await c.until(() => c.requests(IDENTIFY).length === 2, 'sent again');
+  assert.deepEqual(c.requests(IDENTIFY).map((a) => a.variables.seen), ['seen-h1-1-MATCHED-open', 'seen-h1-2-MATCHED-open']);
+  await c.close();
+});
+
+test('the file’s frame is no poster of the match, and a year set by hand is not the match’s', async () => {
+  const server = await fresh();
+  const c = await open('/katalog/item/h1', async (a) => {
+    const d = await server.answer(a);
+    if (DIALOG.test(a.query) && d.data) {
+      const { item } = d.data as { item: { artwork: unknown; year: number } };
+      item.artwork = [{ kind: 'poster', url: 'extracted:keyframe' }];
+      item.year = 1990;
+    }
+    return d;
+  });
+  await dialog(c);
+  const rows = beside(c);
+  assert.deepEqual(rows.picture, ['', '—']);
+  assert.equal(c.all('.kat__beside .kat__post', c.dialog()!).length, 0);
+  assert.equal(c.all('.kat__beside .kat__still', c.dialog()!).length, 1);
+  // the year sign's two years, whatever the title's year says
+  assert.deepEqual(rows.year, ['1998', '2014']);
+  await c.close();
+});
+
+test('a catalog that counts no viewers is asked for them once', async () => {
+  const server = await fresh();
+  const c = await open('/katalog/item/h1', server.answer);
+  await dialog(c);
+  await c.click(inDialog(c, 'cancel'));
+  await c.until(() => !c.dialog(), 'left');
+  await dialog(c);
+  assert.deepEqual(c.requests(DIALOG).map((a) => /viewers/.test(a.query)), [true, false, false]);
   await c.close();
 });
 
@@ -416,7 +479,7 @@ const describe_ = async (c: Console) => {
   await c.until(() => c.dialog()?.querySelector('[data-field="title"] input'), 'the fields');
 };
 
-test('describe by hand: the focus in the title, every field that holds a value written, then the title marked', async () => {
+test('describe by hand: the focus in the title, the title marked, then every field that holds a value written', async () => {
   const server = await fresh();
   const c = await open('/katalog/item/h3', server.answer);
   await describe_(c);
@@ -430,9 +493,9 @@ test('describe by hand: the focus in the title, every field that holds a value w
   await c.until(() => !c.dialog() && /saved/.test(c.text()), 'saved');
   const writes = c.requests(MUTATION);
   assert.equal(writes.length, 2);
-  assert.match(writes[0].query, WRITE);
-  assert.deepEqual(writes[0].variables.set, { title: 'Signal Hill', sortTitle: 'signal hill', description: 'A made-up title of the harness.', genres: ['drama'] });
-  assert.deepEqual(writes[1].variables, { id: 'h3', on: true, seen: null });
+  assert.deepEqual(writes[0].variables, { id: 'h3', on: true, seen: null });
+  assert.match(writes[1].query, WRITE);
+  assert.deepEqual(writes[1].variables.set, { title: 'Signal Hill', sortTitle: 'signal hill', description: 'A made-up title of the harness.', genres: ['drama'] });
   await c.until(() => /match by hand/.test(c.text(c.find('.kat__match-banner'))), 'the banner says by hand');
   await c.close();
 });
@@ -465,23 +528,38 @@ test('a title matched while it was described: match changed, nothing written ove
   await c.close();
 });
 
-test('the mark refused as changed, after the fields: match changed, the dialog stays', async () => {
+test('the mark refused as changed: match changed, no field written, the dialog stays', async () => {
   const server = await fresh();
   const c = await open('/katalog/item/h3', instead(server.answer, DESCRIBE, () => refusal('MATCH_CHANGED')));
   await describe_(c);
+  await c.type(c.field('title', c.dialog()!), 'Another Hill');
   await c.click(inDialog(c, 'save'));
   await c.until(() => /match changed/.test(c.text(c.dialog())), 'the banner');
+  assert.equal(c.requests(WRITE).length, 0);
+  assert.equal(c.field('title', c.dialog()!).value, 'Another Hill');
   await c.close();
 });
 
-test('a description that is not saved says so, with the fields as typed', async () => {
+test('fields that are not saved after the mark: the dialog says so, keeps them as typed, and saves them at the next try', async () => {
   const server = await fresh();
-  const c = await open('/katalog/item/h3', instead(server.answer, WRITE, () => refusal('ENRICHMENT_UNAVAILABLE', 'Enrichment gives no answer. Nothing was changed.')));
-  await describe_(c);
+  let failing = true;
+  // a matched title, so that the mark is held against what was seen
+  const c = await openConsole(
+    '/katalog/item/h1?open=describe',
+    instead(server.answer, WRITE, (a) => (failing ? refusal('CATALOG_FAILED', 'The catalog could not do it.') : server.answer(a))),
+  );
+  await c.until(() => c.dialog()?.querySelector('[data-field="title"] input'), 'the fields');
   await c.type(c.field('title', c.dialog()!), 'Another Hill');
   await c.click(inDialog(c, 'save'));
-  await c.until(() => /couldn’t save the details/.test(c.text(c.dialog())), 'the banner');
+  await c.until(() => banners(c, c.dialog()!).length, 'the banner');
   assert.equal(c.field('title', c.dialog()!).value, 'Another Hill');
-  assert.equal(c.requests(DESCRIBE).length, 0);
+  assert.equal(c.requests(DESCRIBE).length, 1);
+  failing = false;
+  await c.click(inDialog(c, 'save'));
+  await c.until(() => !c.dialog() && /saved/.test(c.text()), 'saved, and closed');
+  const [first, second] = c.requests(DESCRIBE).map((a) => a.variables.seen);
+  assert.equal(first, 'seen-h1-1-MATCHED-open');
+  assert.notEqual(second, first);
+  assert.equal(c.requests(WRITE).length, 2);
   await c.close();
 });

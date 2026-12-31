@@ -18,6 +18,8 @@ import {
   matchId,
   matchQuery,
   askCounted,
+  matchPosterUrl,
+  viewersCounted,
   refusalOf,
   searchOf,
   titled,
@@ -77,8 +79,9 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
   const [found, setFound] = useState<Found>({ state: 'loading' });
   const [picked, setPicked] = useState<number | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
-  // false once the catalog refused to count who reported a match
-  const counted = useRef(true);
+  // counts the matches written while the dialog stayed: a title's pictures
+  // keep their address when the match changes
+  const [matched, setMatched] = useState(0);
   // only the newest search's answer is taken
   const searches = useRef(0);
   const there = useRef(true);
@@ -86,7 +89,7 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
   const body = useRef<HTMLDivElement>(null);
 
   async function fetchItem(limit = SEND_LIMIT_MS): Promise<MatchItem | null> {
-    const d = await askCounted(counted, (viewers) => limited(() => ask.current<{ item: MatchItem | null }>(matchQuery(viewers), { id }), limit));
+    const d = await askCounted(viewersCounted, (viewers) => limited(() => ask.current<{ item: MatchItem | null }>(matchQuery(viewers), { id }), limit));
     return d.item;
   }
 
@@ -197,6 +200,12 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
     const written = !!now && matchId(now) === choice.tmdbId;
     if (!there.current) return written ? done : { done: false, text: '', details: message };
     if (now) setShown({ state: 'ready', item: now });
+    // another match than before: its pictures are loaded anew, and what was
+    // chosen for the old one stands no more
+    if (now && matchId(now) !== matchId(seenItem)) {
+      setMatched((n) => n + 1);
+      setPicked(null);
+    }
     setSaid({
       text: written ? TOASTS.matched : W.notMatched,
       action: null,
@@ -282,7 +291,7 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
         {shown.state === 'gone' && <Nothing title={TITLE_GONE} />}
         {item && (
           <>
-            <Compared item={item} />
+            <Compared item={item} round={matched} />
             <div className="kat__find">
               <Field label={W.titleOrId}>
                 <Input value={title} disabled={busy} autoComplete="off" onChange={(e) => setTitle(e.target.value)} onKeyDown={enter} />
@@ -329,16 +338,17 @@ function Off({ children, said }: { children: ReactNode; said?: boolean }) {
   );
 }
 
-// A picture's place, held while it loads; a dash where there is none.
-function Picture({ url, className }: { url: string | null; className: string }) {
-  const src = useArtwork(url);
+// A picture's place, held while it loads; a dash where there is none. round: a
+// change of it loads the picture again from the same address.
+function Picture({ url, className, round = 0 }: { url: string | null; className: string; round?: number }) {
+  const src = useArtwork(url, round);
   if (!url) return <>—</>;
   return <span className={className}>{src && <img src={src} alt="" />}</span>;
 }
 
 // The file beside the match, a row a fact. A title without a match has the
 // file alone, and of it only what needs no match.
-function Compared({ item }: { item: MatchItem }) {
+function Compared({ item, round }: { item: MatchItem; round: number }) {
   const matched = item.match === 'MATCHED';
   const series = item.type === 'series';
   const check = item.matchCheck;
@@ -348,14 +358,17 @@ function Compared({ item }: { item: MatchItem }) {
   const rows: { name: string; file: ReactNode; match: ReactNode }[] = [
     {
       name: W.picture,
-      file: <Picture url={frameUrl(item)} className="kat__still" />,
-      match: <Picture url={matched ? item.posterUrl : null} className="kat__post" />,
+      file: <Picture url={frameUrl(item)} className="kat__still" round={round} />,
+      match: <Picture url={matched ? matchPosterUrl(item) : null} className="kat__post" round={round} />,
     },
   ];
   if (matched) {
+    // the title's year may be one set by hand: where the years differ, the
+    // sign says which the match's is
+    const year = check?.signs.find((s) => s.kind === 'YEAR')?.match ?? item.year;
     rows.push(
       { name: W.name, file: check?.nameDiffers ? <Off>{W.differs}</Off> : '—', match: item.title },
-      { name: W.year, file: speaks('YEAR') ? <Off said>{searched}</Off> : (searched ?? '—'), match: item.year ?? '—' },
+      { name: W.year, file: speaks('YEAR') ? <Off said>{searched}</Off> : (searched ?? '—'), match: year ?? '—' },
     );
   }
   if (series) {

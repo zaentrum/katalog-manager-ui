@@ -48,11 +48,10 @@ export function FieldsDialog({
   onAnswer: (answered: Written) => void;
   onClose: () => void;
   unlock?: { sending: boolean; run: () => void };
-  // the same form as describe by hand: a save writes every field that holds a
-  // value and marks the title; neither a field is given back nor unlocked
-  // here. check comes before the write and mark after it; an answer of either
-  // ends the save.
-  describe?: { check: () => Promise<Answer | null>; mark: () => Promise<Answer | null> };
+  // the same form as describe by hand: a save marks the title and writes every
+  // field that holds a value; neither a field is given back nor unlocked here.
+  // mark comes before the write; an answer of it ends the save.
+  describe?: { mark: () => Promise<Answer | null> };
 }) {
   const gql = useGql();
   // the fields as the dialog was given them: what differs is what is sent
@@ -113,14 +112,14 @@ export function FieldsDialog({
         if (!describe && !Object.keys(set).length) return { done: true, text: TOASTS.noChanges };
         setSending('save');
         try {
-          const stopped = await describe?.check();
+          const stopped = await describe?.mark();
           if (stopped) return stopped;
           if (Object.keys(set).length) {
             const answered = await write({ set }, null);
             if ('done' in answered) return answered;
             onAnswer(answered);
           }
-          return (await describe?.mark()) ?? { done: true, text: TOASTS.saved };
+          return { done: true, text: TOASTS.saved };
         } finally {
           setSending(null);
         }
