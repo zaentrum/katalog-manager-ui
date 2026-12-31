@@ -252,8 +252,9 @@ file or a folder stands in the dialog.
 
 A title that is not matched has a banner on the tab details with **match by
 hand** and **describe by hand**, one described by hand a banner with match by
-hand. Describe by hand is the fields' form: a save writes every field that
-holds a value and marks the title (`describeByHand`). `?open=match` and
+hand. Describe by hand is the fields' form: a save marks the title first
+(`describeByHand`, which compares what was seen) and then writes every field that
+holds a value; where the write fails, the form stays as typed. `?open=match` and
 `?open=describe` on a title's address open the two.
 
 A matched movie or series has the choice **wrong** above the search: `match`

@@ -83,6 +83,10 @@ export function matchQuery(counted: boolean): string {
 /** True where a katalog-manager does not count who reported a match. */
 export const noViewers = (error: string) => /Cannot query field "viewers" on type "MatchCheck"/.test(error);
 
+/** Whether the catalog is asked who reported a match: one that refused is not
+ *  asked again for as long as the page is loaded. */
+export const viewersCounted = { current: true };
+
 /** A read that asks who reported a match, and is made again without where the
  *  catalog does not count them; counted keeps that for the reads after. Each
  *  read goes by what it asked itself: two can be under way at once, and the
@@ -118,7 +122,8 @@ export const CANDIDATES_QUERY = `query MatchCandidates($id: ID!, $title: String,
 
 export const IDENTIFY = `mutation($id: ID!, $tmdbId: Int, $seen: String) { identify(id: $id, tmdbId: $tmdbId, seen: $seen) { status message } }`;
 
-export const DESCRIBE = `mutation($id: ID!, $on: Boolean!, $seen: String) { describeByHand(id: $id, on: $on, seen: $seen) { id } }`;
+/** The mark described by hand, answered with what the title is after it. */
+export const DESCRIBE = `mutation($id: ID!, $on: Boolean!, $seen: String) { describeByHand(id: $id, on: $on, seen: $seen) { id match matchCheck { seen } } }`;
 
 /** Which titles are matched by hand: a movie or a series; an episode through
  *  its series. */
@@ -158,6 +163,12 @@ export function frameUrl(item: Pick<MatchItem, 'artwork' | 'posterUrl' | 'backdr
   const kind = item.artwork.find((a) => a.url === FRAME && (a.kind === 'poster' || a.kind === 'backdrop'))?.kind;
   if (!kind) return null;
   return kind === 'poster' ? item.posterUrl : item.backdropUrl;
+}
+
+/** The address of the match's poster; null where the title has the file's own
+ *  frame in its place. */
+export function matchPosterUrl(item: Pick<MatchItem, 'artwork' | 'posterUrl'>): string | null {
+  return item.artwork.some((a) => a.kind === 'poster' && a.url === FRAME) ? null : item.posterUrl;
 }
 
 /** Whether a match's length is near the file's: within five minutes or a tenth

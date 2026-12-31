@@ -11,8 +11,9 @@ import { FAILURE_FACTS, MATCH_WORDS as W, TITLE_GONE, type Answer } from './word
 
 // Describe by hand: the title's fields, which a save keeps by hand, and the
 // mark that says so. It reads the fields and what it saw of the match in one
-// answer; a title that was matched meanwhile is not written over, and reload
-// reads it anew.
+// answer. A save marks the title first, which the catalog refuses where the
+// title is not what was seen, and only then writes the fields: a title that was
+// matched meanwhile is not written over, and reload reads it anew.
 
 const QUERY = `query DescribeByHand($id: ID!) {
   item(id: $id) { id metadataLocked ${FIELDS_SELECTION} match matchCheck { seen } }
@@ -47,6 +48,9 @@ export function DescribeByHand({
   const [shown, setShown] = useState<Shown>({ state: 'loading' });
   // what was read of the match changed: the server's words, once it said them
   const [changed, setChanged] = useState<string | null>(null);
+  // what the title is after the mark, where a save got that far: the next one
+  // is held against this, not against what was read
+  const marked = useRef<MatchState | null>(null);
   const saidBox = useRef<HTMLDivElement>(null);
   const there = useRef(true);
   useEffect(() => {
@@ -74,6 +78,7 @@ export function DescribeByHand({
   function reload() {
     clear();
     setChanged(null);
+    marked.current = null;
     setRound((n) => n + 1);
   }
 
@@ -96,30 +101,31 @@ export function DescribeByHand({
     );
   }
   const { item } = shown;
-  const seen = item.matchCheck?.seen ?? null;
   // a banner of this dialog; one that was left says it on the page instead
   const stop = (said: string): Answer => {
     if (!there.current) return { done: false, text: '', details: said };
     setChanged(said);
     return { done: false, text: '', quiet: true };
   };
-  // the fields are written before the mark, so what was seen is looked at
-  // first: nothing is written over another match
-  async function check(): Promise<Answer | null> {
-    setChanged(null);
-    const now = (await ask.current<{ item: MatchState | null }>(MATCH_STATE_QUERY, { id })).item;
-    const same = !!now && now.match === item.match && (now.matchCheck?.seen ?? null) === seen;
-    return same ? null : stop('');
-  }
+  // The mark, ahead of the fields: an answer ends the save with nothing
+  // written. The title is looked at before it, as the catalog compares nothing
+  // where nothing was seen of a title without a match.
   async function mark(): Promise<Answer | null> {
+    setChanged(null);
+    const was = marked.current ?? item;
+    const seen = was.matchCheck?.seen ?? null;
+    const now = (await ask.current<{ item: MatchState | null }>(MATCH_STATE_QUERY, { id })).item;
+    if (!now || now.match !== was.match || (now.matchCheck?.seen ?? null) !== seen) return stop('');
     try {
-      await ask.current(DESCRIBE, { id, on: true, seen });
-      return null;
+      const d = await ask.current<{ describeByHand: MatchState }>(DESCRIBE, { id, on: true, seen });
+      marked.current = d.describeByHand;
     } catch (e) {
       onChanged();
       if (refusalOf(e)?.action !== 'reload') throw e;
       return stop(failureText(e));
     }
+    onChanged();
+    return null;
   }
   return (
     <FieldsDialog
@@ -154,7 +160,7 @@ export function DescribeByHand({
       }
       onAnswer={() => onChanged()}
       onClose={onClose}
-      describe={{ check, mark }}
+      describe={{ mark }}
     />
   );
 }

@@ -197,7 +197,8 @@ function describe(vars, mode, scenario) {
   const t = titles.get(vars.id);
   if (mode === 'changed' || (t && vars.seen != null && vars.seen !== seenOf(t))) return changed('describeByHand', vars.id);
   if (t && vars.on) Object.assign(t, { match: 'BY_HAND', tmdb: null, signs: [], nameDiffers: false, revision: t.revision + 1 });
-  return { data: { describeByHand: { id: vars.id } } };
+  // the title as it is after the mark
+  return { data: { describeByHand: t ? { id: vars.id, match: t.match, matchCheck: checkOf(t, scenario) } : { id: vars.id } } };
 }
 
 // updateItemFields of one of these titles
