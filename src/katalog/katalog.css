@@ -1348,6 +1348,7 @@
 }
 .kat__match {
   gap: var(--s-4);
+  container-type: inline-size;
 }
 .kat__match-banner {
   margin-bottom: var(--s-4);
@@ -1380,6 +1381,31 @@
   font-weight: 400;
   color: var(--fg-muted);
   overflow-wrap: normal;
+}
+/* too narrow for three columns, counted in the text's size: each fact's name
+   over the two values */
+@container (max-width: 17em) {
+  .kat__beside,
+  .kat__beside thead,
+  .kat__beside tbody {
+    display: block;
+    width: 100%;
+  }
+  .kat__beside tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s-2);
+  }
+  .kat__beside thead td {
+    display: none;
+  }
+  .kat__beside tbody th {
+    grid-column: 1 / -1;
+  }
+  .kat__beside th,
+  .kat__beside td {
+    padding-right: 0;
+  }
 }
 .kat__still,
 .kat__post {
@@ -1506,4 +1532,15 @@
   align-items: flex-end;
   text-align: right;
   font-size: 0.8125rem;
+}
+/* where the title has no room beside its length, the length goes under it */
+@container (max-width: 17em) {
+  .kat__cand {
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+  }
+  .kat__cand-end {
+    grid-column: 2;
+    align-items: flex-start;
+    text-align: left;
+  }
 }

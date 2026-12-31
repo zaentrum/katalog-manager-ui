@@ -76,6 +76,21 @@ export function matchQuery(counted: boolean): string {
 /** True where a katalog-manager does not count who reported a match. */
 export const noViewers = (error: string) => /Cannot query field "viewers" on type "MatchCheck"/.test(error);
 
+/** A read that asks who reported a match, and is made again without where the
+ *  catalog does not count them; counted keeps that for the reads after. Each
+ *  read goes by what it asked itself: two can be under way at once, and the
+ *  first to be refused must not make the other's refusal a failure. */
+export async function askCounted<T>(counted: { current: boolean }, ask: (viewers: boolean) => Promise<T>): Promise<T> {
+  const viewers = counted.current;
+  try {
+    return await ask(viewers);
+  } catch (e) {
+    if (!viewers || !noViewers(e instanceof Error ? e.message : String(e))) throw e;
+    counted.current = false;
+    return ask(false);
+  }
+}
+
 /** How a title is matched, asked apart from the title: a katalog-manager
  *  older than the answers refuses it, and the page stays as it was. */
 export const MATCH_STATE_QUERY = `query MatchState($id: ID!) { item(id: $id) { match matchCheck { seen } } }`;

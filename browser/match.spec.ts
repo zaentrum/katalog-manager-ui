@@ -67,8 +67,9 @@ const DIALOG = '.nc-modal, .nc-modal__dialog, .nc-modal__body, .nc-modal__footer
 
 // an element that can be brought on screen, whole across
 async function reachable(page: Page, what: Locator) {
-  await what.scrollIntoViewIfNeeded();
-  await expect(what).toBeInViewport({ ratio: 1 });
+  // to the middle: one half under the footer counts as visible enough otherwise
+  await what.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await expect(what).toBeInViewport({ ratio: 0.99 });
   const box = (await what.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 0.5);
@@ -119,11 +120,13 @@ test('the dialog, its banners and the banner of a title that is not matched pass
   await head(page).click();
   await expect(cands(page)).toHaveCount(3);
   await axe(page, '[role="dialog"]');
-  await page.context().addCookies([{ name: 'mock-fail', value: 'identify=changed', url: catalog }]);
+  // the stand-in's address is /api, outside the console's own path
+  const url = new URL('/', catalog).href;
+  await page.context().addCookies([{ name: 'mock-fail', value: 'identify=changed', url }]);
   await matchButton(page).click();
   await expect(dialog(page).getByText('match changed')).toBeVisible();
   await axe(page, '[role="dialog"]');
-  await page.context().addCookies([{ name: 'mock-fail', value: 'matchCandidates=nokey', url: catalog }]);
+  await page.context().addCookies([{ name: 'mock-fail', value: 'matchCandidates=nokey', url }]);
   await dialog(page).getByRole('button', { name: 'reload' }).click();
   await expect(dialog(page).getByText('key not set')).toBeVisible();
   await axe(page, '[role="dialog"]');

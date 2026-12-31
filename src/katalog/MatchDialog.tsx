@@ -17,7 +17,7 @@ import {
   lengthFits,
   matchId,
   matchQuery,
-  noViewers,
+  askCounted,
   refusalOf,
   searchOf,
   titled,
@@ -86,14 +86,8 @@ export function MatchDialog({ id, busy, banner, clear, send, onClose, onDone, on
   const body = useRef<HTMLDivElement>(null);
 
   async function fetchItem(limit = SEND_LIMIT_MS): Promise<MatchItem | null> {
-    const once = () => limited(() => ask.current<{ item: MatchItem | null }>(matchQuery(counted.current), { id }), limit);
-    try {
-      return (await once()).item;
-    } catch (e) {
-      if (!counted.current || !noViewers(failureText(e))) throw e;
-      counted.current = false;
-      return (await once()).item;
-    }
+    const d = await askCounted(counted, (viewers) => limited(() => ask.current<{ item: MatchItem | null }>(matchQuery(viewers), { id }), limit));
+    return d.item;
   }
 
   async function search(typed: string, typedYear: string, current: number | null) {

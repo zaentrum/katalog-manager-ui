@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { described, formOf } from './fields.ts';
 import {
+  askCounted,
   fileMinutes,
   firstChoice,
   frameUrl,
@@ -121,6 +122,27 @@ test('a katalog-manager without matching by hand, and one that counts no viewers
   assert.equal(noMatching(null), false);
   assert.equal(noViewers('Cannot query field "viewers" on type "MatchCheck".'), true);
   assert.equal(noViewers('Cannot query field "seen" on type "MatchCheck".'), false);
+});
+
+test('two reads under way where the catalog counts no viewers: each asks again without, neither fails', async () => {
+  const counted = { current: true };
+  const asked: boolean[] = [];
+  const read = () =>
+    askCounted(counted, async (viewers) => {
+      asked.push(viewers);
+      await new Promise((r) => setTimeout(r, 5));
+      if (viewers) throw new Error('Cannot query field "viewers" on type "MatchCheck".');
+      return 'read';
+    });
+  assert.deepEqual(await Promise.all([read(), read()]), ['read', 'read']);
+  assert.deepEqual(asked, [true, true, false, false]);
+  // what was found is kept: the next asks without at once
+  assert.equal(await read(), 'read');
+  assert.equal(asked.at(-1), false);
+  // any other failure is thrown as it came, and not asked again
+  const other = { current: true };
+  await assert.rejects(askCounted(other, async () => Promise.reject(new Error('the database is busy'))), /busy/);
+  assert.equal(other.current, true);
 });
 
 test('the title is read for the dialog with what it saw, and no name of a file', () => {
